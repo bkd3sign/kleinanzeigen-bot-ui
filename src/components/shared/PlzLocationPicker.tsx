@@ -19,6 +19,8 @@ interface PlzLocationPickerProps {
   zipError?: string;
   locationError?: string;
   locationLabel?: ReactNode;
+  /** False without a server (offline form): the place is typed, nothing is looked up; the lookup happens when the ad is opened. */
+  lookup?: boolean;
 }
 
 export function PlzLocationPicker({
@@ -30,6 +32,7 @@ export function PlzLocationPicker({
   zipError,
   locationError,
   locationLabel = 'Ort',
+  lookup = true,
 }: PlzLocationPickerProps) {
   const [locations, setLocations] = useState<KleinanzeigeLocation[]>([]);
   const [loading, setLoading] = useState(false);
@@ -37,6 +40,7 @@ export function PlzLocationPicker({
   const lastFetchedZip = useRef<string>('');
 
   useEffect(() => {
+    if (!lookup) return;
     const zip = (zipValue ?? '').replace(/\s/g, '');
 
     if (zip.length !== 5 || !/^\d{5}$/.test(zip)) {
@@ -87,7 +91,6 @@ export function PlzLocationPicker({
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [zipValue]);
 
-  const zipComplete = /^\d{5}$/.test((zipValue ?? '').replace(/\s/g, ''));
   const locationOptions = locations.map((l) => ({ value: l.name, label: l.name }));
 
   return (
@@ -114,18 +117,21 @@ export function PlzLocationPicker({
           error={locationError}
         />
       ) : (
-        // Always disabled — Ort is exclusively controlled by the PLZ lookup
+        // Disabled while the PLZ lookup controls the place; typed only without a server (offline form)
         <Input
           label={locationLabel}
           placeholder={
-            loading
-              ? 'Lade Orte…'
-              : noResults
-                ? 'PLZ unbekannt'
-                : 'Zuerst PLZ eingeben'
+            !lookup
+              ? 'Ort'
+              : loading
+                ? 'Lade Orte…'
+                : noResults
+                  ? 'PLZ unbekannt'
+                  : 'Zuerst PLZ eingeben'
           }
           value={locationValue}
-          disabled
+          onChange={lookup ? undefined : (e) => onLocationChange(e.target.value)}
+          disabled={lookup || disabled}
           required
           error={locationError}
         />

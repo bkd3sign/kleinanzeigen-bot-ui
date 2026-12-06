@@ -13,7 +13,7 @@ export async function GET(request: NextRequest) {
   try {
     const user = await getCurrentUser(request);
     if (!user) {
-      return NextResponse.json({ detail: 'Authentication required' }, { status: 401 });
+      return NextResponse.json({ detail: 'Anmeldung erforderlich' }, { status: 401 });
     }
     requireAdmin(user);
 

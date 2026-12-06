@@ -4,7 +4,9 @@ import { getCurrentUser } from '@/lib/auth/middleware';
 import { jobs, startJob, withUserLabel } from '@/lib/bot/jobs';
 import { submitMfaCode, submitMfaToRunningBot } from '@/lib/bot/mfa-resolver';
 import { killOrphanedChromium } from '@/lib/bot/browser-cleanup';
+import { validateReplayCommand } from '@/lib/security/validation';
 import { z } from 'zod';
+import { readJsonBody } from '@/lib/api/request-body';
 
 const schema = z.object({
   job_id: z.string().min(1),
@@ -15,10 +17,10 @@ export async function POST(request: NextRequest) {
   try {
     const user = await getCurrentUser(request);
     if (!user) {
-      return NextResponse.json({ detail: 'Authentication required' }, { status: 401 });
+      return NextResponse.json({ detail: 'Anmeldung erforderlich' }, { status: 401 });
     }
 
-    const { job_id, code } = schema.parse(await request.json());
+    const { job_id, code } = schema.parse(await readJsonBody(request));
 
     const job = jobs.get(job_id);
     if (!job) return NextResponse.json({ detail: 'Job nicht gefunden' }, { status: 404 });
@@ -28,6 +30,13 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ detail: 'Kein Zugriff auf diesen Job' }, { status: 403 });
     }
 
+    // Unlike the repeat route, a code may restart `delete --ads=online-all`: the run stopped at the login, before it deleted anything,
+    // and the typed confirmation was already given for this job.
+    try {
+      validateReplayCommand(job.command);
+    } catch {
+      return NextResponse.json({ detail: 'Ungültiger Bot-Befehl' }, { status: 400 });
+    }
     const workspace = job.workspace || user.workspace;
 
     // Primary: inject code into Chrome via CDP.
@@ -38,9 +47,10 @@ export async function POST(request: NextRequest) {
         if (job.status === 'running') {
           return NextResponse.json({ message: 'MFA erfolgreich — Bot fährt fort' });
         }
-        // Bot crashed — Chrome survived for code injection, now kill it and restart job
+        // Bot crashed — Chrome survived for code injection, now kill it and restart job. Like „Wiederholen“, the restart
+        // keeps the quota override but never the fee override: a later repeat of it asks about the fees again.
         await killOrphanedChromium(workspace);
-        const newJob = startJob(job.command, workspace, job.user_id || user.id);
+        const newJob = startJob(job.command, workspace, job.user_id || user.id, undefined, false, { files: job.files, ignoreQuota: job.ignore_quota });
         return NextResponse.json({ message: 'MFA erfolgreich — Befehl wird wiederholt', job: withUserLabel(newJob) });
       }
       // CDP failed (Chrome died) — fall through to legacy prepare flow
@@ -51,7 +61,7 @@ export async function POST(request: NextRequest) {
     if (!result.success) return NextResponse.json({ detail: result.error }, { status: 422 });
 
     job.mfa_required = false;
-    const newJob = startJob(job.command, workspace, job.user_id || user.id);
+    const newJob = startJob(job.command, workspace, job.user_id || user.id, undefined, false, { files: job.files, ignoreQuota: job.ignore_quota });
 
     return NextResponse.json({ message: 'MFA erfolgreich — Befehl wird wiederholt', job: withUserLabel(newJob) });
   } catch (error) {

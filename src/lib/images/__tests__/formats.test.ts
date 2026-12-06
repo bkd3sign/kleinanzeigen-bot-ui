@@ -3,6 +3,7 @@ import {
   ALLOWED_IMAGE_EXTENSIONS,
   allowedFormatsLabel,
   filterImageFiles,
+  isImageCandidate,
   applyImageLimits,
   adImageCapMessage,
   formatRejectMessage,
@@ -28,16 +29,16 @@ describe('ALLOWED_IMAGE_EXTENSIONS', () => {
 });
 
 describe('allowedFormatsLabel', () => {
-  it('returns uppercase format names joined by comma', () => {
-    const label = allowedFormatsLabel();
-    expect(label).toContain('JPG');
-    expect(label).toContain('PNG');
-    expect(label).toContain('GIF');
-    expect(label).toContain('JPEG');
+  it('lists every format the picker converts or keeps, not only the four the bot takes', () => {
+    expect(allowedFormatsLabel()).toBe('JPG, JPEG, PNG, GIF, HEIC, HEIF, WEBP, AVIF, BMP');
   });
 
   it('does not contain leading dots', () => {
     expect(allowedFormatsLabel()).not.toContain('.');
+  });
+
+  it('every listed format is really accepted by the candidate filter', () => {
+    for (const name of allowedFormatsLabel().split(', ')) expect(isImageCandidate(new File([], `x.${name.toLowerCase()}`))).toBe(true);
   });
 });
 

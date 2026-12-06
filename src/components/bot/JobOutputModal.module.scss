@@ -30,29 +30,9 @@
   word-break: break-all;
 }
 
-.metaLink {
-  all: unset;
-  font-family: var(--font-mono);
-  font-size: var(--font-size-sm);
-  color: var(--accent);
-  cursor: pointer;
-
-  &:hover { text-decoration: underline; }
-  &:disabled { color: var(--text-muted); cursor: default; text-decoration: none; }
-}
-
-// Output pre block
-.output {
-  max-height: 400px;
-  overflow: auto;
-  background: var(--bg-tertiary);
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-md);
-  padding: var(--space-4);
-  font-family: var(--font-mono);
-  font-size: var(--font-size-xs);
-  color: var(--text-secondary);
-  white-space: pre-wrap;
-  word-break: break-all;
+// One paragraph per likely cause in the "Mögliche Ursache" banner, flush with its title
+.hint {
   margin: 0;
+
+  & + & { margin-top: var(--space-1-5); }
 }

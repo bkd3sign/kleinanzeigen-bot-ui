@@ -1,6 +1,6 @@
 .app {
   display: flex;
-  min-height: 100svh;
+  min-height: var(--shell-min-height);
 }
 
 .mainWrapper {
@@ -14,16 +14,18 @@
 
 .main {
   flex: 1;
-  padding: var(--space-8) var(--space-8);
-  padding-top: var(--space-8);
+  // The content ends above the home indicator or the phone tab bar (--bottom-inset, 0 in a desktop tab) and above the
+  // floating job pill (--pill-clearance already contains the inset, since the pill sits above it; 0 while no pill is shown).
+  padding: var(--space-8) var(--space-8) max(calc(var(--space-8) + var(--bottom-inset)), calc(var(--pill-clearance) + var(--space-3)));
+  padding-top: var(--space-12);
   max-width: var(--content-max-width);
   margin: 0 auto;
   width: 100%;
   min-width: 0;
 
   @media (max-width: 767px) {
-    padding: var(--space-3);
-    padding-top: var(--space-3);
+    padding: var(--space-4) var(--space-4) max(calc(var(--space-4) + var(--bottom-inset)), calc(var(--pill-clearance) + var(--space-3)));
+    padding-top: var(--space-6);
     overflow-x: clip;
   }
 }

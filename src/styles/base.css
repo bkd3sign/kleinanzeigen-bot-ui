@@ -19,20 +19,21 @@ html {
 }
 
 body {
-  min-height: 100svh;
+  min-height: var(--shell-min-height);
   overscroll-behavior-y: none;
   background-color: var(--bg-primary);
   color: var(--text-primary);
   font-family: var(--font-sans);
   font-size: var(--font-size-base);
   line-height: var(--leading-normal);
+  letter-spacing: var(--tracking-body);
 }
 
 h1, h2, h3, h4, h5, h6 {
   font-weight: var(--font-semibold);
   line-height: var(--leading-tight);
   color: var(--text-primary);
-  letter-spacing: -0.01em;
+  letter-spacing: var(--tracking-heading);
 }
 
 h1 { font-size: var(--font-size-3xl); }
@@ -58,7 +59,7 @@ code {
   padding: var(--space-0-5) var(--space-1-5);
   background-color: var(--bg-tertiary);
   border-radius: var(--radius-sm);
-  font-size: 0.85em;
+  font-size: var(--font-size-code);
   color: var(--accent);
 }
 
@@ -83,7 +84,7 @@ a:hover {
 }
 
 a:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: var(--border-width-thick) solid var(--accent);
   outline-offset: 2px;
   border-radius: var(--radius-sm);
 }
@@ -117,7 +118,7 @@ button {
 
 button:disabled {
   cursor: not-allowed;
-  opacity: 0.5;
+  opacity: var(--opacity-disabled);
 }
 
 select {
@@ -144,8 +145,8 @@ table {
 }
 
 ::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: var(--scrollbar-size);
+  height: var(--scrollbar-size);
 }
 
 ::-webkit-scrollbar-track {
@@ -167,7 +168,7 @@ table {
 }
 
 :focus-visible {
-  outline: 2px solid var(--accent);
+  outline: var(--border-width-thick) solid var(--accent);
   outline-offset: 2px;
 }
 
@@ -195,4 +196,64 @@ hr {
   clip: rect(0, 0, 0, 0);
   white-space: nowrap;
   border: 0;
+}
+
+/* ==========================================================================
+   Installed app / touch devices
+   ========================================================================== */
+
+/* Small buttons that are main targets on a touch screen (add the class): a 44×44 px tap area around them, the visible
+   control keeps its size (same mechanism as the phone-hit-area mixin, also on wider touch screens) */
+@media (pointer: coarse) {
+  :where(.touchTarget) {
+    position: relative;
+  }
+
+  .touchTarget::before {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: max(100%, var(--space-11));
+    height: max(100%, var(--space-11));
+    transform: translate(-50%, -50%);
+  }
+}
+
+/* Installed app on iOS phones: WebKit paints the home-indicator strip below the tab bar with the page (html) background,
+   not the bar's. Giving html the bar's colour makes the bar reach the bottom edge; body keeps the page colour.
+   The installed app is detected by html[data-standalone] (ThemeScript): iOS does not reliably match display-mode. */
+@media (max-width: 560px) {
+  html[data-standalone='true'][data-tabbar='true'] {
+    background-color: var(--bg-elevated);
+  }
+}
+
+html[data-standalone='true'] body {
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Navigation and header controls: no text selection from a long press */
+html[data-standalone='true'] [data-app-header],
+html[data-standalone='true'] [data-app-tabbar] {
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* Phones (≤560px): iOS touch behaviour — no grey tap flash, no double-tap-zoom delay on controls.
+   Momentum scrolling is native on iOS; scroll rows that need it set -webkit-overflow-scrolling themselves. */
+@media (max-width: 560px) {
+  html {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  a,
+  button,
+  [role='button'],
+  input,
+  select,
+  textarea,
+  label {
+    touch-action: manipulation;
+  }
 }

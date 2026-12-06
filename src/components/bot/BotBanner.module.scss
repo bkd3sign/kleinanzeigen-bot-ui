@@ -10,6 +10,21 @@
   margin-bottom: var(--space-3);
 }
 
+// Tone variants (default = warning)
+.bannerDanger {
+  background: var(--red-muted);
+  border-color: var(--red-border);
+
+  .icon { color: var(--text-danger); }
+}
+
+.bannerInfo {
+  background: var(--blue-muted);
+  border-color: color-mix(in srgb, var(--blue) 30%, transparent);
+
+  .icon { color: var(--text-info); }
+}
+
 .icon {
   flex-shrink: 0;
   color: var(--warning-icon);

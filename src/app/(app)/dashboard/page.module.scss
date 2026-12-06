@@ -1,13 +1,86 @@
-// Dashboard page layout matching legacy .dashboardAnalytics
+// Dashboard cockpit: 12-column grid on desktop, 2 columns on tablet, 1 column on phones.
 
-.dashboard {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-6);
+.cockpit {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: var(--cockpit-gap);
 }
 
-@media (max-width: 640px) {
-  .dashboard {
-    gap: var(--space-4);
+// Every cell is a grid of its own, so its card stretches to the row height.
+.full,
+.wide,
+.narrow,
+.half,
+.third {
+  display: grid;
+  min-width: 0;
+}
+
+.full {
+  grid-column: span 12;
+}
+
+.wide {
+  grid-column: span 7;
+}
+
+.narrow {
+  grid-column: span 5;
+}
+
+.half {
+  grid-column: span 6;
+}
+
+.third {
+  grid-column: span 4;
+}
+
+// Cards that share one cell (weekday activity above the quota card).
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cockpit-gap);
+}
+
+@media (max-width: 1023px) {
+  .wide,
+  .narrow {
+    grid-column: span 12;
+  }
+
+  .third {
+    grid-column: span 6;
+  }
+
+  .thirdLast {
+    grid-column: span 12;
+  }
+}
+
+// Phones: one column; the reading order is hero, KPI tiles, work list, next 7 days, then the rest.
+@media (max-width: 560px) {
+  .wide,
+  .narrow,
+  .half,
+  .third,
+  .thirdLast {
+    grid-column: span 12;
+  }
+
+  .hero {
+    order: -4;
+  }
+
+  .kpis {
+    order: -3;
+  }
+
+  .workList {
+    order: -2;
+  }
+
+  .weekPlan {
+    order: -1;
   }
 }

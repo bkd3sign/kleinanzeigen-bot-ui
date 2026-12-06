@@ -1,0 +1,51 @@
+@use '../../../styles/mixins' as *;
+
+/* Label row: square and text, the whole row toggles; 44px tap height on phones */
+.checkbox {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  align-self: flex-start;
+  font-size: var(--font-size-sm);
+  color: var(--text-secondary);
+  cursor: pointer;
+  user-select: none;
+
+  @include phone-hit-area;
+}
+
+/* Larger box for a checkbox that is a row's main control (ChoiceItem media): 20px, centred in the row */
+.lg {
+  align-self: center;
+
+  .box {
+    width: var(--space-5);
+    height: var(--space-5);
+  }
+}
+
+.input {
+  @include hidden-input;
+}
+
+.box {
+  @include check-box;
+}
+
+.input:checked + .box {
+  @include check-box-on;
+}
+
+.input:focus-visible + .box {
+  box-shadow: var(--shadow-accent);
+}
+
+.input:disabled + .box {
+  opacity: var(--opacity-disabled);
+}
+
+@media (hover: hover) {
+  .checkbox:hover .input:not(:checked, :disabled) + .box {
+    border-color: var(--accent);
+  }
+}

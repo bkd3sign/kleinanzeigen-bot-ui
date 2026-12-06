@@ -1,0 +1,30 @@
+/* Count bubble (accent; yellow when the user must act, red for errors) */
+.count {
+  flex-shrink: 0;
+  min-width: var(--space-4-5);
+  padding: 0 var(--space-1-5);
+  border-radius: var(--radius-full);
+  background-color: var(--accent);
+  color: var(--accent-text);
+  font-size: var(--font-size-2xs);
+  font-weight: var(--font-bold);
+  line-height: var(--leading-relaxed);
+  text-align: center;
+}
+
+.warning {
+  background-color: var(--yellow);
+  color: var(--text-inverse);
+}
+
+.danger {
+  background-color: var(--red);
+  color: var(--on-overlay);
+}
+
+/* Beside a nav label: smaller */
+.quiet {
+  min-width: var(--space-3-5);
+  padding: 0 var(--space-1);
+  font-size: var(--font-size-3xs);
+}

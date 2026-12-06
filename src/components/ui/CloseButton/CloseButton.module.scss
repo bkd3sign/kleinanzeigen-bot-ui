@@ -1,0 +1,37 @@
+@use '../../../styles/mixins' as *;
+
+.close {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: var(--btn-height-sm);
+  height: var(--btn-height-sm);
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-full);
+  background: var(--bg-active);
+  color: var(--text-muted);
+  line-height: var(--leading-collapse);
+  cursor: pointer;
+  transition: all var(--transition-fast);
+
+  @media (hover: hover) {
+    &:hover {
+      background-color: var(--border-color);
+      color: var(--text-primary);
+    }
+  }
+
+  &:focus-visible {
+    outline: none;
+    box-shadow: var(--shadow-accent);
+  }
+
+  @include phone-hit-area;
+}
+
+.closeSm {
+  width: var(--space-6);
+  height: var(--space-6);
+}

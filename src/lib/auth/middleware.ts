@@ -16,11 +16,6 @@ export interface AuthUser {
  * and verify token_version matches. Returns authenticated user with workspace path.
  */
 export async function getCurrentUser(request: NextRequest): Promise<AuthUser> {
-  const data = loadUsers();
-  if (!data || !data.users?.length) {
-    throw new ApiError(401, 'Setup required. No users configured.');
-  }
-
   const authHeader = request.headers.get('authorization');
   let token: string | null = null;
   if (authHeader?.startsWith('Bearer ')) {
@@ -28,10 +23,28 @@ export async function getCurrentUser(request: NextRequest): Promise<AuthUser> {
   }
 
   if (!token) {
+    // Keep "setup required" distinct from a plain missing token
+    const data = loadUsers();
+    if (!data || !data.users?.length) {
+      throw new ApiError(401, 'Einrichtung erforderlich – noch keine Nutzer angelegt');
+    }
     throw new ApiError(
       401,
-      'Authentication required. Provide Authorization: Bearer <token>',
+      'Anmeldung erforderlich',
     );
+  }
+
+  return getUserFromToken(token);
+}
+
+/**
+ * Validate a raw JWT against the LIVE user record: the user must still exist and the
+ * token_version must match. The role and workspace come from users.yaml, never the claims.
+ */
+export function getUserFromToken(token: string): AuthUser {
+  const data = loadUsers();
+  if (!data || !data.users?.length) {
+    throw new ApiError(401, 'Einrichtung erforderlich – noch keine Nutzer angelegt');
   }
 
   const secret = ensureJwtSecret(data);
@@ -40,12 +53,12 @@ export async function getCurrentUser(request: NextRequest): Promise<AuthUser> {
   const userId = payload.sub;
   const user = data.users.find((u) => u.id === userId);
   if (!user) {
-    throw new ApiError(401, 'User not found');
+    throw new ApiError(401, 'Nutzer nicht gefunden');
   }
 
   // payload.tv may be absent on tokens issued before token_version was introduced
   if ((payload.tv ?? 0) !== (user.token_version ?? 0)) {
-    throw new ApiError(401, 'Token invalidated');
+    throw new ApiError(401, 'Token ungültig geworden');
   }
 
   return {
@@ -62,6 +75,6 @@ export async function getCurrentUser(request: NextRequest): Promise<AuthUser> {
  */
 export function requireAdmin(user: AuthUser): void {
   if (user.role !== 'admin') {
-    throw new ApiError(403, 'Admin access required');
+    throw new ApiError(403, 'Administratorrechte erforderlich');
   }
 }

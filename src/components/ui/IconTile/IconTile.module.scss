@@ -1,0 +1,84 @@
+/* Rounded-square glyph tile: one family in three sizes, the tile sizes the glyph. */
+
+.tile {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  border: 1px solid var(--tile-bg);
+  background: var(--tile-bg);
+  color: var(--tile-fg);
+}
+
+.sm {
+  width: var(--space-8);
+  height: var(--space-8);
+  border-radius: var(--radius-lg);
+
+  > svg {
+    width: var(--space-4);
+    height: var(--space-4);
+  }
+}
+
+.md {
+  width: var(--space-10);
+  height: var(--space-10);
+  border-radius: var(--radius-xl);
+
+  > svg {
+    width: var(--space-5);
+    height: var(--space-5);
+  }
+}
+
+.lg {
+  width: var(--space-16);
+  height: var(--space-16);
+  border-radius: var(--radius-2xl);
+
+  > svg {
+    width: var(--space-7);
+    height: var(--space-7);
+  }
+}
+
+.accent {
+  --tile-bg: var(--accent-muted);
+  --tile-fg: var(--accent);
+}
+
+.neutral {
+  --tile-bg: var(--bg-active);
+  --tile-fg: var(--text-primary);
+}
+
+.muted {
+  --tile-bg: var(--bg-field);
+  --tile-fg: var(--text-secondary);
+}
+
+.danger {
+  --tile-bg: var(--red-muted);
+  --tile-fg: var(--text-danger);
+}
+
+.success {
+  --tile-bg: var(--green-muted);
+  --tile-fg: var(--text-success);
+}
+
+.warning {
+  --tile-bg: var(--yellow-muted);
+  --tile-fg: var(--text-warning);
+}
+
+.info {
+  --tile-bg: var(--blue-muted);
+  --tile-fg: var(--text-info);
+}
+
+/* Inside round controls: a circle (overrides the size's corner radius) */
+.round {
+  border-radius: var(--radius-full);
+}

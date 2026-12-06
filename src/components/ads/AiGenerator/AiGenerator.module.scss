@@ -1,4 +1,6 @@
-/* AI Generator - matches legacy .adAi chat-style layout exactly */
+@use '../../../styles/mixins' as *;
+
+/* KI chat: one column (subpage width), messages scroll, the composer pill stays at the bottom */
 
 /* Full-height wrapper: flex child of main (which becomes flex-column via data-ai-page) */
 .wrapper {
@@ -6,7 +8,7 @@
   flex-direction: column;
   flex: 1;
   min-height: 0;
-  max-width: 680px;
+  max-width: var(--subpage-max-width);
   margin: 0 auto;
   width: 100%;
 }
@@ -18,154 +20,195 @@
   padding: var(--space-6) 0;
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
+  gap: var(--space-5);
 }
 
-/* Messages matching legacy .adAiMessage */
+/* Welcome card: tinted surface, icon, title, text and the example prompts */
+.welcome {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-5);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-xl);
+  background: var(--bg-tertiary);
+}
+
+/* Message rows: avatar left (KI) or right (own), the content beside it */
+.rowBot,
+.rowUser {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+
+.rowUser {
+  justify-content: flex-end;
+}
+
+.avatarBot,
+.avatarUser {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: var(--space-8);
+  height: var(--space-8);
+  margin-top: var(--space-1);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-semibold);
+}
+
+.avatarBot {
+  border-radius: var(--radius-lg);
+  background: var(--accent);
+  color: var(--accent-text);
+}
+
+.avatarUser {
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-circle);
+  background: var(--bg-tertiary);
+  color: var(--text-secondary);
+}
+
+.welcomeText {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.welcomeTitle {
+  color: var(--text-primary);
+  font-size: var(--font-size-base);
+  font-weight: var(--font-semibold);
+}
+
+.welcomeDesc {
+  @include text-desc;
+}
+
+.examples {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border-color);
+}
+
+.examplesLabel {
+  color: var(--text-muted);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-medium);
+}
+
+/* Bot text messages (status, errors) */
 .messageBot {
   align-self: flex-start;
   max-width: 80%;
-  padding: var(--space-4);
-  border-radius: var(--radius-lg);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-xl);
+  background: var(--bg-elevated);
+  color: var(--text-primary);
   font-size: var(--font-size-sm);
   line-height: var(--leading-relaxed);
-  background: var(--bg-tertiary);
-  border: 1px solid var(--border-color);
-  color: var(--text-primary);
 }
 
+/* Own messages: the orange bubble of the messages page, photos above the text; never wider than three photos */
 .messageUser {
-  align-self: flex-end;
-  max-width: 80%;
-  padding: var(--space-4);
-  border-radius: var(--radius-lg);
-  font-size: var(--font-size-sm);
-  line-height: var(--leading-relaxed);
-  background: var(--accent-muted);
-  border: 1px solid var(--accent);
-  color: var(--text-primary);
+  @include chat-bubble-out;
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
+  max-width: min(80%, calc(var(--chat-photos-max) + 2 * var(--space-4)));
+  font-size: var(--font-size-sm);
+  line-height: var(--leading-relaxed);
 }
 
+/* „3 Fotos angehängt“ above the photos */
+.bubbleHead {
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-bold);
+}
+
+/* Sent photos as square tiles: the bubble is as wide as its photos, at most three per row */
 .messageImages {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
+  max-width: var(--chat-photos-max);
 }
 
 .messageImage {
-  width: 72px;
-  height: 72px;
+  width: var(--chat-photo-size);
+  aspect-ratio: 1;
   object-fit: cover;
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-  border: 1px solid var(--border-color);
+  border-radius: var(--radius-lg);
+  cursor: zoom-in;
 }
 
-/* Example chips */
-.examples {
+.messageError {
+  border-color: var(--red);
+}
+
+.messageLoading {
   display: flex;
-  flex-wrap: wrap;
+  align-items: center;
   gap: var(--space-2);
-  padding: var(--space-2) 0;
 }
 
-.exampleChip {
-  padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-full);
-  background: transparent;
+.loadingText {
   color: var(--text-secondary);
-  font-size: var(--font-size-xs);
-  cursor: pointer;
-  transition: all var(--transition-fast);
-  font-family: inherit;
-
-  &:hover {
-    border-color: var(--accent);
-    color: var(--text-primary);
-    background: var(--accent-muted);
-  }
-}
-
-/* Preview card inside bot message */
-.previewCard {
-  margin-top: var(--space-3);
-  padding: var(--space-4);
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-md);
-  background: var(--bg-secondary);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-
-.previewRow {
-  display: flex;
-  gap: var(--space-3);
   font-size: var(--font-size-sm);
 }
 
-.previewLabel {
-  color: var(--text-muted);
-  min-width: 80px;
-  flex-shrink: 0;
+/* The newest draft: a lead line and the draft card across the column */
+.messageDraft {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
 }
 
-.previewValue {
-  color: var(--text-primary);
-  font-weight: var(--font-medium);
+.draftLead {
+  @include text-desc;
 }
 
-.previewDesc {
-  margin-top: var(--space-2);
-  padding-top: var(--space-2);
-  border-top: 1px solid var(--border-color);
+/* Photos waiting to be sent: a count, then small tiles, on top of the composer above a hairline */
+.composerAttachments {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-1-5) var(--space-1-5) var(--space-2-5);
+  border-bottom: 1px solid var(--border-color);
+}
+
+.attachmentsLabel {
   color: var(--text-secondary);
   font-size: var(--font-size-xs);
-  line-height: var(--leading-relaxed);
-  white-space: pre-line;
-  max-height: 150px;
-  overflow-y: auto;
+  font-weight: var(--font-semibold);
 }
 
-.previewActions {
-  display: flex;
-  gap: var(--space-2);
-  margin-top: var(--space-4);
-}
-
-/* Staging strip (above input, shows uploaded images) */
 .stagingStrip {
   display: flex;
-  flex-wrap: wrap;
   gap: var(--space-2);
   overflow-x: auto;
-  flex-shrink: 0;
-  padding: var(--space-2) 0;
-  border-top: 1px solid var(--border-color);
-  position: sticky;
-  bottom: 52px;
-  background: var(--bg-primary);
-  z-index: var(--z-elevated);
 }
 
 .stagedThumb {
   position: relative;
-  width: 80px;
-  height: 80px;
   flex-shrink: 0;
-  border-radius: var(--radius-md);
+  width: var(--size-64);
+  height: var(--size-64);
   overflow: hidden;
   border: 1px solid var(--border-color);
-  cursor: pointer;
-  transition: border-color var(--transition-fast);
-
-  &:hover {
-    border-color: var(--accent);
-  }
+  border-radius: var(--radius-lg);
+  cursor: zoom-in;
 
   img {
     width: 100%;
@@ -174,93 +217,62 @@
   }
 }
 
-.stagedRemove {
-  position: absolute;
-  top: 4px;
-  right: 4px;
-  width: 20px;
-  height: 20px;
-  border: none;
-  border-radius: var(--radius-circle);
-  background: var(--bg-primary);
-  color: var(--text-muted);
-  font-size: var(--font-size-sm-minus);
-  line-height: var(--leading-none);
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  opacity: 0;
-  transition: opacity var(--transition-fast);
+.hiddenInput {
+  @include hidden-input;
 }
 
-.stagedThumb:hover .stagedRemove {
-  opacity: 1;
-}
-
-/* Sticky input area at bottom */
+/* Sticky composer at the bottom: a white pill with a shadow, the hint line under it */
 .inputArea {
-  flex-shrink: 0;
-  display: flex;
-  gap: var(--space-3);
-  padding: var(--space-4) 0;
-  border-top: 1px solid var(--border-color);
-  align-items: center;
   position: sticky;
   bottom: 0;
-  background: var(--bg-primary);
   z-index: var(--z-elevated);
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  padding: var(--space-2) 0 var(--space-4);
+  background: linear-gradient(to top, var(--bg-primary) 70%, transparent);
 }
 
-/* Image upload button matching legacy .adAiImageBtn */
-.imageBtn {
-  flex-shrink: 0;
-  width: 40px;
-  height: 40px;
-  padding: 0;
+.composer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  padding: var(--space-1-5);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-xl);
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow-md);
+  transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
+
+  &:focus-within {
+    border-color: var(--accent);
+    box-shadow: var(--shadow-accent);
+  }
+}
+
+.composerRow {
   display: flex;
   align-items: center;
-  justify-content: center;
-  border-radius: var(--radius-md);
-  border: 1px solid var(--border-color);
-  background: transparent;
-  color: var(--text-muted);
-  cursor: pointer;
-  transition: all var(--transition-fast);
-  box-sizing: border-box;
-
-  &:hover {
-    border-color: var(--text-muted);
-    color: var(--text-primary);
-  }
-
-  svg {
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 2;
-    stroke-linecap: round;
-    stroke-linejoin: round;
-  }
+  gap: var(--space-2);
 }
 
 .textInput {
   flex: 1;
-  resize: none;
-  padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-md);
-  background: var(--bg-secondary);
+  min-width: 0;
+  height: var(--control-height);
+  padding: var(--space-2) var(--space-1);
+  border: none;
+  background: transparent;
   color: var(--text-primary);
   font-family: inherit;
-  font-size: var(--font-size-sm);
+  font-size: var(--control-font-size);
   line-height: var(--leading-normal);
-  transition: border-color var(--transition-fast);
-  height: 40px;
+  resize: none;
   box-sizing: border-box;
 
   &:focus {
     outline: none;
-    border-color: var(--accent);
   }
 
   &::placeholder {
@@ -268,104 +280,46 @@
   }
 }
 
-.sendBtn {
-  height: 40px;
-  flex-shrink: 0;
-  box-sizing: border-box;
-}
-
-/* Global drop overlay */
-.dropOverlay {
-  position: fixed;
-  inset: 0;
-  z-index: var(--z-modal);
-  background: var(--bg-overlay);
+.composerHint {
   display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: 0 var(--space-2);
+  color: var(--text-muted);
+  font-size: var(--font-size-xs);
+}
+
+.composerKeys {
+  display: inline-flex;
   align-items: center;
-  justify-content: center;
-  pointer-events: none;
+  gap: var(--space-1);
 }
 
-.dropOverlayContent {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--space-4);
-  padding: var(--space-10);
-  border: 2px dashed var(--accent);
-  border-radius: var(--radius-xl);
-  background: var(--bg-elevated);
-  color: var(--accent);
-  font-size: var(--font-size-lg);
-  font-weight: var(--font-semibold);
-}
-
-/* Fullscreen image preview */
-.previewOverlay {
-  position: fixed;
-  inset: 0;
-  background: var(--bg-overlay);
-  z-index: var(--z-modal);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  animation: fadeIn 0.15s ease;
-}
-
-.previewImg {
-  max-width: 90vw;
-  max-height: 85vh;
-  object-fit: contain;
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-xl);
-}
-
-.previewClose {
-  position: fixed;
-  top: var(--space-4);
-  right: var(--space-4);
-  width: 40px;
-  height: 40px;
-  border-radius: var(--radius-full);
-  border: none;
-  background: var(--overlay-darker);
-  color: var(--on-overlay);
-  font-size: var(--font-size-xl-plus);
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: var(--z-local-1);
-  transition: background var(--transition-fast);
-
-  &:hover {
-    background: var(--red);
-  }
-}
-
-@keyframes fadeIn {
-  from { opacity: 0; }
-  to { opacity: 1; }
+.kbd {
+  padding: 0 var(--space-1-5);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  background: var(--bg-tertiary);
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: var(--font-size-2xs);
 }
 
 @media (max-width: 767px) {
   .messageUser,
   .messageBot {
+    padding: var(--space-3);
+  }
+
+  .messageUser {
+    max-width: min(100%, calc(var(--chat-photos-max) + 2 * var(--space-3)));
+  }
+
+  .messageBot {
     max-width: 100%;
-    font-size: var(--font-size-xs);
-    padding: var(--space-3);
   }
-  .imageBtn, .textInput, .sendBtn {
-    height: 48px;
-  }
-  .imageBtn {
-    width: 48px;
-  }
-  .textInput {
-    font-size: var(--font-size-xs);
-    padding: var(--space-3);
-  }
-  .previewActions {
-    flex-wrap: wrap;
+
+  .composerHint {
+    display: none;
   }
 }

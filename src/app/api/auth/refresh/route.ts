@@ -8,12 +8,12 @@ export async function POST(request: NextRequest) {
   try {
     const refreshToken = request.cookies.get(REFRESH_COOKIE)?.value;
     if (!refreshToken) {
-      return NextResponse.json({ detail: 'No refresh token' }, { status: 401 });
+      return NextResponse.json({ detail: 'Kein Refresh-Token vorhanden' }, { status: 401 });
     }
 
     const data = loadUsers();
     if (!data || !data.users?.length) {
-      return NextResponse.json({ detail: 'Setup required' }, { status: 401 });
+      return NextResponse.json({ detail: 'Einrichtung erforderlich' }, { status: 401 });
     }
 
     const secret = ensureJwtSecret(data);
@@ -21,11 +21,11 @@ export async function POST(request: NextRequest) {
 
     const user = data.users.find((u) => u.id === payload.sub);
     if (!user) {
-      return NextResponse.json({ detail: 'User not found' }, { status: 401 });
+      return NextResponse.json({ detail: 'Nutzer nicht gefunden' }, { status: 401 });
     }
 
     if (payload.tv !== (user.token_version ?? 0)) {
-      return NextResponse.json({ detail: 'Token invalidated' }, { status: 401 });
+      return NextResponse.json({ detail: 'Token ungültig geworden' }, { status: 401 });
     }
 
     const newToken = createJwt(user, secret);

@@ -1,79 +1,104 @@
-// Job Tracker Pill — matches legacy .jobTracker* styles exactly
+@use '../../styles/mixins' as *;
+
+// Job pill: a floating raised pill at the `sm` button size; its panel uses the dropdown menu's surface and rows
 
 .tracker {
   position: fixed;
-  bottom: var(--space-4);
-  right: var(--space-4);
-  z-index: calc(var(--z-modal) - 50);
+  bottom: calc(var(--space-4) + var(--bottom-inset));
+  right: max(var(--space-4), var(--safe-right));
+  z-index: var(--z-job-pill);
+
+  // Steps aside while the phone header menu is open: it would cover the menu's last rows (Abmelden)
+  :global(body[data-header-menu-open='true']) & {
+    display: none;
+  }
 }
 
-// Floating pill button
+// Floating pill: round, the toast's content (tinted IconTile, title + muted line) on the popover surface
 .pill {
+  @include popover-surface;
   display: flex;
   align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-2) var(--space-3);
-  background: var(--bg-elevated);
-  border: 1px solid var(--border-color);
+  gap: var(--space-3);
+  min-width: 220px;
+  max-width: 320px;
+  padding: var(--space-1-5) var(--space-4) var(--space-1-5) var(--space-1-5);
   border-radius: var(--radius-full);
   cursor: pointer;
-  box-shadow: var(--shadow-lg);
-  font-size: var(--font-size-sm);
   font-family: inherit;
-  color: var(--text-secondary);
-  transition: all var(--transition-fast);
+  text-align: left;
+  transition: border-color var(--transition-fast);
 
   &:hover {
     border-color: var(--border-color-hover);
-    color: var(--text-primary);
   }
+}
+
+.pillText {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.pillTitle {
+  color: var(--text-primary);
+  font-size: var(--font-size-sm-minus);
+  font-weight: var(--font-semibold);
+}
+
+.pillSub {
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: var(--font-size-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chevron {
+  display: flex;
+  color: var(--text-muted);
+  transition: transform var(--transition-fast);
+}
+
+.chevronOpen {
+  transform: rotate(180deg);
 }
 
 // Subtle glow pulse on entire pill when a job is running
 .pillRunning {
-  animation: pillGlow 2s ease-in-out infinite;
+  animation: pillGlow var(--duration-pulse) ease-in-out infinite;
 }
 
 @keyframes pillGlow {
-  0%, 100% { box-shadow: var(--shadow-lg), 0 0 0 0 color-mix(in srgb, var(--accent) 0%, transparent); }
-  50% { box-shadow: var(--shadow-lg), 0 0 10px 3px color-mix(in srgb, var(--accent) 30%, transparent); }
+  0%, 100% { box-shadow: var(--shadow-popover), 0 0 0 0 color-mix(in srgb, var(--accent) 0%, transparent); }
+  50% { box-shadow: var(--shadow-popover), 0 0 10px 3px color-mix(in srgb, var(--accent) 30%, transparent); }
 }
 
-// Pulsing dot
+// Status dot inside the IconTile (its colour comes from the tile's tone); pulses while a job runs
 .dot {
-  width: 8px;
-  height: 8px;
+  width: var(--dot-size-lg);
+  height: var(--dot-size-lg);
   border-radius: var(--radius-full);
-  background: var(--accent);
-  animation: pulse 2s ease-in-out infinite;
+  background: currentColor;
   flex-shrink: 0;
 }
 
-.dotDone {
-  background: var(--green);
-  animation: none;
+.dotPulse {
+  animation: pulse var(--duration-pulse) ease-in-out infinite;
 }
 
-.dotFailed {
-  background: var(--red);
-  animation: none;
-}
-
-.dotWarning {
-  background: var(--yellow);
-  animation: pulse 2s ease-in-out infinite;
-}
-
-// Expandable panel
+// Expandable panel: the dropdown menu's surface (6px inset, rounded rows, popover shadow)
 .panel {
+  @include popover-surface;
   position: absolute;
   bottom: calc(100% + var(--space-2));
   right: 0;
-  width: 360px;
-  background: var(--bg-elevated);
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-xl);
-  box-shadow: var(--shadow-xl);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-0-5);
+  width: var(--size-360);
+  padding: var(--space-1-5);
   overflow: hidden;
   animation: slideUp var(--duration-medium) var(--ease-out);
 }
@@ -82,54 +107,36 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: var(--space-3) var(--space-4);
-  border-bottom: 1px solid var(--border-color);
+  padding: var(--space-1) var(--space-1) var(--space-1) var(--space-2-5);
 }
 
 .panelTitle {
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-semibold);
-  color: var(--text-primary);
-}
-
-.panelClose {
-  background: none;
-  border: none;
-  color: var(--text-muted);
-  font-size: var(--font-size-base);
-  cursor: pointer;
-  padding: var(--space-1);
-  line-height: var(--leading-none);
-
-  &:hover {
-    color: var(--text-primary);
-  }
+  @include field-label;
+  margin-bottom: 0;
 }
 
 .panelList {
-  max-height: 300px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-0-5);
+  max-height: var(--size-300);
   overflow-y: auto;
 }
 
-// Individual job row
+// Individual job row: a menu row (rounded, hover tint)
 .item {
   display: grid;
   grid-template-columns: 76px 1fr auto;
   align-items: center;
   gap: var(--space-3);
-  padding: var(--space-3) var(--space-4);
+  padding: var(--space-2) var(--space-2-5);
+  border-radius: var(--radius-lg);
   cursor: pointer;
   transition: background-color var(--transition-fast);
-  border-bottom: 1px solid var(--border-color);
-
-  &:last-child {
-    border-bottom: none;
-  }
 
   &:hover {
     background: var(--bg-hover);
   }
-
 }
 
 .itemBadge {
@@ -142,8 +149,8 @@
 }
 
 .itemCmd {
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-medium);
+  font-size: var(--font-size-sm-minus);
+  font-weight: var(--font-semibold);
   color: var(--text-primary);
   white-space: nowrap;
   overflow: hidden;
@@ -155,20 +162,12 @@
   color: var(--text-muted);
 }
 
-// Footer
+// Footer: one link row under a hairline
 .panelFooter {
-  padding: var(--space-2) var(--space-4);
+  margin-top: var(--space-1);
+  padding: var(--space-2) var(--space-2-5) var(--space-1);
   border-top: 1px solid var(--border-color);
-}
-
-.footerLink {
   font-size: var(--font-size-xs);
-  color: var(--text-muted);
-  text-decoration: none;
-
-  &:hover {
-    color: var(--text-primary);
-  }
 }
 
 @keyframes pulse {
@@ -181,32 +180,10 @@
   to { opacity: 1; transform: translateY(0); }
 }
 
-.cancelBtn {
-  background: none;
-  border: none;
-  color: var(--red);
-  font-size: var(--font-size-base);
-  cursor: pointer;
-  padding: var(--space-1);
-  line-height: var(--leading-none);
-  flex-shrink: 0;
-  border-radius: var(--radius-sm);
-  transition: background var(--transition-fast);
-
-  &:hover {
-    background: var(--red-muted);
-  }
-}
-
 @media (max-width: 767px) {
   .tracker {
-    bottom: var(--space-3);
-    right: var(--space-3);
-  }
-
-  .pill {
-    font-size: var(--font-size-xs);
-    padding: var(--space-1-5) var(--space-2);
+    bottom: calc(var(--space-3) + var(--bottom-inset));
+    right: max(var(--space-3), var(--safe-right));
   }
 
   .panel {
@@ -215,12 +192,18 @@
   }
 }
 
-// Update-available variant — reuses .tracker + .pill; .pill acts as a
-// flex container here, with a clickable body and a dismiss button inside.
+/* Below 1024px the centred dock reaches the pill's corner: while a dock is shown the pill sits 8px above it
+   (wider screens keep both on the bottom line, side by side) */
+@media (max-width: 1023px) {
+  :global(body:has([data-floating-dock])) .tracker {
+    bottom: calc(var(--bottom-inset) + var(--dock-gap) + var(--dock-height) + var(--space-2));
+  }
+}
+
+// Update-available variant: same card, accent border; the body is the clickable part, the × dismisses
 .pillUpdate {
-  padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3);
+  padding-right: var(--space-1-5);
   border-color: var(--accent);
-  gap: var(--space-1);
 
   &:hover {
     border-color: var(--accent);
@@ -229,53 +212,14 @@
 
 .updateBody {
   display: flex;
+  flex: 1;
   align-items: center;
-  gap: var(--space-2);
-  background: none;
-  border: none;
-  cursor: pointer;
-  font-family: inherit;
-  font-size: var(--font-size-sm);
-  color: var(--text-primary);
+  gap: var(--space-3);
+  min-width: 0;
   padding: 0;
-}
-
-.updateVersion {
-  color: var(--text-muted);
-  font-size: var(--font-size-xs);
-}
-
-.updateClose {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: var(--space-7);
-  height: var(--space-7);
-  background: none;
   border: none;
+  background: none;
+  font-family: inherit;
+  text-align: left;
   cursor: pointer;
-  color: var(--text-muted);
-  font-size: var(--font-size-base);
-  line-height: var(--leading-none);
-  border-radius: var(--radius-full);
-  flex-shrink: 0;
-  transition: color var(--transition-fast), background var(--transition-fast);
-
-  // Expand the tap area to 44x44 (--space-11) without growing the visual size.
-  &::after {
-    content: '';
-    position: absolute;
-    inset: calc((var(--space-11) - var(--space-7)) / -2);
-  }
-
-  &:hover {
-    color: var(--text-primary);
-    background: var(--bg-hover);
-  }
-}
-
-// Static dot for the update state — the base .dot pulses (running-job signal).
-.dotUpdate {
-  animation: none;
 }

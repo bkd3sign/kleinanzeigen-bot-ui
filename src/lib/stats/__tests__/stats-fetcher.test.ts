@@ -1,5 +1,25 @@
 import { describe, it, expect } from 'vitest';
-import { buildStatsEntry } from '../stats-fetcher';
+import { buildStatsEntry, kaSyncMessage } from '../stats-fetcher';
+
+describe('kaSyncMessage', () => {
+  it('names the outcome of every sync result for the job log', () => {
+    const empty = kaSyncMessage({ status: 'ok', ads: [] });
+    expect(empty).toContain('unverändert');
+    expect(empty).not.toContain('aktualisiert');
+    const two = kaSyncMessage({ status: 'ok', ads: [{ id: 1 }, { id: 2 }] as never });
+    expect(two).toContain('2 Anzeigen aktualisiert');
+    expect(kaSyncMessage({ status: 'no-session' })).toContain('keine Kleinanzeigen-Sitzung');
+    expect(kaSyncMessage({ status: 'expired' })).toContain('Sitzung abgelaufen');
+    expect(kaSyncMessage({ status: 'unreachable' })).toContain('nicht erreichbar');
+    expect(kaSyncMessage({ status: 'blocked' })).toContain('abgelehnt');
+  });
+
+  it('says why a busy browser defers the sync', () => {
+    expect(kaSyncMessage({ status: 'deferred' })).toBe(
+      'Status-Abgleich wartet: Ein Bot-Lauf nutzt gerade den Browser, ohne Browser lässt Kleinanzeigen keinen Abruf zu – wird nach dem Lauf nachgeholt',
+    );
+  });
+});
 
 describe('buildStatsEntry', () => {
   it('maps all KA management API fields', () => {
@@ -23,7 +43,16 @@ describe('buildStatsEntry', () => {
       state: 'active',
       activated_at: '07.04.2026',
       expires_at: '21.06.2026',
+      title: 'Test Anzeige',
+      url: null,
     });
+  });
+
+  it('links the ad on Kleinanzeigen from its seoUrl path', () => {
+    const entry = buildStatsEntry(
+      { id: 1, title: 'A', price: '', category: '', imageCount: 0, viewCount: 0, watchCount: 0, replies: 0, state: 'active', seoUrl: '/s-anzeige/a/1-2-3' },
+    );
+    expect(entry.url).toBe('https://www.kleinanzeigen.de/s-anzeige/a/1-2-3');
   });
 
   it('uses 0 for missing viewCount, watchCount and replies', () => {

@@ -3,21 +3,25 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api/client';
+import type { LoginLoopState } from '@/lib/vnc/loop-state';
+import { hasMessagesView } from '@/lib/messaging/status-view';
 import { useToast } from '@/components/ui';
 
 interface VncStatusResponse {
   status: 'none' | 'starting' | 'ready' | 'error';
   token?: string;
   loggedIn?: boolean;
-  /** A bot job is attached to this browser — treat the window as a read-only viewer. */
+  /** A bot job runs (or waits at a login wall) on this display — treat the window as a read-only viewer. */
   jobRunning?: boolean;
   /** Configured browser mode — drives where "Chrome öffnen" controls appear. */
   mode?: 'auto' | 'headless' | 'visible';
-  /** The bot attaches to (runs inside) this VNC browser — server-computed from mode +
+  /** Visible runs happen on this VNC display (the bot's own browser) — server-computed from mode +
    *  hasNativeDisplay. Authoritative; the client can't derive it from mode alone. */
-  attachMode?: boolean;
+  visibleOnDisplay?: boolean;
   /** The workspace's newest job is waiting for a manual login (auto mode). */
   loginRequired?: boolean;
+  /** The last login attempt ran into a Kleinanzeigen redirect loop (see loop-state). */
+  loginLoop?: LoginLoopState;
 }
 
 export interface UseVncLogin {
@@ -27,6 +31,8 @@ export interface UseVncLogin {
   token: string | null;
   /** A start/teardown request is in flight. */
   busy: boolean;
+  /** A finished login is being handed to messaging (the window just closed) — show „Verbinde …“. */
+  adopting: boolean;
   /** A VNC session exists for this workspace (starting or ready). */
   active: boolean;
   /** Configured browser mode. undefined until the status query first resolves
@@ -34,13 +40,13 @@ export interface UseVncLogin {
   mode: 'auto' | 'headless' | 'visible' | undefined;
   /** The workspace's newest job is waiting for a manual login (drives auto-mode section). */
   loginRequired: boolean;
-  /** A bot job is attached to this browser — the window is a read-only viewer. */
+  /** A bot job runs on this display — the window is a read-only viewer. */
   jobRunning: boolean;
   /** Start a fresh session and open the window. */
   start: () => Promise<void>;
   /** Open the window for an already-active session, or start one if none exists. */
   openWindow: () => void;
-  /** Close the viewer. In visible/attach mode this only hides it (session stays warm);
+  /** Close the viewer. In visible mode this only hides it (the display stays up);
    *  in auto/headless mode it also tears the session down. */
   close: () => Promise<void>;
   /** Explicitly stop the session (kill the browser), regardless of mode ("Beenden"). */
@@ -48,13 +54,14 @@ export interface UseVncLogin {
 }
 
 const VNC_QUERY_KEY = ['vnc-status'];
+const MESSAGING_STATUS_KEY = ['messaging-status'];
+// Adoption on the server is bounded (3 s); a slow network may need a moment more.
+const ADOPT_POLL_TRIES = 5;
+const ADOPT_POLL_MS = 1000;
+const sleep = (ms: number): Promise<void> => new Promise(resolve => setTimeout(resolve, ms));
 
-// Number of consecutive logged-in polls required before auto-closing the recovery
-// window. The VNC browser starts on the SSO login page (KA_START_URL); its URL can briefly
-// match isLoggedInUrl during a redirect hop before settling in the login flow — a single
-// poll could catch that flash and tear the window down before the user has logged in.
-// Requiring stability across polls bridges the flash and gives the browser time to
-// persist the session cookies, so the subsequent headless re-run reuses the warm session.
+// Consecutive logged-in polls required before auto-closing the recovery window: the VNC browser's URL can briefly
+// match isLoggedInUrl during a redirect hop, and the wait gives the browser time to persist the session cookies.
 const LOGIN_CONFIRM_POLLS = 2;
 
 // Escape-hatch deadline for the connecting state. MUST exceed the server's cold-start CDP
@@ -62,13 +69,17 @@ const LOGIN_CONFIRM_POLLS = 2;
 // legitimately slow cold start is never closed before the server resolves.
 const VNC_CONNECTING_TIMEOUT_MS = 120_000;
 
+/** What the last login attempt ran into at Kleinanzeigen (redirect loop), from the shared status query. */
+export function useVncLoginLoop(): LoginLoopState | undefined {
+  // Reads the cache of useVncLogin's polling query; never fetches by itself.
+  const { data } = useQuery<VncStatusResponse>({ queryKey: VNC_QUERY_KEY, enabled: false });
+  return data?.loginLoop;
+}
+
 /**
- * Manage the per-workspace VNC login session: start, poll status, auto-detect a
- * successful manual login, and tear down. Shared by the job-detail banner and the
- * jobs-overview status control so both use one mechanism (one polling query).
- *
- * @param onLoginSuccess optional caller action after login is detected (e.g. re-run
- *   the job). Must be stable (useCallback) — it is an effect dependency.
+ * Manage the per-workspace VNC login session: start, poll status, auto-detect a successful manual login, and tear down.
+ * Shared by the job-detail banner and the jobs-overview status control (one polling query).
+ * @param onLoginSuccess optional caller action after login is detected (e.g. re-run the job); must be stable (useCallback).
  */
 export function useVncLogin(onLoginSuccess?: () => void): UseVncLogin {
   const { toast } = useToast();
@@ -76,6 +87,8 @@ export function useVncLogin(onLoginSuccess?: () => void): UseVncLogin {
   const [modalOpen, setModalOpen] = useState(false);
   const [token, setToken] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // The server adopts a finished login while the window closes; the messaging view must wait for it.
+  const [adopting, setAdopting] = useState(false);
   // Whether this window was opened for login recovery (start) vs. just viewing (openWindow).
   // Only the recovery flow auto-closes + re-runs the job once logged in; viewing stays open.
   const [autoCloseOnLogin, setAutoCloseOnLogin] = useState(false);
@@ -108,6 +121,28 @@ export function useVncLogin(onLoginSuccess?: () => void): UseVncLogin {
     queryClient.invalidateQueries({ queryKey: VNC_QUERY_KEY });
   }, [queryClient]);
 
+  // After the server adopted (or refused) a login: refetch the messaging status until it left
+  // "not logged in", so the Nachrichten page shows the inbox without a manual reload. Polls only
+  // when a login is expected and a messaging view is mounted; gives up after a few tries.
+  const syncMessaging = useCallback(async (expectLogin: boolean) => {
+    try {
+      // Only a mounted Nachrichten view is refreshed (and polled): the global MfaOverlay observes this status
+      // on every page, and job pages show nothing of it.
+      const viewed = hasMessagesView(queryClient.getQueryCache().find({ queryKey: MESSAGING_STATUS_KEY }));
+      for (let attempt = 0; viewed && attempt < ADOPT_POLL_TRIES; attempt++) {
+        await queryClient.refetchQueries({ queryKey: MESSAGING_STATUS_KEY, type: 'active' });
+        const status = queryClient.getQueryData<{ status: string }>(MESSAGING_STATUS_KEY)?.status;
+        if (!expectLogin || !status || (status !== 'not_started' && status !== 'error')) break;
+        if (attempt < ADOPT_POLL_TRIES - 1) await sleep(ADOPT_POLL_MS);
+      }
+      for (const key of ['responder-status', 'conversations']) {
+        queryClient.invalidateQueries({ queryKey: [key] });
+      }
+    } finally {
+      setAdopting(false);
+    }
+  }, [queryClient]);
+
   const startSession = useCallback(async (autoClose: boolean) => {
     if (busy) return;
     setBusy(true);
@@ -136,16 +171,12 @@ export function useVncLogin(onLoginSuccess?: () => void): UseVncLogin {
   // Viewing entry (jobs bar / pill / running-job modal): keep the window open.
   const openWindow = useCallback(() => {
     // Idempotent: if the window is already open (connecting or showing), repeated clicks
-    // from any button must not start/attach a second browser on the shared profile.
+    // from any button must not start a second browser on the shared profile.
     if (modalOpen || busy) return;
     setAutoCloseOnLogin(false);
-    // An existing session (ready OR still starting) or a visible-mode job already bringing up
-    // its own attach browser: just open the viewer. NEVER spawn a second Chromium on the
-    // shared profile (they collide on the profile lock and both fail → CDP timeout). The token
-    // is surfaced by the ready-gated sync effect only once the backend is actually
-    // connectable, so a window opened mid-cold-start shows the connecting spinner instead of a
-    // dead noVNC frame (opening the iframe before Xvnc/CDP are reachable burns noVNC's one-shot
-    // autoconnect and leaves a blank viewer until a manual reload).
+    // An existing session (ready or still starting) or a visible-mode job already bringing up its browser on the VNC display:
+    // just open the viewer, never spawn a second Chromium on the shared profile. The token is surfaced by the ready-gated
+    // sync effect once the backend is connectable, so a window opened mid-cold-start shows the connecting spinner.
     if (active || data?.jobRunning) {
       setModalOpen(true);
     } else {
@@ -153,27 +184,17 @@ export function useVncLogin(onLoginSuccess?: () => void): UseVncLogin {
     }
   }, [modalOpen, busy, active, data?.jobRunning, startSession]);
 
-  // Keep the local token in sync with the authoritative session token while the window is
-  // open: fills it after the optimistic connecting state, and UPDATES it if the session
-  // changes (e.g. reopened after a reap/lock-handover minted a new token) so the iframe
-  // never reconnects with a stale/dead token. Not cleared on a momentary null (a live
-  // session always reports its token) — a truly gone session is handled by the timeout.
-  //
-  // Gate on status === 'ready': a token exists throughout the whole 'starting' cold-start
-  // window (GET returns session.token before Xvnc/CDP are reachable). Surfacing it early
-  // would load the noVNC iframe against a not-yet-routable backend; noVNC's one-shot
-  // autoconnect then gives up and shows a blank viewer. Only surface it once connectable, so
-  // the modal keeps showing the connecting spinner until then.
+  // Keep the local token in sync with the session token while the window is open: fills it after the optimistic connecting
+  // state and updates it when the session changes (reopened after a reap/handover); not cleared on a momentary null.
+  // Gated on status === 'ready': the token exists during cold start before the backend is routable, so the modal keeps the spinner.
   useEffect(() => {
     if (modalOpen && data?.status === 'ready' && data?.token && data.token !== token) {
       setToken(data.token);
     }
   }, [modalOpen, token, data?.status, data?.token]);
 
-  // Escape hatch for the connecting state: if the session never becomes ready (Xvnc/bot
-  // crash, or a stuck 'starting'), don't spin forever — surface an error and close. The
-  // grace period must exceed the server's cold-start CDP wait (90s) plus a poll interval so
-  // a legitimately slow cold start is never closed early. Cleared as soon as the token fills.
+  // Escape hatch for the connecting state: if the session never becomes ready, surface an error and close. The grace period
+  // exceeds the server's cold-start CDP wait (90s) plus a poll interval; cleared as soon as the token fills.
   useEffect(() => {
     if (!modalOpen || token) return;
     const timer = setTimeout(() => {
@@ -183,11 +204,13 @@ export function useVncLogin(onLoginSuccess?: () => void): UseVncLogin {
     return () => clearTimeout(timer);
   }, [modalOpen, token, toast]);
 
-  // Full teardown: hide the window AND stop the session (kill Xvnc + Chromium). The server
-  // ignores this while a bot job is attached, so it never kills a running job's browser.
+  // Full teardown: hide the window and stop the session (kill Xvnc + Chromium); the server ignores this while a bot job runs.
+  // The DELETE is also where the server adopts a login done in the window, so the messaging view refreshes after it returns.
   const teardown = useCallback(async () => {
+    const loggedIn = !!data?.loggedIn;
     setModalOpen(false);
     setToken(null);
+    if (loggedIn) setAdopting(true);
     try {
       await api.delete('/api/bot/vnc');
     } catch {
@@ -196,40 +219,39 @@ export function useVncLogin(onLoginSuccess?: () => void): UseVncLogin {
       toast('error', 'Browser-Sitzung konnte nicht beendet werden — wird automatisch bereinigt.');
     }
     invalidate();
-  }, [invalidate, toast]);
+    await syncMessaging(loggedIn);
+  }, [data?.loggedIn, invalidate, syncMessaging, toast]);
 
-  // Close the viewer window. In visible/attach mode the browser is meant to stay warm
-  // (constant session, same fingerprint → instant reopen, no re-login), so closing only
-  // HIDES it — the session lives on and is stopped explicitly via stop() ("Beenden"). In
-  // auto/headless mode there is nothing to keep warm, so closing frees the browser.
+  // Close the viewer window. In visible mode the display is meant to stay up (the user watches
+  // the bot's runs there), so closing only HIDES it — the session lives on and is stopped
+  // explicitly via stop() ("Beenden"). In auto/headless mode closing frees the browser.
   const close = useCallback(async () => {
-    if (data?.attachMode) { setModalOpen(false); return; }
+    if (data?.visibleOnDisplay) { setModalOpen(false); return; }
     await teardown();
-  }, [data?.attachMode, teardown]);
+  }, [data?.visibleOnDisplay, teardown]);
 
-  // Auto-close ONLY when the window was opened for login recovery (start), once login
-  // succeeds: tear down the VNC browser, notify, and re-run the job. Viewing windows
-  // (openWindow) never auto-close — the trigger is the entry point, not the poll status,
-  // so it is immune to transient "logged-out" states during startup/page load.
-  // jobRunning still guards: a window attached to a live bot must not be torn down.
-  // loginStreak guards against the start-URL flash: the login must hold across polls.
+  // Auto-close only when the window was opened for login recovery (start), once login succeeds: tear down the VNC browser,
+  // notify and re-run the job. Viewing windows (openWindow) never auto-close; jobRunning guards a live bot run and
+  // loginStreak requires the login to hold across polls.
   useEffect(() => {
     if (!modalOpen || data?.jobRunning || !autoCloseOnLogin) return;
     if (loginStreak < LOGIN_CONFIRM_POLLS) return;
     setModalOpen(false);
-    setToken(null);
     setAutoCloseOnLogin(false);
-    // In attach mode the bot re-run runs INSIDE this VNC browser, so it must stay alive —
-    // tearing it down here would leave the bot with "Browser process not reachable". Only
-    // headless/auto re-runs read the session from the profile, so only they tear it down.
-    // attachMode is server-authoritative (it knows hasNativeDisplay); never recompute here.
-    if (!data?.attachMode) {
-      api.delete('/api/bot/vnc').catch(() => { /* cleaned up next run */ });
-    }
-    invalidate();
-    toast('success', 'Anmeldung erkannt — Browser-Session ist jetzt aktiv.');
-    onLoginSuccess?.();
-  }, [modalOpen, loginStreak, data?.jobRunning, data?.attachMode, autoCloseOnLogin, onLoginSuccess, invalidate, toast]);
+    setToken(null);
+    setAdopting(true);
+    // Visible mode: the re-run opens the bot's own browser on this display, so it stays up. Headless/auto re-runs tear the VNC
+    // session down; that DELETE is where the server adopts the login for messaging, so everything after it waits for it.
+    // visibleOnDisplay is server-authoritative; never recompute here.
+    const visibleOnDisplay = !!data?.visibleOnDisplay;
+    void (async () => {
+      if (!visibleOnDisplay) await api.delete('/api/bot/vnc').catch(() => { /* cleaned up next run */ });
+      invalidate();
+      await syncMessaging(true);
+      toast('success', 'Anmeldung erkannt — Browser-Session ist jetzt aktiv.');
+      onLoginSuccess?.();
+    })();
+  }, [modalOpen, loginStreak, data?.jobRunning, data?.visibleOnDisplay, autoCloseOnLogin, onLoginSuccess, invalidate, syncMessaging, toast]);
 
-  return { modalOpen, token, busy, active: !!active, mode: data?.mode, loginRequired: !!data?.loginRequired, jobRunning: !!data?.jobRunning, start, openWindow, close, stop: teardown };
+  return { modalOpen, token, busy, adopting, active: !!active, mode: data?.mode, loginRequired: !!data?.loginRequired, jobRunning: !!data?.jobRunning, start, openWindow, close, stop: teardown };
 }

@@ -4,6 +4,7 @@ import { getCurrentUser } from '@/lib/auth/middleware';
 import { submitMessagingMfa, stopSession, ensureSession } from '@/lib/messaging/gateway';
 import { isQueueBusy } from '@/lib/bot/queue';
 import { z } from 'zod';
+import { readJsonBody } from '@/lib/api/request-body';
 
 const submitSchema = z.object({
   code: z.string().regex(/^\d{4,8}$/, 'Code muss 4–8 Ziffern sein'),
@@ -17,10 +18,10 @@ export async function POST(request: NextRequest) {
   try {
     const user = await getCurrentUser(request);
     if (!user) {
-      return NextResponse.json({ detail: 'Authentication required' }, { status: 401 });
+      return NextResponse.json({ detail: 'Anmeldung erforderlich' }, { status: 401 });
     }
 
-    const body = await request.json();
+    const body = await readJsonBody(request);
 
     // Prepare: restart login to trigger a fresh MFA code
     if (prepareSchema.safeParse(body).success) {

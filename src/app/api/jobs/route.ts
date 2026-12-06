@@ -7,7 +7,7 @@ export async function GET(request: NextRequest) {
   try {
     const user = await getCurrentUser(request);
     if (!user) {
-      return NextResponse.json({ detail: 'Authentication required' }, { status: 401 });
+      return NextResponse.json({ detail: 'Anmeldung erforderlich' }, { status: 401 });
     }
 
     const { searchParams } = new URL(request.url);
@@ -20,6 +20,10 @@ export async function GET(request: NextRequest) {
     if (user.role !== 'admin') {
       allJobs = allJobs.filter((j) => j.user_id === user.id);
     }
+    // `mine=1`: an admin's own jobs only (the app badge counts the signed-in user's jobs, like the push badge).
+    if (searchParams.get('mine') === '1') {
+      allJobs = allJobs.filter((j) => j.user_id === user.id);
+    }
 
     if (status) {
       allJobs = allJobs.filter((j) => j.status === status);
@@ -28,8 +32,14 @@ export async function GET(request: NextRequest) {
     // Sort by started_at descending
     allJobs.sort((a, b) => (b.started_at > a.started_at ? 1 : -1));
 
+    const page = allJobs.slice(0, limit);
+    // `summary=1`: lean list for statistics; the log text and per-run details are the large parts of a job.
+    const listed = searchParams.get('summary') === '1'
+      ? page.map(({ hints: _hints, ad_issues: _adIssues, start_log: _startLog, files: _files, ...rest }) => ({ ...rest, output: '' }))
+      : page;
+
     return NextResponse.json({
-      jobs: withUserLabels(allJobs.slice(0, limit)),
+      jobs: withUserLabels(listed),
       total: allJobs.length,
     });
   } catch (error) {

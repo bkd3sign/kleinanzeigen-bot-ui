@@ -3,7 +3,7 @@
   flex-wrap: wrap;
   gap: var(--space-1);
   margin-top: var(--space-1);
-  max-height: 200px;
+  max-height: var(--size-200);
   overflow-y: auto;
   padding-right: var(--space-1);
 }
@@ -33,7 +33,7 @@
 
 .chipLabelMissing {
   color: var(--text-warning);
-  opacity: 0.8;
+  opacity: var(--opacity-high);
 }
 
 .chipBoolTrue {

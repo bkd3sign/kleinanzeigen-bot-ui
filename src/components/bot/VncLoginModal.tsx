@@ -3,10 +3,18 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { Button } from '@/components/ui/Button/Button';
+import { CloseButton } from '@/components/ui/CloseButton/CloseButton';
 import { Input } from '@/components/ui/Input/Input';
 import { Spinner } from '@/components/ui/Spinner/Spinner';
 import { useToast } from '@/components/ui/Toast/ToastProvider';
 import { api } from '@/lib/api/client';
+import { useVncLoginLoop } from '@/hooks/useVncLogin';
+import { useWakeLock } from '@/hooks/useWakeLock';
+import { useKleinanzeigenLoginReset } from '@/hooks/useKleinanzeigenLoginReset';
+import { useBodyScrollLock } from '@/hooks/useBodyScrollLock';
+import { VncLoopNotice } from './VncLoopNotice';
+import { IconTile } from '@/components/ui/IconTile/IconTile';
+import { UiIcon } from '@/components/ui/UiIcon/UiIcon';
 import styles from './VncLoginModal.module.scss';
 
 export interface VncLoginModalProps {
@@ -14,16 +22,16 @@ export interface VncLoginModalProps {
   onClose: () => void;
   /** null while the session is still starting — the modal shows a connecting state. */
   token: string | null;
+  /** A bot job runs in this browser: keep the screen size, only scale the picture (see buildBrowserUrl). */
+  scaleToFit?: boolean;
 }
 
-// noVNC endpoint (token routes websockify to the workspace's Xvnc):
-//   resize=remote   - Xvnc resizes its framebuffer to the iframe (no black bars/scroll)
-//   reconnect=true  - retry on slow cold starts instead of a dead blank viewer
-//   quality=3       - lighter JPEG for the manual-login view on poor connections
-//   compression=9   - max zlib for the non-JPEG (static) rects; costs client CPU, saves bytes
-//   path            - LAST: carries the ?token= for websockify
-function buildBrowserUrl(token: string): string {
-  return `/bot-browser/vnc.html?autoconnect=true&reconnect=true&reconnect_delay=2000&resize=remote&quality=3&compression=9&path=bot-browser/websockify?token=${token}`;
+// noVNC endpoint params (the token routes websockify to the workspace's Xvnc): resize=remote (Xvnc follows the iframe) or
+// resize=scale while a job runs (noVNC scales, the bot keeps its desktop layout), reconnect=true, quality=3, compression=9;
+// `path` stays LAST as it carries the ?token= for websockify.
+export function buildBrowserUrl(token: string, scaleToFit = false): string {
+  const resize = scaleToFit ? 'scale' : 'remote';
+  return `/bot-browser/vnc.html?autoconnect=true&reconnect=true&reconnect_delay=2000&resize=${resize}&quality=3&compression=9&path=bot-browser/websockify?token=${token}`;
 }
 
 // Hide noVNC control-bar buttons that duplicate the modal's own controls (fullscreen, clipboard,
@@ -58,9 +66,16 @@ function hideNoVncControls(doc: Document | null | undefined): void {
   doc.head?.appendChild(style);
 }
 
-export function VncLoginModal({ open, onClose, token }: VncLoginModalProps) {
+const GLOBE_ICON = <UiIcon name="globeAlt" size={null} />;
+
+const EXPAND_ICON = <UiIcon name="maximizeCorners" size={14} />;
+
+export function VncLoginModal({ open, onClose, token, scaleToFit = false }: VncLoginModalProps) {
+  useWakeLock(open);
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const { toast } = useToast();
+  const loop = useVncLoginLoop();
+  const loginReset = useKleinanzeigenLoginReset();
   const [pasteText, setPasteText] = useState('');
   const [pasting, setPasting] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
@@ -102,18 +117,11 @@ export function VncLoginModal({ open, onClose, token }: VncLoginModalProps) {
   const fullscreenRef = useRef(fullscreen);
   fullscreenRef.current = fullscreen;
 
-  // Lock background scroll while open (mirrors the shared Modal behaviour).
-  useEffect(() => {
-    if (!open) return;
-    document.body.style.overflow = 'hidden';
-    return () => { document.body.style.overflow = ''; };
-  }, [open]);
+  useBodyScrollLock(open);
 
-  // Key handling. Escape exits fullscreen first (else closes). Cmd/Ctrl+V reads the OS
-  // clipboard and types it into the remote field via CDP (noVNC cannot relay the host
-  // clipboard, so we intercept before it forwards Meta+V).
-  //  - iframe listener: focus inside the embedded browser.
-  //  - document listener: focus in the modal (paste field etc.).
+  // Key handling: Escape exits fullscreen first (else closes). Cmd/Ctrl+V reads the OS clipboard and types it into the
+  // remote field via CDP, intercepted before noVNC forwards Meta+V. Listeners: iframe (focus in the embedded browser)
+  // and document (focus in the modal).
   useEffect(() => {
     if (!open) return;
 
@@ -161,72 +169,76 @@ export function VncLoginModal({ open, onClose, token }: VncLoginModalProps) {
 
   return createPortal(
     <div className={styles.overlay} onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className={`${styles.window} ${fullscreen ? styles.windowFullscreen : ''}`}>
+      <div className={`${styles.window} ${fullscreen ? styles.windowFullscreen : ''}`} role="dialog" aria-modal="true" aria-label="Bei Kleinanzeigen anmelden">
         <div className={styles.header}>
-          <span className={styles.title}>Bei Kleinanzeigen anmelden</span>
+          <IconTile>{GLOBE_ICON}</IconTile>
+          <div className={styles.headerText}>
+            <h2 className={styles.title}>Bei Kleinanzeigen anmelden</h2>
+            <p className={styles.description}>Einmal manuell anmelden. Wird’s geblockt: kurz warten oder neu laden.</p>
+          </div>
           <div className={styles.headerBtns}>
             {fullscreen ? (
-              <button type="button" className="toggleBtn toggleBtnClose" onClick={() => { setFullscreen(false); onClose(); }}>
-                ✕ Schließen
-              </button>
+              <Button type="button" variant="danger" size="sm" onClick={() => { setFullscreen(false); onClose(); }}>
+                <UiIcon name="close" size={14} /> Schließen
+              </Button>
             ) : (
               <>
-                <button type="button" className="toggleBtn" onClick={() => setFullscreen(true)} title="Vollbild">
-                  ⛶
-                </button>
-                <button type="button" className="modalCloseBtn" onClick={onClose} aria-label="Close">
-                  ×
-                </button>
+                <Button type="button" variant="outline" size="iconSm" onClick={() => setFullscreen(true)} title="Vollbild" aria-label="Vollbild">
+                  {EXPAND_ICON}
+                </Button>
+                <CloseButton onClick={onClose} />
               </>
             )}
           </div>
         </div>
 
-        {token ? (
-          <>
-            <p className={styles.hint}>
-              Einmal manuell anmelden. Wird’s geblockt: kurz warten oder neu laden.
-            </p>
+        {loop && <VncLoopNotice state={loop} busy={loginReset.pending} onReset={() => { void loginReset.reset({ restart: true }); }} />}
 
-            <iframe
-              ref={iframeRef}
-              src={buildBrowserUrl(token)}
-              className={`${styles.frameArea} ${styles.frame}`}
-              title="Kleinanzeigen-Browser"
-              allow="clipboard-read; clipboard-write"
-            />
+        <div className={styles.body}>
+          <div className={styles.panel}>
+            {token ? (
+              <>
+                <iframe
+                  ref={iframeRef}
+                  src={buildBrowserUrl(token, scaleToFit)}
+                  className={styles.frame}
+                  title="Kleinanzeigen-Browser"
+                  allow="clipboard-read; clipboard-write"
+                />
 
-            <form
-              className={styles.pasteRow}
-              onSubmit={(e) => { e.preventDefault(); void sendPaste(pasteText); }}
-            >
-              <Input
-                type="password"
-                value={pasteText}
-                onChange={(e) => setPasteText(e.target.value)}
-                placeholder="Cmd+V im Browser — oder hier einfügen"
-                autoComplete="off"
-                aria-label="Text in das fokussierte Feld einfügen"
-              />
-              <Button type="submit" variant="primary" disabled={pasting || !pasteText.trim()}>
-                {pasting ? 'Wird eingefügt…' : 'Einfügen'}
-              </Button>
-            </form>
-          </>
-        ) : (
-          <div className={`${styles.frameArea} ${styles.connecting}`}>
-            <Spinner size="lg" />
-            <p className={styles.connectingTitle}>Browser wird gestartet…</p>
-            <p className={styles.hint}>
-              {elapsed < 8
-                ? 'Chromium startet und verbindet sich — meist nur ein paar Sekunden.'
-                : elapsed < 30
-                  ? 'Erster Start nach längerer Pause dauert etwas länger — bitte kurz warten.'
-                  : 'Der Start dauert länger als üblich — noch einen Moment Geduld, das Fenster verbindet automatisch.'}
-            </p>
-            {elapsed >= 3 && <p className={styles.connectingElapsed}>{elapsed}s</p>}
+                <form
+                  className={styles.pasteBar}
+                  onSubmit={(e) => { e.preventDefault(); void sendPaste(pasteText); }}
+                >
+                  <Input
+                    type="password"
+                    value={pasteText}
+                    onChange={(e) => setPasteText(e.target.value)}
+                    placeholder="Cmd+V im Browser — oder hier einfügen"
+                    autoComplete="off"
+                    aria-label="Text in das fokussierte Feld einfügen"
+                  />
+                  <Button type="submit" variant="primary" size="sm" disabled={pasting || !pasteText.trim()}>
+                    {pasting ? 'Wird eingefügt…' : 'Einfügen'}
+                  </Button>
+                </form>
+              </>
+            ) : (
+              <div className={styles.connecting}>
+                <Spinner size="lg" />
+                <p className={styles.connectingTitle}>Browser wird gestartet…</p>
+                <p className={styles.hint}>
+                  {elapsed < 8
+                    ? 'Chromium startet und verbindet sich — meist nur ein paar Sekunden.'
+                    : elapsed < 30
+                      ? 'Erster Start nach längerer Pause dauert etwas länger — bitte kurz warten.'
+                      : 'Der Start dauert länger als üblich — noch einen Moment Geduld, das Fenster verbindet automatisch.'}
+                </p>
+                {elapsed >= 3 && <p className={styles.connectingElapsed}>{elapsed}s</p>}
+              </div>
+            )}
           </div>
-        )}
+        </div>
       </div>
     </div>,
     document.body,

@@ -1,0 +1,70 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+import type { KaAdsResult } from '@/lib/ka/management-api';
+
+const { fetchKaAds } = vi.hoisted(() => ({ fetchKaAds: vi.fn<() => Promise<KaAdsResult>>() }));
+vi.mock('@/lib/ka/management-api', () => ({ fetchKaAds }));
+
+import { fetchAdStats, loadStats } from '../stats-fetcher';
+
+let ws: string;
+const ad = { id: 1, title: 'A', price: '', category: '', viewCount: 1, watchCount: 0, replies: 0, imageCount: 0, state: 'active' };
+const quota = { buckets: [{ bucket: 'CONSUMER_GOODS', newAds: 48, liveAds: 50 }], fetched_at: '2026-11-26T10:00:00.000Z' };
+
+beforeEach(() => {
+  ws = fs.mkdtempSync(path.join(os.tmpdir(), 'stats-quota-'));
+  fetchKaAds.mockReset();
+});
+afterEach(() => fs.rmSync(ws, { recursive: true, force: true }));
+
+describe('quota in .ad-stats.json', () => {
+  it('stores the quota of the sync next to the ads', async () => {
+    fetchKaAds.mockResolvedValue({ status: 'ok', ads: [ad], quota });
+    await fetchAdStats(ws);
+    const file = JSON.parse(fs.readFileSync(path.join(ws, '.ad-stats.json'), 'utf-8'));
+    expect(file.quota).toEqual(quota);
+    expect(loadStats(ws).quota).toEqual(quota);
+  });
+
+  it('keeps the last known quota when a sync response carries none', async () => {
+    fetchKaAds.mockResolvedValue({ status: 'ok', ads: [ad], quota });
+    await fetchAdStats(ws);
+    fetchKaAds.mockResolvedValue({ status: 'ok', ads: [ad] });
+    await fetchAdStats(ws);
+    expect(loadStats(ws).quota).toEqual(quota);
+  });
+
+  it('replaces the quota on the next sync', async () => {
+    fetchKaAds.mockResolvedValue({ status: 'ok', ads: [ad], quota });
+    await fetchAdStats(ws);
+    const next = { buckets: [{ bucket: 'CONSUMER_GOODS', newAds: 49, liveAds: 51 }], fetched_at: '2026-11-26T11:00:00.000Z' };
+    fetchKaAds.mockResolvedValue({ status: 'ok', ads: [ad], quota: next });
+    await fetchAdStats(ws);
+    expect(loadStats(ws).quota).toEqual(next);
+  });
+
+  it('stores the quota of an empty list without dropping the known ad stats', async () => {
+    fetchKaAds.mockResolvedValue({ status: 'ok', ads: [ad] });
+    await fetchAdStats(ws);
+    fetchKaAds.mockResolvedValue({ status: 'ok', ads: [], quota });
+    await fetchAdStats(ws);
+    const stats = loadStats(ws);
+    expect(stats.quota).toEqual(quota);
+    expect(Object.keys(stats.ads)).toEqual(['1']);
+  });
+
+  it('reads an old stats file without quota', () => {
+    fs.writeFileSync(path.join(ws, '.ad-stats.json'), JSON.stringify({ last_updated: '2026-11-01T00:00:00Z', ads: {} }));
+    const stats = loadStats(ws);
+    expect(stats.quota).toBeUndefined();
+    expect(stats.last_updated).toBe('2026-11-01T00:00:00Z');
+  });
+
+  it('does not touch the file when the sync failed', async () => {
+    fetchKaAds.mockResolvedValue({ status: 'expired' });
+    await fetchAdStats(ws);
+    expect(fs.existsSync(path.join(ws, '.ad-stats.json'))).toBe(false);
+  });
+});

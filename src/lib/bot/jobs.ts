@@ -2,6 +2,10 @@ import crypto from 'crypto';
 import type { Job } from '@/types/bot';
 import { enqueueJob, dequeueJob, forceAdvanceQueue, cancelPendingRetry } from '@/lib/bot/queue';
 import { getUserLabelMap } from '@/lib/yaml/users';
+import { ApiError } from '@/lib/security/validation';
+import { toNFC } from '@/lib/images/normalize';
+import { notifySkippedRun, type SkipReason } from '@/lib/push/messages';
+import { reasonOf } from '@/lib/log/reason';
 
 const MAX_JOBS = 1000;
 
@@ -20,14 +24,16 @@ if (!globalProcs.__jobProcs) {
 export const jobPids: Map<string, number> = globalProcs.__jobProcs;
 
 /**
- * Return copies of jobs with a display-ready `user_label` (the current email)
- * resolved from the frozen workspace id. The id itself stays untouched so
- * internal ownership comparisons keep working. Use on every API response that
- * exposes a job to the UI, so labels match the live email everywhere.
+ * Return copies of jobs with a display-ready `user_label` (the current email) resolved from the frozen workspace id; the id itself stays
+ * untouched. `files` leave the server NFC-normalized (like every path in a response); the stored job keeps the on-disk form, which the bot's glob needs.
  */
 export function withUserLabels(list: Job[]): Job[] {
   const labels = getUserLabelMap();
-  return list.map((job) => ({ ...job, user_label: labels[job.user_id] ?? job.user_id }));
+  return list.map((job) => ({
+    ...job,
+    user_label: labels[job.user_id] ?? job.user_id,
+    ...(job.files ? { files: job.files.map(toNFC) } : {}),
+  }));
 }
 
 /**
@@ -51,16 +57,13 @@ export function generateJobId(prefix: string = 'job'): string {
  * Remove oldest completed/failed jobs when exceeding MAX_JOBS limit.
  */
 export function cleanupJobs(): void {
-  // Evict oldest-first, but SKIP (don't stop at) entries we must keep: running jobs and jobs
-  // waiting out a delayed profile-lock retry (retry_at set — dropping one loses the retry the UI
-  // promised). Skip-and-continue instead of break, so a protected oldest entry doesn't wedge the
-  // whole eviction and let jobs.size grow unbounded behind it.
+  // Evict oldest-first, but skip (not stop at) entries that must be kept: running jobs and jobs waiting out a delayed profile-lock retry (retry_at set).
   let removedThisPass = true;
   while (jobs.size > MAX_JOBS && removedThisPass) {
     removedThisPass = false;
     for (const [key, job] of jobs) {
       if (jobs.size <= MAX_JOBS) break;
-      if (job.status !== 'running' && !job.retry_at) {
+      if (job.status !== 'running' && job.status !== 'queued' && !job.retry_at) {
         jobs.delete(key);
         removedThisPass = true;
       }
@@ -69,15 +72,24 @@ export function cleanupJobs(): void {
 }
 
 /**
- * Whether a bot job is currently running for the given workspace.
- * Used to keep the VNC browser alive while the bot is attached to it (visible mode):
- * tearing the session down mid-run would kill the bot's browser.
+ * Whether a bot job is currently running for the given workspace, including one paused at a
+ * login wall (waiting_for_user). Used to keep the VNC display alive while the bot's visible
+ * browser runs on it: tearing the session down mid-run would kill that browser.
  */
 export function isWorkspaceJobRunning(workspace: string): boolean {
+  return runningJob(workspace) !== undefined;
+}
+
+/** CDP port of the running/paused bot browser (reported by the bot), e.g. to paste into it. */
+export function runningJobCdpPort(workspace: string): number | undefined {
+  return runningJob(workspace)?.cdp_port;
+}
+
+function runningJob(workspace: string): Job | undefined {
   for (const job of jobs.values()) {
-    if (job.workspace === workspace && job.status === 'running') return true;
+    if (job.workspace === workspace && (job.status === 'running' || job.status === 'waiting_for_user')) return job;
   }
-  return false;
+  return undefined;
 }
 
 /**
@@ -97,9 +109,26 @@ export function isWorkspaceLoginRequired(workspace: string): boolean {
   return newest?.status === 'login_required' || newest?.status === 'waiting_for_user';
 }
 
+/** Max jobs one user may have waiting (queued, not yet running) in the global bot queue. */
+export const MAX_QUEUED_JOBS_PER_USER = 5;
+
+function assertQueueCapacity(userId: string): void {
+  let queued = 0;
+  for (const job of jobs.values()) {
+    if (job.status === 'queued' && job.user_id === userId) queued++;
+  }
+  if (queued >= MAX_QUEUED_JOBS_PER_USER) {
+    throw new ApiError(
+      429,
+      `Zu viele wartende Jobs (maximal ${MAX_QUEUED_JOBS_PER_USER}). Bitte warte, bis die Warteschlange abgearbeitet ist.`,
+    );
+  }
+}
+
 /**
- * Create a job and enqueue it. If no other job is running, starts immediately.
- * Otherwise the job waits in queue with status 'queued'.
+ * Create a job and enqueue it: it starts immediately if no other job runs, else waits with status 'queued'.
+ * `files`: workspace-relative ad files of a partial publish, stored so a repeat never falls back to all new ads. `log`: lines for the top
+ * of the job log. `ignoreQuota`: the quota override, kept for a repeat of the job; the fee override is never stored (every repeat asks again).
  */
 export function startJob(
   command: string,
@@ -107,20 +136,26 @@ export function startJob(
   userId: string = '',
   scheduledBy?: string,
   forceVisible: boolean = false,
+  options: { files?: string[]; log?: string[]; ignoreQuota?: boolean } = {},
 ): Job {
+  assertQueueCapacity(userId);
   cleanupJobs();
 
   const jobId = generateJobId(scheduledBy ? 'sched' : 'job');
+  const startLog = options.log?.length ? `${options.log.join('\n')}\n` : undefined;
   const job: Job = {
     job_id: jobId,
     command,
     status: 'queued',
     started_at: new Date().toISOString(),
-    output: '',
+    output: startLog ?? '',
+    start_log: startLog,
     user_id: userId,
     workspace,
     scheduled_by: scheduledBy,
     force_visible: forceVisible || undefined,
+    files: options.files?.length ? options.files : undefined,
+    ignore_quota: options.ignoreQuota || undefined,
   };
 
   jobs.set(jobId, job);
@@ -128,6 +163,30 @@ export function startJob(
   // Enqueue — the queue decides whether to start immediately or wait
   enqueueJob(jobId, command, workspace);
 
+  return job;
+}
+
+/**
+ * A job that never ran: the scheduler skipped it (e.g. the publish quota is full). It shows up in the job list
+ * as completed with errors (a warning: nothing was published) with `message` as its whole log.
+ */
+export function recordSkippedJob(command: string, workspace: string, userId: string, scheduledBy: string, message: string, reason: SkipReason): Job {
+  cleanupJobs();
+  const now = new Date().toISOString();
+  const job: Job = {
+    job_id: generateJobId('sched'),
+    command,
+    status: 'completed_with_errors',
+    started_at: now,
+    finished_at: now,
+    exit_code: 0,
+    output: `${message}\n`,
+    user_id: userId,
+    workspace,
+    scheduled_by: scheduledBy,
+  };
+  jobs.set(job.job_id, job);
+  try { notifySkippedRun(job, reason); } catch (err) { console.warn('[jobs] push failed:', reasonOf(err)); }
   return job;
 }
 
@@ -195,4 +254,19 @@ export function cancelJob(jobId: string): boolean {
   }, 3000);
 
   return true;
+}
+
+/**
+ * Cancel every queued, running or paused job of a user (and any job in the given workspace).
+ * Used when the user is deleted so nothing keeps running against a removed workspace.
+ */
+export function cancelJobsForUser(userId: string, workspace?: string): number {
+  let cancelled = 0;
+  for (const job of [...jobs.values()]) {
+    const mine = job.user_id === userId || (workspace !== undefined && job.workspace === workspace);
+    if (!mine) continue;
+    if (job.status !== 'queued' && job.status !== 'running' && job.status !== 'waiting_for_user') continue;
+    if (cancelJob(job.job_id)) cancelled++;
+  }
+  return cancelled;
 }

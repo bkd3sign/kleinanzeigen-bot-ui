@@ -12,18 +12,18 @@ export async function POST(request: NextRequest) {
   try {
     const user = await getCurrentUser(request);
     if (!user) {
-      return NextResponse.json({ detail: 'Authentication required' }, { status: 401 });
+      return NextResponse.json({ detail: 'Anmeldung erforderlich' }, { status: 401 });
     }
 
     const { searchParams } = new URL(request.url);
     const file = searchParams.get('file');
     if (!file) {
-      return NextResponse.json({ detail: 'file parameter required' }, { status: 400 });
+      return NextResponse.json({ detail: 'Parameter „file“ erforderlich' }, { status: 400 });
     }
 
     const result = findAdByFile(file, user.workspace);
     if (!result) {
-      return NextResponse.json({ detail: `Ad file ${file} not found` }, { status: 404 });
+      return NextResponse.json({ detail: `Anzeigendatei ${file} nicht gefunden` }, { status: 404 });
     }
 
     const adDir = path.dirname(result.path);
@@ -32,31 +32,35 @@ export async function POST(request: NextRequest) {
     const formData = await request.formData();
     const files = formData.getAll('files');
     if (!files.length) {
-      return NextResponse.json({ detail: 'No files provided' }, { status: 400 });
+      return NextResponse.json({ detail: 'Keine Dateien übermittelt' }, { status: 400 });
     }
 
     const uploaded: string[] = [];
     const rejected: { name: string; reason: string }[] = [];
     // Server-side backstop for the per-ad image cap (the GUI also caps, this guards direct API calls).
-    const existingCount = (ad.images as string[] | undefined)?.length ?? 0;
+    // The create flow saves the ad with all image names first and uploads the files afterwards,
+    // so a name already listed in ad.yaml is a refill of its own slot, never a 21st image.
+    const images = (ad.images as string[]) ?? [];
+    const listedNames = new Set(images.map((n) => toNFC(n)));
 
     for (const upload of files) {
       if (!(upload instanceof File)) continue;
 
-      if (existingCount + uploaded.length >= MAX_AD_IMAGES) {
+      const safeName = sanitizeUploadFilename(upload.name);
+      const refill = safeName ? listedNames.has(toNFC(safeName)) : false;
+      if (!refill && images.length + uploaded.length >= MAX_AD_IMAGES) {
         rejected.push({ name: upload.name, reason: `Maximal ${MAX_AD_IMAGES} Bilder pro Anzeige` });
         continue;
       }
 
-      const ext = path.extname(upload.name).toLowerCase();
-      if (!ALLOWED_IMAGE_EXTENSIONS.has(ext)) {
-        rejected.push({ name: upload.name, reason: `Format ${ext} wird nicht unterstützt. Erlaubt: ${[...ALLOWED_IMAGE_EXTENSIONS].join(', ')}` });
+      if (!safeName) {
+        rejected.push({ name: upload.name, reason: 'Dateiname enthält keine gültigen Zeichen' });
         continue;
       }
 
-      const safeName = sanitizeUploadFilename(upload.name);
-      if (!safeName) {
-        rejected.push({ name: upload.name, reason: 'Dateiname enthält keine gültigen Zeichen' });
+      // Only image file types may be written next to the ad (never an ad YAML, script or text file)
+      if (!ALLOWED_IMAGE_EXTENSIONS.has(path.extname(safeName).toLowerCase())) {
+        rejected.push({ name: upload.name, reason: 'Dateityp nicht erlaubt (nur JPG, PNG oder GIF)' });
         continue;
       }
 
@@ -64,10 +68,8 @@ export async function POST(request: NextRequest) {
 
       // Enforce size limit
       if (content.length > MAX_UPLOAD_SIZE) {
-        return NextResponse.json(
-          { detail: `File '${upload.name}' exceeds ${MAX_UPLOAD_SIZE / (1024 * 1024)} MB limit` },
-          { status: 413 },
-        );
+        rejected.push({ name: upload.name, reason: `Datei ist größer als ${MAX_UPLOAD_SIZE / (1024 * 1024)} MB` });
+        continue;
       }
 
       // Validate image magic bytes
@@ -83,7 +85,6 @@ export async function POST(request: NextRequest) {
 
     // Add uploaded filenames to ad images list if not already present.
     // NFC compare guards against NFD entries from macOS-written YAML.
-    const images = (ad.images as string[]) ?? [];
     for (const name of uploaded) {
       if (!images.some(img => toNFC(img) === toNFC(name))) {
         images.push(name);

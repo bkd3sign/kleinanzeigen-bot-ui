@@ -1,72 +1,49 @@
 'use client';
 
-import { useMemo, useEffect, useRef } from 'react';
-import { useRouter } from 'next/navigation';
-import { useCategoryName } from '@/hooks/useCategories';
+import { memo, useMemo } from 'react';
+import { Badge, FieldHint, Panel, ShowMoreList } from '@/components/ui';
+import { useCategoryName, unknownCategoryTitle } from '@/hooks/useCategories';
+import { categoryCounts, UNCATEGORIZED } from '@/lib/dashboard/category-value';
 import type { AdListItem } from '@/types/ad';
-import styles from './CategoryBars.module.scss';
+import { BarList, type BarItem, type BarTone } from './BarList';
+
+const TONES: readonly BarTone[] = ['green', 'purple', 'blue', 'accent'];
 
 interface CategoryBarsProps {
   ads: AdListItem[];
 }
 
-export function CategoryBars({ ads }: CategoryBarsProps) {
-  const router = useRouter();
-  const barsRef = useRef<HTMLDivElement[]>([]);
+/** Number of ads per category as bars, biggest first; each row filters the ads list by its category. */
+export const CategoryBars = memo(function CategoryBars({ ads }: CategoryBarsProps) {
   const catName = useCategoryName();
+  const groups = useMemo(() => categoryCounts(ads), [ads]);
+  if (groups.length === 0) {
+    return (
+      <Panel title="Kategorien" desc="Anzahl der Anzeigen je Kategorie">
+        <FieldHint>Noch keine Anzeigen.</FieldHint>
+      </Panel>
+    );
+  }
 
-  const sorted = useMemo(() => {
-    const counts: Record<string, number> = {};
-    for (const ad of ads) {
-      const cat = ad.category || 'Unbekannt';
-      counts[cat] = (counts[cat] || 0) + 1;
-    }
-    return Object.entries(counts).sort((a, b) => b[1] - a[1]);
-  }, [ads]);
-
-  const maxCount = sorted.length > 0 ? sorted[0][1] : 1;
-
-  // Animate bars after mount
-  useEffect(() => {
-    requestAnimationFrame(() => {
-      barsRef.current.forEach((bar, i) => {
-        if (!bar) return;
-        const pct = (sorted[i][1] / maxCount) * 100;
-        setTimeout(() => {
-          bar.style.width = `${pct}%`;
-        }, i * 60);
-      });
-    });
-  }, [sorted, maxCount]);
-
-  if (sorted.length === 0) return null;
+  const max = groups[0].count;
+  const items: BarItem[] = groups.map((g, i) => {
+    const label = g.cat === UNCATEGORIZED ? UNCATEGORIZED : catName(g.cat);
+    return {
+      key: g.cat,
+      label,
+      value: g.count,
+      share: g.count / max,
+      tone: TONES[i % TONES.length],
+      href: `/ads?category=${encodeURIComponent(g.cat)}`,
+      title: unknownCategoryTitle(label, g.cat) ?? label,
+    };
+  });
 
   return (
-    <div className={styles.section}>
-      <div className={styles.sectionTitle}>Kategorieverteilung</div>
-      <div className={styles.list}>
-        {sorted.map(([cat, count], i) => (
-          <div
-            key={cat}
-            className={styles.row}
-            onClick={() => router.push(`/ads?category=${encodeURIComponent(cat)}`)}
-          >
-            <span className={styles.rowLabel} title={catName(cat)}>
-              {catName(cat)}
-            </span>
-            <div className={styles.barWrap}>
-              <div
-                ref={(el) => {
-                  if (el) barsRef.current[i] = el;
-                }}
-                className={styles.bar}
-                style={{ width: '0%' }}
-              />
-            </div>
-            <span className={styles.count}>{count}</span>
-          </div>
-        ))}
-      </div>
-    </div>
+    <Panel title="Kategorien" desc="Anzahl der Anzeigen je Kategorie" aside={<Badge variant="muted">{groups.length}</Badge>}>
+      <ShowMoreList items={items}>
+        {(shown, listId) => <BarList id={listId} items={shown} />}
+      </ShowMoreList>
+    </Panel>
   );
-}
+});

@@ -1,6 +1,37 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { getCurrentPrice, getAprError, getAprErrorTitle, projectReposts } from '../pricing';
+import { aprRoom, getCurrentPrice, getAprError, getAprErrorTitle, projectReposts, formPriceDefault, missingRequiredPrice, getMinPriceJump } from '../pricing';
+import { compareAds } from '@/components/ads/AdTable';
 import type { AdListItem } from '@/types/ad';
+
+// GIVE_AWAY ads are stored without a price (the bot rejects one); the form's price field still
+// needs a number, or z.coerce.number turns the empty disabled input into NaN and blocks saving.
+describe('formPriceDefault', () => {
+  it('uses 0 for a GIVE_AWAY ad stored without price', () => {
+    expect(formPriceDefault({ price_type: 'GIVE_AWAY' })).toBe(0);
+  });
+
+  it('keeps a stored price', () => {
+    expect(formPriceDefault({ price_type: 'FIXED', price: 40 })).toBe(40);
+  });
+
+  it('leaves a missing price empty for other price types', () => {
+    expect(formPriceDefault({ price_type: 'NEGOTIABLE' })).toBeUndefined();
+  });
+});
+
+// The bot rejects such ads: "price is required when price_type is FIXED".
+describe('missingRequiredPrice', () => {
+  it('flags FIXED without price', () => {
+    expect(missingRequiredPrice({ price_type: 'FIXED' })).toBe(true);
+    expect(missingRequiredPrice({ price_type: 'FIXED', price: null })).toBe(true);
+  });
+
+  it('accepts FIXED with price and other types without', () => {
+    expect(missingRequiredPrice({ price_type: 'FIXED', price: 0 })).toBe(false);
+    expect(missingRequiredPrice({ price_type: 'GIVE_AWAY' })).toBe(false);
+    expect(missingRequiredPrice({ price_type: 'NEGOTIABLE' })).toBe(false);
+  });
+});
 
 describe('getCurrentPrice', () => {
   it('returns null when APR is not enabled', () => {
@@ -77,9 +108,120 @@ describe('getCurrentPrice', () => {
   });
 });
 
-// --- projectReposts ---
+describe('getMinPriceJump', () => {
+  // 50 EUR base, 1 EUR fixed steps: 10 visible reductions reach the floor at min 40,
+  // the bot kept counting 5 more cycles while the price stayed there ("no_visible_change")
+  const atFloor = {
+    price: 50,
+    auto_price_reduction: { enabled: true, strategy: 'FIXED' as const, amount: 1, min_price: 40 },
+    price_reduction_count: 15,
+  };
 
-const DAY_MS = 86400000;
+  it('returns null without counted reductions', () => {
+    expect(getMinPriceJump(
+      { ...atFloor, price_reduction_count: 0 },
+      35,
+    )).toBeNull();
+  });
+
+  it('returns null when the new min equals the current one', () => {
+    expect(getMinPriceJump(atFloor, 40)).toBeNull();
+  });
+
+  it('returns null while reductions are still visibly stepping (no blocked steps yet)', () => {
+    // 50 - 5 steps = 45, min 40 not reached yet: replay is unaffected by the min
+    expect(getMinPriceJump({ ...atFloor, price_reduction_count: 5 }, 35)).toBeNull();
+  });
+
+  it('detects the downward jump when lowering min below the floor', () => {
+    // next publish replays 16 cycles against min 35: 50 - 16 = 34, clamped at 35
+    expect(getMinPriceJump(atFloor, 35)).toEqual({ currentPrice: 40, nextPrice: 35, atFloor: true, blockedCycles: 5, count: 15 });
+  });
+
+  it('clamps the downward jump at the new min when more steps are blocked than room exists', () => {
+    // next publish replays 16 cycles: would reach 34, the new min clamps it at 37
+    expect(getMinPriceJump(atFloor, 37)).toEqual({ currentPrice: 40, nextPrice: 37, atFloor: true, blockedCycles: 5, count: 15 });
+  });
+
+  it('detects the upward jump when raising min above the effective price', () => {
+    // new min 45 > effective 40: the replay clamps at 45, the price goes UP
+    expect(getMinPriceJump(atFloor, 45)).toEqual({ currentPrice: 40, nextPrice: 45, atFloor: true, blockedCycles: 5, count: 15 });
+  });
+
+  it('returns null when the new min only allows a single step', () => {
+    // min 39: next publish is one regular step 40 -> 39, the normal resume
+    expect(getMinPriceJump(atFloor, 39)).toBeNull();
+  });
+
+  it('returns null for a single-step resume when the floor was just reached', () => {
+    // 50 - 10 = 40 = floor hit on the LAST counted cycle, nothing blocked yet:
+    // next publish is one regular step 40 -> 39, the normal resume
+    expect(getMinPriceJump({ ...atFloor, price_reduction_count: 10 }, 35)).toBeNull();
+  });
+
+  it('reports no blocked cycles when the price is not at the stored floor', () => {
+    // Off-floor upward jump: base 100, FIXED 5, min 50, 3 cycles -> effective 85, min 90 raised
+    const offFloor = {
+      price: 100,
+      auto_price_reduction: { enabled: true, strategy: 'FIXED' as const, amount: 5, min_price: 50 },
+      price_reduction_count: 3,
+    };
+    expect(getMinPriceJump(offFloor, 90)).toEqual({ currentPrice: 85, nextPrice: 90, atFloor: false, blockedCycles: 0, count: 3 });
+  });
+
+  it('counts blocked cycles for PERCENTAGE strategies that clamped at the floor', () => {
+    // 40 EUR base, 10% steps, min 20: the replay clamps at cycle 7 (21 -> 19 -> 20);
+    // 11 counted cycles -> 4 blocked. Next publish replays 12 cycles against min 10 -> 12,
+    // far below one step (18) from the current price — a jump.
+    const pct = {
+      price: 40,
+      auto_price_reduction: { enabled: true, strategy: 'PERCENTAGE' as const, amount: 10, min_price: 20 },
+      price_reduction_count: 11,
+    };
+    expect(getMinPriceJump(pct, 10)).toEqual({ currentPrice: 20, nextPrice: 12, atFloor: true, blockedCycles: 4, count: 11 });
+  });
+
+  it('resumes step by step when a disabled APR is re-enabled with a surviving counter', () => {
+    // The bulk edit merges enabled:true into a saved-disabled config; the count survived in
+    // the YAML, so the replay resumes mid-way: base 100, FIXED 5, count 12 -> current 40,
+    // next publish = one regular step to 35 — not a jump, no warning.
+    const reEnabled = {
+      price: 100,
+      auto_price_reduction: { enabled: false, strategy: 'FIXED' as const, amount: 5, min_price: 80 },
+      price_reduction_count: 12,
+    };
+    const merged = { ...reEnabled.auto_price_reduction, enabled: true as const, min_price: 20 };
+    expect(getMinPriceJump({ ...reEnabled, auto_price_reduction: merged }, 20)).toBeNull();
+  });
+});
+
+describe('aprRoom', () => {
+  const apr = (min: number) => ({ enabled: true, strategy: 'FIXED' as const, amount: 10, min_price: min });
+
+  it('is the distance from the current (reduced) price down to the minimum price', () => {
+    expect(aprRoom({ price: 300, auto_price_reduction: apr(100), price_reduction_count: 0 })).toBe(200);
+    // 300 → 290 → 280 after two reductions
+    expect(aprRoom({ price: 300, auto_price_reduction: apr(100), price_reduction_count: 2 })).toBe(180);
+  });
+
+  it('is 0 at the minimum price and null without an active reduction or a price', () => {
+    expect(aprRoom({ price: 120, auto_price_reduction: apr(100), price_reduction_count: 5 })).toBe(0);
+    expect(aprRoom({ price: 300, auto_price_reduction: { enabled: false }, price_reduction_count: 0 })).toBeNull();
+    expect(aprRoom({ auto_price_reduction: apr(100), price_reduction_count: 0 })).toBeNull();
+  });
+
+  it('sorts by room, not by the minimum price; ads without a reduction last', () => {
+    const ads = [
+      makeAd({ title: 'none', price: 900 }),
+      makeAd({ title: 'high-floor', price: 505, auto_price_reduction: apr(500) }),
+      makeAd({ title: 'wide', price: 300, auto_price_reduction: apr(100) }),
+    ];
+    const desc = [...ads].sort((a, b) => compareAds(b, a, 'apr_room')).map((a) => a.title);
+    expect(desc).toEqual(['wide', 'high-floor', 'none']);
+  });
+});
+
+// --- projectReposts ---
 
 function makeAd(overrides: Partial<AdListItem> = {}): AdListItem {
   return {
@@ -270,7 +412,7 @@ describe('projectReposts', () => {
 
     const result = projectReposts(ad);
     const futureSteps = result.filter(r => !r.isPast);
-    // Bot: ad_age.days >= 7 → earliest at day 7 → Apr 7 + 7 = Apr 14 (fix #1099)
+    // Bot: ad_age.days >= 7 → earliest at day 7 → Apr 7 + 7 = Apr 14
     expect(futureSteps[0].date.toISOString().slice(0, 10)).toBe('2026-04-14');
     // Second future: Apr 14 + 7 = Apr 21
     expect(futureSteps[1].date.toISOString().slice(0, 10)).toBe('2026-04-21');

@@ -1,11 +1,35 @@
+@use '../../../styles/mixins' as *;
+
+/* Item menu: as wide as its longest entry (min --menu-min-width), 6px inset, 2px row gap, rounded rows.
+   --menu-dx/--menu-dy: the shift that keeps it inside the visible area (set after the first layout). */
 .menu {
-  min-width: 160px;
-  background-color: var(--bg-elevated);
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-lg);
-  padding: var(--space-1) 0;
-  animation: slideDown var(--duration-fast) var(--ease-out);
+  @include popover-surface;
+  position: fixed;
+  top: var(--menu-top);
+  bottom: var(--menu-bottom);
+  right: var(--menu-right);
+  left: auto;
+  max-height: var(--menu-max-height);
+  z-index: var(--z-modal);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-0-5);
+  width: max-content;
+  min-width: var(--menu-min-width);
+  padding: var(--space-1-5);
+  translate: var(--menu-dx) var(--menu-dy);
+  @include motion-enter(slide-down);
+}
+
+/* Centred on a point instead of anchored by its right edge */
+.menuCentered {
+  right: auto;
+  left: var(--menu-left);
+  translate: calc(-50% + var(--menu-dx)) var(--menu-dy);
+}
+
+.menuScroll {
+  overflow-y: auto;
 }
 
 .item {
@@ -13,41 +37,110 @@
   align-items: center;
   gap: var(--space-2);
   width: 100%;
-  padding: var(--space-2) var(--space-3);
+  padding: var(--space-1-75) var(--space-2-5);
   border: none;
+  border-radius: var(--radius-lg);
   background: none;
-  color: var(--text-secondary);
-  font-size: var(--font-size-xs);
-  font-weight: var(--font-medium);
+  color: var(--text-primary);
+  font-size: var(--font-size-sm-minus);
+  font-weight: var(--font-semibold);
   font-family: inherit;
   text-align: left;
   cursor: pointer;
-  transition: all var(--transition-fast);
+  transition: background var(--transition-fast), color var(--transition-fast), transform var(--duration-fast) var(--ease-out);
 
-  &:hover {
-    background-color: var(--bg-hover);
-    color: var(--text-primary);
+  @media (hover: hover) {
+    &:hover {
+      background-color: var(--bg-active);
+      color: var(--text-primary);
+    }
   }
+
+  @include motion-press;
 }
 
 .itemDanger {
   color: var(--red);
 
-  &:hover {
-    color: var(--red);
+  @media (hover: hover) {
+    &:hover {
+      background-color: var(--red-muted);
+      color: var(--red);
+    }
   }
+}
+
+/* Chosen entry of a selection list: the same grey as a chosen segment, not the accent */
+.itemActive {
+  background-color: var(--bg-selected);
+
+  @media (hover: hover) {
+    &:hover {
+      background-color: var(--bg-selected);
+    }
+  }
+}
+
+.itemLabel {
+  flex: 1;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
 }
 
 .separator {
   height: 1px;
+  margin: var(--space-1) var(--space-0-5);
   background-color: var(--border-color);
-  margin: var(--space-1) 0;
+}
+
+/* Dark variant (selection dock ⋯): dark surface in both themes, same width rule */
+.menuDark {
+  background-color: var(--dock-dark-bg);
+  backdrop-filter: blur(var(--blur-lg));
+  -webkit-backdrop-filter: blur(var(--blur-lg));
+  border-color: var(--dock-dark-border);
+  box-shadow: var(--dock-dark-shadow);
+
+  .item {
+    color: var(--dock-dark-btn-text);
+
+    @media (hover: hover) {
+      &:hover {
+        background-color: var(--dock-dark-btn-bg-hover);
+        color: var(--dock-dark-text);
+      }
+    }
+  }
+
+  .itemDanger {
+    color: var(--dock-dark-danger);
+
+    @media (hover: hover) {
+      &:hover {
+        background-color: var(--dock-dark-btn-bg-hover);
+        color: var(--dock-dark-danger);
+      }
+    }
+  }
+
+  .separator {
+    background-color: var(--dock-dark-divider);
+  }
 }
 
 @media (max-width: 767px) {
   .item {
-    min-height: 44px;
-    padding: var(--space-3) var(--space-4);
+    min-height: var(--touch-target);
+    padding: var(--space-2-5) var(--space-3);
     font-size: var(--font-size-sm);
+
+    // Touch: the pressed row is tinted (the hover tint is off on touch screens)
+    @media (max-width: 560px) {
+      &:active:not(:disabled) {
+        background-color: var(--bg-active);
+      }
+    }
   }
 }

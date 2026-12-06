@@ -1,15 +1,23 @@
 'use client';
 
-import { forwardRef, useCallback, useImperativeHandle, useRef, useState } from 'react';
-import { useRouter } from 'next/navigation';
-import { useGenerateAd, useCreateAd } from '@/hooks/useAds';
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
+import { useGenerateAd, useCreateAd, type GenerateAdResponse } from '@/hooks/useAds';
 import { useAiAvailable } from '@/hooks/useAiAvailable';
-import { useCategoryName } from '@/hooks/useCategories';
+import { useAuth } from '@/hooks/useAuth';
+import { aiKeyHint } from '@/lib/ai/key-hint';
+import { useIsPhone } from '@/hooks/useIsPhone';
 import { useStagedImages } from '@/hooks/useStagedImages';
-import { Button, ImagePreview, useToast } from '@/components/ui';
+import { preparingLabel } from '@/lib/images/prepare';
+import { Button, LinkButton, TileRemoveButton, ImagePreview, Spinner, UiIcon, useToast } from '@/components/ui';
 import { api } from '@/lib/api/client';
 import { AttributeChips } from '@/components/ads/AttributeChips';
 import { buildEnumChipLabels } from '@/lib/ads/chip-attrs';
+import { dropGoneAttributes, droppedAttributesNote } from '@/lib/ads/attribute-checks';
+import { loadCatalog } from '@/lib/ads/category-attributes-client';
+import { priceHintLine } from '@/lib/ads/price-hint-line';
+import { useAiAdHandOff } from '@/hooks/useAiAdHandOff';
+import { showGenerationNotices } from '@/lib/ads/generation-notices';
+import { QuickAiResultModal } from './QuickAiResultModal';
 import styles from './QuickAiCreate.module.scss';
 
 export interface QuickAiCreateHandle {
@@ -38,33 +46,40 @@ interface GeneratedAd {
 
 export const QuickAiCreate = forwardRef<QuickAiCreateHandle>(function QuickAiCreate(_, ref) {
   const { isAiAvailable } = useAiAvailable();
-  const router = useRouter();
+  const { user } = useAuth();
+  // Phones: the generate button at the `sm` size, the input keeps the room
+  const buttonSize = useIsPhone() ? 'sm' : undefined;
   const generateAd = useGenerateAd();
   const createAd = useCreateAd();
-  const resolveCategoryName = useCategoryName('full');
   const { toast } = useToast();
-  const { staged, stagedFiles, sentFiles, fileInputKey, addFiles, removeAt, markSent, reset, resizeForAi } = useStagedImages();
+  const { staged, stagedFiles, sentFiles, fileInputKey, preparing, addFiles, removeAt, markSent, reset, resizeForAi } = useStagedImages();
   const [prompt, setPrompt] = useState('');
   const [isDragOver, setIsDragOver] = useState(false);
   const [previewSrc, setPreviewSrc] = useState<string | null>(null);
   const [isGenerating, setIsGenerating] = useState(false);
   const [generatedAd, setGeneratedAd] = useState<GeneratedAd | null>(null);
+  // Attributes a category change removed from the current ad (shown as a hint under the category)
+  const [droppedCount, setDroppedCount] = useState(0);
+  const generatedRef = useRef<GeneratedAd | null>(null);
+  useEffect(() => { generatedRef.current = generatedAd; }, [generatedAd]);
   const [error, setError] = useState<string | null>(null);
-  const [editTitle, setEditTitle] = useState('');
-  const [editDesc, setEditDesc] = useState('');
   const [isSaving, setIsSaving] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const promptRef = useRef<HTMLInputElement>(null);
+  // Latest generator answer: its category hints go to the editor with the ad.
+  const lastResult = useRef<GenerateAdResponse | null>(null);
+  const { openInForm, handOffIfIncomplete } = useAiAdHandOff(lastResult, sentFiles);
 
   useImperativeHandle(ref, () => ({
     addFiles: (files: File[]) => {
       addFiles(files);
-      textareaRef.current?.focus();
+      promptRef.current?.focus();
     },
   }));
 
-  const handleSubmit = useCallback(async () => {
-    if (!prompt.trim() && stagedFiles.length === 0) return;
+  // One generator call for the bar (new ad) and the result dialog's „Verbessern“ (refines the current ad)
+  const runGenerate = useCallback(async (text: string): Promise<boolean> => {
+    if (preparing || (!text.trim() && stagedFiles.length === 0)) return false;
     setError(null);
     setIsGenerating(true);
 
@@ -76,59 +91,66 @@ export const QuickAiCreate = forwardRef<QuickAiCreateHandle>(function QuickAiCre
       if (toSend.length > 0) {
         images = await resizeForAi(toSend);
         // Abort only if nothing usable remains (no readable image and no text)
-        if (images.length === 0 && !prompt.trim()) {
+        if (images.length === 0 && !text.trim()) {
           setError('Keine der ausgewählten Bilder konnte verarbeitet werden.');
-          return;
+          return false;
         }
       }
 
       // For refinement: pass current ad as JSON + change request.
       // Image-only refinement (no text) keeps the current ad as context — identical to the KI-Chat.
-      let finalPrompt = prompt.trim();
+      let finalPrompt = text.trim();
       if (generatedAd) {
         const change = finalPrompt || (toSend.length > 0 ? 'Analysiere die neuen Bilder und verbessere die Anzeige.' : '');
         if (change) {
-          const current = { ...generatedAd, title: editTitle, description: editDesc };
-          finalPrompt = `${JSON.stringify(current)}\n\nÄnderungswunsch: ${change}`;
+          finalPrompt = `${JSON.stringify(generatedAd)}\n\nÄnderungswunsch: ${change}`;
         }
       }
 
       const result = await generateAd.mutateAsync({ prompt: finalPrompt, images });
+      showGenerationNotices(result, toast);
+      lastResult.current = result;
       const ad = result.ad as GeneratedAd;
       setGeneratedAd(ad);
-      setEditTitle(ad.title ?? '');
-      setEditDesc(ad.description ?? '');
-      setPrompt('');
+      setDroppedCount(0);
       if (toSend.length > 0) markSent(toSend);
+      return true;
     } catch (err) {
       setError((err as Error).message);
+      toast('error', (err as Error).message);
+      return false;
     } finally {
       setIsGenerating(false);
     }
-  }, [prompt, stagedFiles, sentFiles, generatedAd, editTitle, editDesc, generateAd, markSent, resizeForAi]);
+  }, [preparing, stagedFiles, sentFiles, generatedAd, generateAd, markSent, resizeForAi, toast]);
 
-  const handleEditAndSave = useCallback(() => {
-    if (!generatedAd) return;
-    const { images: _imgs, ...rest } = generatedAd;
-    const ad = { ...rest, title: editTitle, description: editDesc };
-    sessionStorage.setItem('ai_ad_data', JSON.stringify(ad));
-    // Hand the collected files to the new-ad form
-    if (sentFiles.length) {
-      (window as unknown as Record<string, unknown>).__aiStagedFiles = [...sentFiles];
-    }
-    router.push('/ads/new?from=ai');
-  }, [generatedAd, editTitle, editDesc, sentFiles, router]);
+  // A category change drops the attribute chips the new category lacks; matching ones stay.
+  const handleAdChange = useCallback((patch: Partial<GeneratedAd>) => {
+    setGeneratedAd((prev) => (prev ? { ...prev, ...patch } : prev));
+    const category = patch.category;
+    if (category === undefined) return;
+    setDroppedCount(0);
+    void loadCatalog().then((catalog) => {
+      const current = generatedRef.current;
+      if (!current || current.category !== category) return;
+      const { attributes, dropped } = dropGoneAttributes(current, catalog);
+      if (dropped <= 0) return;
+      setGeneratedAd((prev) => (prev && prev.category === category ? { ...prev, special_attributes: attributes } : prev));
+      setDroppedCount(dropped);
+    }).catch(() => {});
+  }, []);
+
+  const handleSubmit = useCallback(async () => {
+    if (await runGenerate(prompt)) setPrompt('');
+  }, [runGenerate, prompt]);
 
   const handleQuickSave = useCallback(async () => {
     if (!generatedAd) return;
+    if (await handOffIfIncomplete(generatedAd)) return;
     setIsSaving(true);
     try {
       const { price_hint: _, ...adFields } = generatedAd;
-      const result = await createAd.mutateAsync({
-        ...adFields,
-        title: editTitle,
-        description: editDesc,
-      } as Parameters<typeof createAd.mutateAsync>[0]) as { file: string };
+      const result = await createAd.mutateAsync(adFields as Parameters<typeof createAd.mutateAsync>[0]) as { file: string };
 
       // Upload images
       if (sentFiles.length > 0) {
@@ -142,31 +164,27 @@ export const QuickAiCreate = forwardRef<QuickAiCreateHandle>(function QuickAiCre
           }
         }
       }
-      toast('success', `„${editTitle}" gespeichert`);
+      toast('success', `„${generatedAd.title ?? ''}" gespeichert`);
       setGeneratedAd(null);
       setError(null);
-      setEditTitle('');
-      setEditDesc('');
       reset();
-      textareaRef.current?.focus();
+      promptRef.current?.focus();
     } catch (err) {
       toast('error', (err as Error).message);
     } finally {
       setIsSaving(false);
     }
-  }, [generatedAd, editTitle, editDesc, createAd, toast, sentFiles, reset]);
+  }, [generatedAd, createAd, toast, sentFiles, reset, handOffIfIncomplete]);
 
   const handleReset = useCallback(() => {
     setGeneratedAd(null);
     setError(null);
-    setEditTitle('');
-    setEditDesc('');
     reset();
   }, [reset]);
 
   const handleKeyDown = useCallback(
-    (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-      if (e.key === 'Enter' && !e.shiftKey) {
+    (e: React.KeyboardEvent<HTMLInputElement>) => {
+      if (e.key === 'Enter') {
         e.preventDefault();
         handleSubmit();
       }
@@ -174,18 +192,11 @@ export const QuickAiCreate = forwardRef<QuickAiCreateHandle>(function QuickAiCre
     [handleSubmit],
   );
 
-  const handleInput = useCallback(() => {
-    const el = textareaRef.current;
-    if (!el) return;
-    el.style.height = 'auto';
-    el.style.height = Math.min(el.scrollHeight, 120) + 'px';
-  }, []);
-
   const handleFileChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files?.length) addFiles(Array.from(e.target.files));
   }, [addFiles]);
 
-  const handlePaste = useCallback((e: React.ClipboardEvent<HTMLTextAreaElement>) => {
+  const handlePaste = useCallback((e: React.ClipboardEvent<HTMLInputElement>) => {
     const all = Array.from(e.clipboardData?.files || []);
     if (!all.length) return;
     e.preventDefault();
@@ -210,27 +221,17 @@ export const QuickAiCreate = forwardRef<QuickAiCreateHandle>(function QuickAiCre
     addFiles(Array.from(e.dataTransfer.files));
   }, [addFiles]);
 
-  const autoResize = useCallback((el: HTMLTextAreaElement | null) => {
-    if (!el) return;
-    el.style.height = 'auto';
-    el.style.height = el.scrollHeight + 'px';
-  }, []);
-
   if (!isAiAvailable) {
     return (
-      <div className={styles.box} style={{ opacity: 0.5, pointerEvents: 'none' }}>
+      <div className={`${styles.box} ${styles.boxDisabled}`}>
         <div className={styles.inputRow}>
-          <div className={styles.imgBtn}>
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
-              <circle cx="8.5" cy="8.5" r="1.5" />
-              <polyline points="21 15 16 10 5 21" />
-            </svg>
+          <Button variant="outline" size="icon" aria-label="Bilder hinzufügen" disabled>
+            <UiIcon name="image" size={20} />
+          </Button>
+          <div className={`${styles.input} ${styles.inputHint}`} title={aiKeyHint(user?.role === 'admin')}>
+            <span className={styles.inputHintText}>KI nicht aktiv – API-Key fehlt</span>
           </div>
-          <div className={styles.input} style={{ display: 'flex', alignItems: 'center', color: 'var(--text-muted)', minHeight: '40px' }}>
-            KI-Anzeigenerstellung nicht aktiv — OpenRouter API-Key in config.yaml eintragen
-          </div>
-          <Button variant="primary" className={styles.sendBtn} disabled>
+          <Button variant="primary" size={buttonSize} disabled>
             Anzeige generieren
           </Button>
         </div>
@@ -247,6 +248,12 @@ export const QuickAiCreate = forwardRef<QuickAiCreateHandle>(function QuickAiCre
       onDrop={handleDrop}
     >
       {/* Image strip */}
+      {preparing && (
+        <div className="imagesPreparing" role="status">
+          <Spinner size="sm" />
+          {preparingLabel(preparing)}
+        </div>
+      )}
       {staged.length > 0 && (
         <div className={styles.imageStrip}>
           {staged.map(({ file, url }, i) => (
@@ -255,12 +262,10 @@ export const QuickAiCreate = forwardRef<QuickAiCreateHandle>(function QuickAiCre
                 src={url}
                 alt={file.name}
                 className={styles.thumbImg}
+                draggable={false}
                 onClick={() => setPreviewSrc(url)}
-                style={{ cursor: 'pointer' }}
               />
-              <button className={styles.thumbRemove} onClick={() => removeAt(i)} type="button">
-                ×
-              </button>
+              <TileRemoveButton size="sm" onClick={() => removeAt(i)} aria-label={`${file.name} entfernen`} />
             </div>
           ))}
         </div>
@@ -273,48 +278,44 @@ export const QuickAiCreate = forwardRef<QuickAiCreateHandle>(function QuickAiCre
         type="file"
         accept="image/*"
         multiple
-        style={{ position: 'absolute', width: 1, height: 1, opacity: 0, pointerEvents: 'none', overflow: 'hidden' }}
+        className={styles.hiddenInput}
         onChange={handleFileChange}
         tabIndex={-1}
       />
 
       {/* Input row */}
       <div className={styles.inputRow}>
-          <button
-            type="button"
-            className={styles.imgBtn}
+          <Button
+            variant="outline"
+            size="icon"
             title="Bilder hinzufügen"
+            aria-label="Bilder hinzufügen"
             onClick={() => fileInputRef.current?.click()}
           >
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
-              <circle cx="8.5" cy="8.5" r="1.5" />
-              <polyline points="21 15 16 10 5 21" />
-            </svg>
-          </button>
-          <textarea
-            ref={textareaRef}
+            <UiIcon name="image" size={20} />
+          </Button>
+          <input
+            ref={promptRef}
+            type="text"
             className={styles.input}
-            placeholder={generatedAd ? 'Nachbesserung, z.B. „Preis auf 350€ senken“ oder „Beschreibung kürzer“' : 'KI-Anzeige erstellen, z.B. „iPhone 14, 128GB, guter Zustand, 400€“ oder „IKEA Regal weiß, Abholung Düsseldorf“'}
-            rows={1}
+            placeholder="Mit KI erstellen, z. B. „iPhone 14, 128 GB, 400 €“"
             value={prompt}
             maxLength={500}
             onChange={(e) => setPrompt(e.target.value)}
-            onInput={handleInput}
             onKeyDown={handleKeyDown}
             onPaste={handlePaste}
-            disabled={isGenerating}
+            disabled={isGenerating && !generatedAd}
           />
           <Button
             variant="primary"
-            className={styles.sendBtn}
+            size={buttonSize}
             onClick={handleSubmit}
-            loading={isGenerating}
-            disabled={isGenerating || (!prompt.trim() && stagedFiles.length === 0)}
+            loading={isGenerating && !generatedAd}
+            disabled={isGenerating || !!preparing || (!prompt.trim() && stagedFiles.length === 0)}
           >
-            {isGenerating
-              ? (generatedAd ? 'Wird verbessert…' : stagedFiles.length > 0 ? 'Bilder werden analysiert…' : 'Wird generiert…')
-              : (generatedAd ? 'Verbessern' : 'Anzeige generieren')}
+            {isGenerating && !generatedAd
+              ? (stagedFiles.length > 0 ? 'Bilder werden analysiert…' : 'Wird generiert…')
+              : 'Anzeige generieren'}
           </Button>
         </div>
 
@@ -322,72 +323,33 @@ export const QuickAiCreate = forwardRef<QuickAiCreateHandle>(function QuickAiCre
       {error && (
         <div className={styles.error}>
           {error}
-          <button type="button" onClick={handleReset} style={{ marginLeft: 'var(--space-3)', color: 'inherit', textDecoration: 'underline', background: 'none', border: 'none', cursor: 'pointer', fontSize: 'inherit' }}>
+          <LinkButton tone="muted" className={styles.retryLink} onClick={handleReset}>
             Nochmal versuchen
-          </button>
+          </LinkButton>
         </div>
       )}
 
-      {/* Generated preview */}
+      {/* Generated ad: edited, refined and saved in the dialog */}
       {generatedAd && (
-        <div className={styles.preview}>
-          <textarea
-            ref={autoResize}
-            className={styles.previewTitleInput}
-            value={editTitle}
-            rows={1}
-            onChange={(e) => {
-              setEditTitle(e.target.value);
-              const el = e.target;
-              el.style.height = 'auto';
-              el.style.height = el.scrollHeight + 'px';
-            }}
-          />
-          <div className={styles.previewMeta}>
-            {[
-              generatedAd.price != null
-                ? `${generatedAd.price} €${generatedAd.price_type === 'NEGOTIABLE' ? ' VB' : ''}`
-                : generatedAd.price_hint?.suggestion != null
-                  ? `ca. ${generatedAd.price_hint.suggestion} € (Vorschlag)`
-                  : null,
-              resolveCategoryName(generatedAd.category as string) || null,
-            ]
-              .filter(Boolean)
-              .join(' · ')}
-          </div>
-          {generatedAd.price_hint?.condition_note && (
-            <div className={styles.previewCondition}>
-              {generatedAd.price_hint.condition_note}
-            </div>
+        <QuickAiResultModal
+          ad={generatedAd}
+          onChange={handleAdChange}
+          priceNote={priceHintLine(generatedAd.price_hint)}
+          droppedNote={droppedAttributesNote(droppedCount)}
+          chips={(
+            <AttributeChips
+              attrs={(generatedAd.special_attributes as Record<string, unknown>) ?? {}}
+              categoryId={generatedAd.category as string | undefined}
+              plainAttrs={buildEnumChipLabels(generatedAd)}
+            />
           )}
-          <AttributeChips
-            attrs={(generatedAd.special_attributes as Record<string, unknown>) ?? {}}
-            categoryId={generatedAd.category as string | undefined}
-            plainAttrs={buildEnumChipLabels(generatedAd)}
-          />
-          <textarea
-            ref={autoResize}
-            className={styles.previewDescEdit}
-            value={editDesc}
-            onChange={(e) => {
-              setEditDesc(e.target.value);
-              const el = e.target;
-              el.style.height = 'auto';
-              el.style.height = el.scrollHeight + 'px';
-            }}
-          />
-          <div className={styles.previewActions}>
-            <Button variant="warning" onClick={handleQuickSave} loading={isSaving} disabled={isSaving}>
-              {isSaving ? 'Wird gespeichert…' : 'Speichern'}
-            </Button>
-            <Button variant="outline" size="sm" onClick={handleEditAndSave}>
-              Im Formular bearbeiten
-            </Button>
-            <Button variant="ghost" size="sm" onClick={handleReset}>
-              Verwerfen
-            </Button>
-          </div>
-        </div>
+          onRefine={runGenerate}
+          refining={isGenerating}
+          onSave={handleQuickSave}
+          saving={isSaving}
+          onOpenInForm={() => openInForm(generatedAd)}
+          onDiscard={handleReset}
+        />
       )}
 
       {previewSrc && <ImagePreview src={previewSrc} onClose={() => setPreviewSrc(null)} />}

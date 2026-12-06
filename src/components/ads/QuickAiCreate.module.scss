@@ -1,13 +1,26 @@
-/* Quick AI create box - matches legacy .quickCreate */
+@use '../../styles/mixins' as *;
+
+/* Quick AI create: one rounded bar, grows when images or an error are added; the result opens in a dialog */
 
 .box {
-  background-color: var(--bg-secondary);
+  background-color: var(--bg-elevated);
   border: 1px solid var(--border-color);
-  border-radius: var(--radius-lg);
-  padding: clamp(var(--space-3), 3vw, var(--space-4));
-  margin-bottom: var(--space-6);
+  border-radius: var(--radius-full);
+  padding: var(--space-1) var(--space-1-5) var(--space-1) var(--space-1);
+  box-shadow: var(--shadow-sm);
   overflow: hidden;
-  transition: border-color var(--transition-base);
+  transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
+
+  &:focus-within {
+    border-color: var(--accent);
+    box-shadow: var(--shadow-accent);
+  }
+
+  /* Images or an error make it a card */
+  &:has(.imageStrip, .error) {
+    border-radius: var(--radius-card);
+    padding: var(--space-1-5);
+  }
 }
 
 .boxDragOver {
@@ -20,16 +33,15 @@
   display: flex;
   gap: var(--space-2);
   overflow-x: auto;
-  padding-bottom: var(--space-3);
-  margin-bottom: var(--space-1);
+  padding: var(--space-1-5) var(--space-1-5) var(--space-2);
 }
 
 .thumb {
   position: relative;
   flex-shrink: 0;
-  width: 56px;
-  height: 56px;
-  border-radius: var(--radius-sm);
+  width: var(--size-56);
+  height: var(--size-56);
+  border-radius: var(--radius-lg-plus);
   overflow: hidden;
   border: 1px solid var(--border-color);
 }
@@ -38,173 +50,100 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
-}
-
-.thumbRemove {
-  position: absolute;
-  top: 2px;
-  right: 2px;
-  width: 18px;
-  height: 18px;
-  border-radius: var(--radius-circle);
-  background: var(--bg-primary);
-  color: var(--text-muted);
-  border: none;
-  font-size: var(--font-size-xs);
-  line-height: var(--leading-none);
   cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  opacity: 0;
-  transition: opacity var(--transition-fast);
 }
 
-.thumb:hover .thumbRemove {
-  opacity: 1;
+.boxDisabled {
+  opacity: var(--opacity-disabled);
+  pointer-events: none;
 }
 
-/* Input row: image btn + textarea + generate btn */
+.hiddenInput {
+  @include hidden-input;
+}
+
+.retryLink {
+  margin-left: var(--space-3);
+}
+
+/* Input row: image btn + prompt + generate btn, all on one centre line */
 .inputRow {
   display: flex;
-  align-items: flex-end;
-  gap: var(--space-2);
-}
-
-.imgBtn {
-  flex-shrink: 0;
-  width: 40px;
-  height: 40px;
-  display: flex;
   align-items: center;
-  justify-content: center;
-  background: none;
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-md);
-  color: var(--text-muted);
-  cursor: pointer;
-  transition: all var(--transition-base);
+  gap: var(--space-1-5);
 }
 
-.imgBtn:hover {
-  color: var(--text-primary);
-  border-color: var(--text-muted);
-}
-
+/* One line at control height; long text scrolls sideways instead of growing the field */
 .input {
   flex: 1;
-  min-height: 40px;
-  max-height: 120px;
-  padding: var(--space-2) var(--space-3);
-  background-color: var(--bg-primary);
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-md);
+  min-width: 0;
+  height: var(--control-height);
+  padding: 0 var(--space-1);
+  background-color: transparent;
+  border: none;
   color: var(--text-primary);
-  font-size: var(--font-size-sm);
+  font-size: var(--control-font-size);
   font-family: inherit;
-  resize: none;
-  line-height: var(--leading-normal);
 }
 
 .input:focus {
   outline: none;
-  border-color: var(--accent);
 }
 
 .input::placeholder {
+  @include truncate;
   color: var(--text-muted);
 }
 
-.sendBtn {
-  flex-shrink: 0;
-  height: 40px;
-  padding: 0 var(--space-4);
-  white-space: nowrap;
-}
-
-/* Preview area */
-.preview {
-  margin-top: var(--space-3);
-  padding: var(--space-4);
-  background-color: var(--bg-primary);
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-md);
-}
-
-.previewTitleInput {
-  width: 100%;
-  font-weight: var(--font-semibold);
-  font-size: var(--font-size-base);
-  color: var(--text-primary);
-  background: transparent;
-  border: 1px solid transparent;
-  border-radius: var(--radius-sm);
-  padding: var(--space-1) var(--space-2);
-  margin: 0 calc(var(--space-2) * -1) var(--space-1);
-  font-family: inherit;
-  line-height: var(--leading-snug);
-  resize: none;
-  overflow: hidden;
-  display: block;
-  transition: border-color var(--transition-fast);
-}
-
-.previewTitleInput:hover {
-  border-color: var(--border-color);
-}
-
-.previewTitleInput:focus {
-  outline: none;
-  border-color: var(--accent);
-  background: var(--bg-secondary);
-}
-
-.previewMeta {
-  font-size: var(--font-size-sm);
-  color: var(--text-muted);
-  margin-bottom: var(--space-2);
-}
-
-.previewCondition {
-  font-size: var(--font-size-xs);
-  color: var(--text-muted);
-  font-style: italic;
-  margin-bottom: var(--space-3);
-}
-
-.previewDescEdit {
-  width: 100%;
-  font-size: var(--font-size-sm);
-  color: var(--text-secondary);
-  line-height: var(--leading-loose);
-  background: transparent;
-  border: 1px solid transparent;
-  border-radius: var(--radius-sm);
-  padding: var(--space-2);
-  margin: var(--space-3) calc(var(--space-2) * -1) var(--space-3);
-  font-family: inherit;
-  resize: none;
-  overflow: hidden;
-  transition: border-color var(--transition-fast);
-  white-space: pre-line;
-}
-
-.previewDescEdit:hover {
-  border-color: var(--border-color);
-}
-
-.previewDescEdit:focus {
-  outline: none;
-  border-color: var(--accent);
-  background: var(--bg-secondary);
-  color: var(--text-primary);
-}
-
-.previewActions {
+/* Placeholder text when AI is not configured: one line, cut with an ellipsis */
+.inputHint {
   display: flex;
   align-items: center;
+  min-width: 0;
+  color: var(--text-muted);
+}
+
+.inputHintText {
+  @include truncate;
+}
+
+/* Result dialog: price beside its type, like the form's row; stacked on phones */
+.priceRow {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-4);
+
+  @media (max-width: 560px) {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* „Mit KI nachbessern“: own block under the fields (hairline above), wish field and button on one line */
+.refineBlock {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--border-color);
+}
+
+.refineLabel {
+  @include field-label;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin-bottom: 0;
+}
+
+.refineRow {
+  display: flex;
+  align-items: flex-start;
   gap: var(--space-3);
-  flex-wrap: wrap;
+}
+
+.refineField {
+  flex: 1;
+  min-width: 0;
 }
 
 .error {
@@ -213,39 +152,17 @@
   font-size: var(--font-size-sm);
 }
 
+/* Phones and small tablets: slimmer input text (the viewport has maximum-scale=1, so iOS does not
+   zoom in on focus) */
 @media (max-width: 767px) {
-  .box {
-    margin-bottom: var(--space-3);
-  }
-
-  .input {
-    min-height: 72px;
-  }
-}
-
-@media (max-width: 640px) {
   .inputRow {
-    flex-wrap: wrap;
+    align-items: center;
   }
 
   .input {
     min-width: 0;
-    width: 100%;
-    min-height: 56px;
-  }
-
-  .sendBtn {
-    width: 100%;
-    font-size: var(--font-size-xs);
-    padding: 0 var(--space-3);
-  }
-
-  .previewActions {
-    gap: var(--space-2);
-  }
-
-  .previewActions > *:first-child {
-    width: 100%;
+    padding: var(--space-2) var(--space-1);
+    font-size: var(--font-size-sm-minus);
   }
 }
 

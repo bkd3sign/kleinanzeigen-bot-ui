@@ -1,4 +1,5 @@
 import type { ReactNode, ReactElement } from 'react';
+import { IconTile } from '../IconTile/IconTile';
 import styles from './EmptyState.module.scss';
 
 interface EmptyStateProps {
@@ -11,7 +12,7 @@ interface EmptyStateProps {
 export function EmptyState({ icon, title, message, action }: EmptyStateProps): ReactElement {
   return (
     <div className={styles.emptyState}>
-      {icon && <div className={styles.icon}>{icon}</div>}
+      {icon && <div className={styles.iconWrap}><IconTile size="lg">{icon}</IconTile></div>}
       <h3 className={styles.title}>{title}</h3>
       {message && <p className={styles.message}>{message}</p>}
       {action && <div className={styles.action}>{action}</div>}

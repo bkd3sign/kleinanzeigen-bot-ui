@@ -1,0 +1,41 @@
+// Quota notice between header and page, in the page's width (same max width and side padding as <main>).
+
+.wrap {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: var(--content-max-width);
+  margin: var(--space-6) auto 0;
+  padding: 0 var(--space-8);
+
+  @media (max-width: 767px) {
+    margin-top: var(--space-4);
+    padding: 0 var(--space-4);
+  }
+}
+
+.short {
+  display: none;
+}
+
+.action {
+  flex-shrink: 0;
+}
+
+@media (max-width: 767px) {
+  .long {
+    display: none;
+  }
+
+  .short {
+    display: inline;
+  }
+
+  // The links keep 44 px touch targets.
+  .action {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: var(--space-11);
+    min-width: var(--space-11);
+  }
+}

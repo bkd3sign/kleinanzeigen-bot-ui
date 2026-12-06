@@ -1,71 +1,101 @@
+@use '../../../styles/mixins' as *;
+
 // Select component styles
 // Extracted from components.css .formSelect
 
 .formGroup {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1-5);
-  margin-bottom: var(--space-3);
+  @include field-group;
 }
 
+.formGroupFlush {
+  margin-bottom: 0;
+}
+
+/* Field label: 11px bold uppercase, muted */
 .formLabel {
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-semibold);
-  color: var(--text-primary);
+  @include field-label-text;
 }
 
 .formLabelRequired {
-  &::after {
-    content: " *";
-    color: var(--red);
-  }
+  @include required-star;
+}
+
+/* Label row with a status on the right (e.g. „● Aktiv — letzter Abruf 17:43“) */
+.labelRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2);
 }
 
 .formSelect {
   width: 100%;
-  height: 36px;
-  padding: var(--space-1) var(--space-3);
-  padding-right: var(--space-8);
-  background-color: transparent;
+  height: var(--control-height);
+  padding: var(--space-1) var(--space-3-5);
+  padding-right: var(--space-9);
+  background-color: var(--bg-field);
   border: 1px solid var(--border-color);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-xl);
   color: var(--text-primary);
-  font-size: var(--font-size-sm);
+  font-size: var(--control-font-size);
   line-height: var(--leading-input);
   font-family: inherit;
   cursor: pointer;
   appearance: none;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2371717a' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
-  background-position: right var(--space-3) center;
+  background-position: right var(--space-3-5) center;
   box-shadow: none;
   transition: all var(--transition-fast);
 
-  &:hover {
-    border-color: var(--border-color-hover);
+  /* No sticky hover tint after a tap on touch screens */
+  @media (hover: hover) {
+    &:hover {
+      border-color: var(--border-color-hover);
+    }
   }
 
-  &:focus {
-    border-color: var(--accent);
-    box-shadow: var(--shadow-accent);
-    outline: none;
-  }
+  @include field-focus;
 
+  /* Same fill as an enabled field, dimmed (like Input) */
   &:disabled {
-    background-color: var(--bg-tertiary);
+    background-color: var(--bg-field);
     color: var(--text-muted);
     cursor: not-allowed;
-    opacity: 0.6;
+    opacity: var(--opacity-medium);
 
-    &:hover {
-      border-color: var(--border-color);
+    @media (hover: hover) {
+      &:hover {
+        border-color: var(--border-color);
+      }
     }
+  }
+
+  /* Phones: one spacing step less */
+  @media (max-width: 560px) {
+    padding-left: var(--space-3);
+    background-position: right var(--space-3) center;
+  }
+}
+
+.formSelectCompact {
+  height: var(--space-9);
+  padding-left: var(--space-2-5);
+  padding-right: var(--space-8);
+  border-radius: var(--radius-lg-plus);
+  background-position: right var(--space-3) center;
+  font-size: var(--font-size-sm-minus);
+
+  @media (pointer: coarse) {
+    height: var(--control-height);
+    font-size: var(--control-font-size);
   }
 }
 
 .formSelectError {
   border-color: var(--red);
-  box-shadow: 0 0 0 3px var(--red-muted);
+  box-shadow: var(--ring-error);
 }
 
 .formError {
@@ -74,6 +104,5 @@
 }
 
 .formHint {
-  font-size: var(--font-size-xs);
-  color: var(--text-muted);
+  @include text-desc;
 }

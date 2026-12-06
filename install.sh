@@ -11,10 +11,16 @@ set -euo pipefail
 #   bash install.sh              — interactive guided setup
 #   bash install.sh --yes        — non-interactive, use all defaults
 #   bash install.sh --update     — update existing install; provisions the VNC stack
-#                                  (nginx + websockify + noVNC) on first run, ~5-15 min
+#                                  (nginx + websockify + noVNC) on first run, ~5-15 min;
+#                                  also refreshes the app's system packages (backup + rollback)
+#   bash install.sh --uninstall  — remove services, nginx site and app; asks before
+#                                  deleting the workspace (ads, config) or the service user
 #
 # Env overrides (skip prompts):
-#   INSTALL_DIR, WORKSPACE_DIR, PORT, SERVICE_USER, BOT_RELEASE, COOKIE_SECURE
+#   INSTALL_DIR, WORKSPACE_DIR, PORT, SERVICE_USER, BOT_RELEASE, COOKIE_SECURE,
+#   TRUSTED_PROXY_HOPS (proxies whose X-Forwarded-For is trusted, incl. the bundled nginx: default 1, 2 with one extra proxy in front;
+#   0 = no proxy, only for the direct-bind emergency fallback: all clients then share one login rate limit)
+#   KA_SKIP_SYSTEM_PACKAGES=1  — --update leaves the system packages alone
 # ─────────────────────────────────────────────────────────────────────────────
 
 RED='\033[0;31m'; GREEN='\033[0;32m'; YELLOW='\033[1;33m'
@@ -30,13 +36,16 @@ step()    { echo -e "\n${CYAN}${BOLD}[$1/$TOTAL_STEPS] $2${RESET}"; }
 REPO_URL="https://github.com/bkd3sign/kleinanzeigen-bot-ui"
 # Bumped whenever the --update/provisioning logic changes. Enables single-command
 # self-update: --update re-execs the freshly pulled installer when this rev differs.
-INSTALLER_REV=2
+INSTALLER_REV=3
 
 UPDATE_MODE=false
+UNINSTALL_MODE=false
 NON_INTERACTIVE=false
+YES_FLAG=false
 for arg in "$@"; do
-  [[ "$arg" == "--yes" ]] && NON_INTERACTIVE=true
+  [[ "$arg" == "--yes" ]] && NON_INTERACTIVE=true && YES_FLAG=true
   [[ "$arg" == "--update" ]] && UPDATE_MODE=true
+  [[ "$arg" == "--uninstall" ]] && UNINSTALL_MODE=true
 done
 [[ ! -t 0 ]] && NON_INTERACTIVE=true
 
@@ -51,10 +60,8 @@ ask() {
 }
 
 # ─────────────────────────────────────────────────────────────────────────────
-# Shared VNC/nginx provisioning helpers
-# Called from BOTH the fresh-install path and the --update path so a single code
-# path provisions the Docker-equivalent three-process topology (nginx → app +
-# websockify → per-workspace Xvnc). Every function is idempotent and safe to re-run.
+# Shared VNC/nginx provisioning helpers, called from the fresh-install and --update paths.
+# They provision the nginx → app + websockify → per-workspace Xvnc topology and are idempotent.
 # ─────────────────────────────────────────────────────────────────────────────
 
 VNC_SERVICE_NAME="kleinanzeigen-bot-vnc"
@@ -95,6 +102,8 @@ ensure_vnc_packages() {
     command -v Xvnc &>/dev/null                || missing+=("tigervnc-standalone-server")
     python3 -c 'import websockify' &>/dev/null  || missing+=("python3-websockify")
     command -v matchbox-window-manager &>/dev/null || missing+=("matchbox-window-manager")
+    # xrandr restores desktop width before the bot connects to the VNC browser (KA mobile layout <768px).
+    command -v xrandr &>/dev/null              || missing+=("x11-xserver-utils")
     command -v nginx &>/dev/null               || missing+=("nginx-light")
     # pgrep (procps) is required by the app's orphan-cleanup (freeXDisplay / killOrphanedChromium).
     # Ensure it here too so a --update on a host that predates procps installs it.
@@ -111,6 +120,7 @@ ensure_vnc_packages() {
   elif [[ "$PKG_MANAGER" == "pacman" ]]; then
     local missing=()
     command -v Xvnc &>/dev/null                || missing+=("tigervnc")
+    command -v xrandr &>/dev/null              || missing+=("xorg-xrandr")
     python3 -c 'import websockify' &>/dev/null  || missing+=("python-websockify")
     command -v nginx &>/dev/null               || missing+=("nginx")
     # pgrep (procps-ng) is required by the app's orphan-cleanup (freeXDisplay / killOrphanedChromium).
@@ -137,8 +147,7 @@ ensure_novnc_static() {
   fi
   info "Vendoring noVNC ${NOVNC_VERSION} into $NOVNC_DIR..."
   local tgz="/tmp/novnc-${NOVNC_VERSION}.tgz"
-  # --max-time guards against an indefinite hang on a slow/blocked network; fail
-  # loudly with a clear cause instead of stalling the installer for minutes.
+  # --max-time bounds a hang on a slow or blocked network; a failure aborts with a clear message.
   curl -fSL --max-time 60 "https://github.com/novnc/noVNC/archive/refs/tags/${NOVNC_VERSION}.tar.gz" -o "$tgz" \
     || error "noVNC download failed (network/proxy/GitHub unreachable) — could not fetch ${NOVNC_VERSION}. Retry once connectivity is restored: bash install.sh --update"
   mkdir -p "$NOVNC_DIR"
@@ -182,22 +191,17 @@ detect_lxc() {
   fi
 }
 
-# Headless Chromium smoke test as the service user; echoes the DOM/error output.
-# Single source of the Chromium flags; callers decide if a missing "<html" is fatal.
+# Headless Chromium smoke test as the service user; echoes the DOM/error output (callers decide if a missing "<html" is fatal).
+# Runs in a clean environment like the systemd service (no inherited XDG_RUNTIME_DIR/TMPDIR) so Chromium can create its profile.
 run_chromium_smoke() {
-  local svc_user="$1" chromium_bin="$2"
+  local svc_user="$1" chromium_bin="$2" svc_home
+  local flags=(--headless --no-sandbox --disable-dev-shm-usage --disable-gpu --password-store=basic --dump-dom about:blank)
   if [[ "$svc_user" == "root" ]]; then
-    timeout 20 "$chromium_bin" \
-      --headless --no-sandbox --disable-dev-shm-usage --disable-gpu --password-store=basic \
-      --dump-dom about:blank 2>&1 || true
+    env -i HOME=/root PATH=/usr/sbin:/usr/bin:/sbin:/bin timeout 20 "$chromium_bin" "${flags[@]}" 2>&1 || true
   else
-    local svc_home
     svc_home=$(getent passwd "$svc_user" | cut -d: -f6)
     su -s /bin/bash "$svc_user" -c "
-      export HOME='$svc_home'
-      timeout 20 '$chromium_bin' --headless --no-sandbox \
-        --disable-dev-shm-usage --disable-gpu --password-store=basic \
-        --dump-dom about:blank
+      env -i HOME='$svc_home' PATH=/usr/sbin:/usr/bin:/sbin:/bin timeout 20 '$chromium_bin' ${flags[*]}
     " 2>&1 || true
   fi
 }
@@ -223,9 +227,167 @@ vnc_preflight_check() {
   fi
 }
 
+# >>> system-packages (behaviour-tested in CI with simulated apt/dpkg)
+# --update refreshes the runtime packages the app uses (installed ones from this list plus apt's dependencies).
+# Each is backed up first (dpkg-repack, exact version); a runtime check that fails afterwards restores the backup.
+APP_APT_PACKAGES=(chromium nginx-light nginx python3-websockify tigervnc-standalone-server x11-xserver-utils
+  matchbox-window-manager nodejs procps fonts-liberation fonts-noto-color-emoji)
+PKG_STATE_DIR="${PKG_STATE_DIR:-/var/backups/kleinanzeigen-bot-ui}"
+SYSTEM_PACKAGES_NODE_CHANGED=false
+
+# Runtime checks the app needs; prints one line per failure and returns 1 if any failed.
+app_runtime_checks() {
+  local svc_user="$1" chromium_bin="$2" bot_bin="$3" failed=0 node_major smoke
+  # Captured, not piped into `grep -q`: under pipefail an early grep exit can fail the pipe (SIGPIPE).
+  smoke=$(run_chromium_smoke "$svc_user" "$chromium_bin")
+  [[ "$smoke" == *"<html"* ]] || { echo "Chromium does not start headless as ${svc_user}"; failed=1; }
+  if command -v nginx &>/dev/null; then
+    nginx -t &>/dev/null || { echo "nginx configuration test failed (nginx -t)"; failed=1; }
+  fi
+  node_major=$(node --version 2>/dev/null | sed -E 's/^v([0-9]+).*/\1/' || true)
+  [[ "${node_major:-0}" -ge 22 ]] || { echo "Node.js 22+ missing (found v${node_major:-none})"; failed=1; }
+  python3 -c 'import websockify' &>/dev/null || { echo "websockify cannot be imported"; failed=1; }
+  if [[ -x "$bot_bin" ]]; then
+    local bot_rc=0
+    # A timeout (124) is no failure, same rule as install_bot_binary and the entrypoint.
+    timeout 60 "$bot_bin" version &>/dev/null || bot_rc=$?
+    if [[ "$bot_rc" != 0 && "$bot_rc" != 124 ]]; then echo "Bot binary does not start (${bot_bin} version)"; failed=1; fi
+  fi
+  return "$failed"
+}
+
+hint_unattended_upgrades() {
+  local status periodic
+  status=$(dpkg-query -W -f='${Status}' unattended-upgrades 2>/dev/null || true)
+  periodic=$(apt-config dump 2>/dev/null || true)
+  if [[ "$status" != *"install ok installed"* || "$periodic" != *'APT::Periodic::Unattended-Upgrade "1"'* ]]; then
+    warn "Automatic security updates are off: between --update runs nginx and other system packages get no fixes. Enable them: sudo apt-get install unattended-upgrades && sudo dpkg-reconfigure -plow unattended-upgrades (Chromium from a PPA, e.g. on Ubuntu, still updates only via --update)"
+  fi
+}
+
+refresh_system_packages() {
+  local svc_user="$1" chromium_bin="$2" bot_bin="$3"
+  if [[ "${KA_SKIP_SYSTEM_PACKAGES:-}" == "1" ]]; then
+    info "System packages: skipped (KA_SKIP_SYSTEM_PACKAGES=1)"; return 0
+  fi
+  if [[ "$PKG_MANAGER" != "apt" ]]; then
+    warn "System packages: partial upgrades are unsafe with ${PKG_MANAGER} — run a full system upgrade (pacman -Syu) to get Chromium/nginx security fixes."
+    return 0
+  fi
+  local backup_dir="$PKG_STATE_DIR/packages" hold_file="$PKG_STATE_DIR/held-packages" p installed=()
+  mkdir -p "$PKG_STATE_DIR"
+  # Packages held after a rollback get another chance on every --update.
+  if [[ -s "$hold_file" ]]; then
+    while read -r p; do [[ -z "$p" ]] || apt-mark unhold "$p" >/dev/null 2>&1 || true; done < "$hold_file"
+    : > "$hold_file"
+  fi
+
+  for p in "${APP_APT_PACKAGES[@]}"; do
+    [[ "$(dpkg-query -W -f='${Status}' "$p" 2>/dev/null || true)" == *"install ok installed"* ]] && installed+=("$p")
+  done
+  [[ ${#installed[@]} -gt 0 ]] || return 0
+  apt-get update -qq || { warn "System packages: apt-get update failed — skipped this time"; return 0; }
+  local upgradable=() line sim
+  if ! sim=$(apt-get -s install --only-upgrade --no-install-recommends "${installed[@]}" 2>/dev/null); then
+    warn "System packages: cannot plan the update (apt simulation failed) — skipped. Check: sudo apt-get -s upgrade"
+    return 0
+  fi
+  # Never let an app refresh remove packages to resolve a conflict: leave that to the admin.
+  if [[ "$sim" == *$'\nRemv '* || "$sim" == "Remv "* ]]; then
+    warn "System packages: the update would remove packages ($(awk '/^Remv /{print $2}' <<< "$sim" | xargs)) — skipped. Run sudo apt-get upgrade yourself and review the plan."
+    return 0
+  fi
+  while read -r line; do [[ -z "$line" ]] || upgradable+=("$line"); done < <(awk '/^Inst /{print $2}' <<< "$sim")
+  if [[ ${#upgradable[@]} -eq 0 ]]; then
+    success "System packages up to date"; hint_unattended_upgrades; return 0
+  fi
+
+  # A check that already fails is not the update's fault: never roll back for it.
+  local before_ok=true
+  app_runtime_checks "$svc_user" "$chromium_bin" "$bot_bin" >/dev/null || before_ok=false
+  local backup_ok=true old_versions=()
+  rm -rf "$backup_dir"; mkdir -p "$backup_dir"
+  command -v dpkg-repack &>/dev/null || DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=l apt-get install -y -qq --no-install-recommends dpkg-repack >/dev/null || backup_ok=false
+  local ver
+  for p in "${upgradable[@]}"; do
+    ver=$(dpkg-query -W -f='${Version}' "$p" 2>/dev/null || true)
+    old_versions+=("$p=$ver")
+    [[ -n "$ver" ]] || continue   # newly pulled dependency: nothing to back up
+    (cd "$backup_dir" && dpkg-repack "$p" >/dev/null 2>&1) || backup_ok=false
+  done
+
+  info "System packages: updating ${upgradable[*]}"
+  # needrestart only lists (l): no prompt that stalls --update, no restarts of other services.
+  DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=l apt-get install -y --only-upgrade -q --no-install-recommends \
+    -o Dpkg::Use-Pty=0 -o Dpkg::Options::=--force-confold "${upgradable[@]}" || warn "System packages: apt reported an error (see above)"
+  local entry name old new
+  for entry in "${old_versions[@]}"; do
+    name="${entry%%=*}"; old="${entry#*=}"; new=$(dpkg-query -W -f='${Version}' "$name" 2>/dev/null || true)
+    [[ "$old" != "$new" ]] && info "  ${name}: ${old:-new} → ${new}"
+    [[ "$name" == "nodejs" && "$old" != "$new" ]] && SYSTEM_PACKAGES_NODE_CHANGED=true
+  done
+
+  local failures
+  if failures=$(app_runtime_checks "$svc_user" "$chromium_bin" "$bot_bin"); then
+    success "System packages updated — runtime checks passed"
+    rm -rf "$backup_dir"   # only needed for the immediate rollback
+    hint_unattended_upgrades; return 0
+  fi
+  warn "Runtime checks failed after the package update:"
+  echo "$failures" | sed 's/^/  - /'
+  if [[ "$before_ok" != "true" ]]; then
+    warn "These checks already failed before the update — not rolling back. Fix the cause above."
+    return 0
+  fi
+  if [[ "$backup_ok" != "true" ]]; then
+    warn "No complete backup — cannot roll back automatically. Restore by hand: apt-get install --reinstall ${upgradable[*]}"
+    return 0
+  fi
+  warn "Rolling back to the previous package versions..."
+  if dpkg -i "$backup_dir"/*.deb >/dev/null 2>&1; then
+    for entry in "${old_versions[@]}"; do
+      name="${entry%%=*}"
+      apt-mark hold "$name" >/dev/null 2>&1 && echo "$name" >> "$hold_file"
+    done
+    SYSTEM_PACKAGES_NODE_CHANGED=false
+    if app_runtime_checks "$svc_user" "$chromium_bin" "$bot_bin" >/dev/null; then
+      success "Rolled back — previous versions restored and held; the next --update tries the update again"
+    else
+      warn "Rolled back, but the checks still fail — see: journalctl -u kleinanzeigen-bot-ui -n 50"
+    fi
+  else
+    warn "Rollback failed — restore by hand: dpkg -i $backup_dir/*.deb"
+  fi
+}
+# <<< system-packages
+
+# >>> bot-binary (behaviour-tested in CI with fake bots)
+# Puts a downloaded bot binary in place only if it starts here (AVX-less CPUs die with SIGILL, exit 132).
+# An existing bot is kept then; a first install still gets it, with a warning.
+install_bot_binary() {
+  local tmp="$1" target="$2" rc=0 out=""
+  chmod +x "$tmp"
+  out=$(timeout 60 "$tmp" version 2>/dev/null) || rc=$?
+  # A timeout (124) is no rejection: a slow host must not lose a working bot update.
+  if [[ "$rc" != 0 && "$rc" != 124 ]]; then
+    local why="exit ${rc}; 132 = CPU without AVX, see https://github.com/Second-Hand-Friends/kleinanzeigen-bot/issues/1405; fixed in bot builds from 2026-12-01 on, update via Admin → Bot-Update"
+    if [[ -f "$target" ]]; then
+      rm -f "$tmp"
+      warn "The new bot binary does not start on this machine (${why}) — keeping the existing bot."
+      return 0
+    fi
+    warn "The bot binary does not start on this machine (${why}) — installed anyway: the app works, bot jobs fail until a bot build with the fix is installed."
+  fi
+  mv "$tmp" "$target"
+  if [[ "$rc" == 0 ]]; then success "Bot binary: ${out%%$'\n'*}"; fi
+  if [[ "$rc" == 124 ]]; then warn "The bot binary did not answer 'version' within 60 s — installed anyway (slow first start)."; fi
+  return 0
+}
+# <<< bot-binary
+
 # Write the websockify systemd unit: serves the noVNC statics and token-routes
 # ?token=<ws> to that workspace's Xvnc RFB port. Runs as the service user, on
-# loopback only (nginx fronts it). Mirrors docker/entrypoint.sh line 58.
+# loopback only (nginx fronts it). Mirrors the websockify start in docker/entrypoint.sh.
 write_websockify_service() {
   local svc_user="$1" svc_home="$2" workspace="$3"
   local token_dir="${workspace}/.temp/vnc-tokens"
@@ -242,6 +404,7 @@ ExecStartPre=+/bin/mkdir -p ${token_dir}
 ExecStartPre=+/bin/chown ${svc_user}:${svc_user} ${token_dir}
 ExecStartPre=/bin/sh -c 'rm -f ${token_dir}/* 2>/dev/null || true'
 ExecStart=/usr/bin/env python3 -m websockify --web=${NOVNC_DIR} --token-plugin TokenFile --token-source ${token_dir} 127.0.0.1:${WEBSOCKIFY_PORT}
+UMask=0077
 Restart=on-failure
 RestartSec=5
 
@@ -256,11 +419,8 @@ EOF
     || warn "VNC bridge (${VNC_SERVICE_NAME}) failed to start — GUI and bot still run; VNC login stays unavailable until fixed. Check: journalctl -u ${VNC_SERVICE_NAME} -n 50"
 }
 
-# Debian/Ubuntu ship an nginx.conf that already does `include /etc/nginx/conf.d/*.conf;`,
-# so our site file (written into conf.d/) is picked up automatically. Arch's stock nginx.conf
-# does NOT include conf.d/ — it ships its own inline `server { listen 80; }` instead. Without
-# the include, our site is written but silently never loaded: `nginx -t` still passes, the GUI
-# and /bot-browser/ proxy simply don't exist. Idempotently ensure the include lives in http{}.
+# Ensures nginx.conf includes /etc/nginx/conf.d/*.conf (Debian/Ubuntu do already; Arch's stock file does not, so the
+# site would never load while `nginx -t` still passes). Idempotent.
 ensure_nginx_confd_include() {
   local main_conf="/etc/nginx/nginx.conf"
   [ -f "$main_conf" ] || return 0
@@ -277,10 +437,8 @@ ensure_nginx_confd_include() {
   fi
 }
 
-# Write the nginx same-origin reverse-proxy site and validate its syntax.
-# Does NOT start nginx (the caller starts it only AFTER the app has been moved
-# off the public port, to avoid a bind conflict / lockout). Returns non-zero if
-# `nginx -t` fails so the caller can decide whether to abort or keep the old setup.
+# Write the nginx same-origin reverse-proxy site and validate its syntax; nginx is not started here.
+# Returns non-zero if `nginx -t` fails so the caller can abort or keep the old setup.
 write_nginx_site() {
   local public_port="$1" app_port="$2"
   # Remove the stock Debian default site so it cannot conflict on the public port
@@ -293,6 +451,9 @@ write_nginx_site() {
 map \$http_upgrade \$ka_conn_upgrade { default upgrade; '' close; }
 server {
     listen ${public_port};
+    # Same limit as docker/nginx.conf (nginx default 1 MB rejects phone photos with 413)
+    client_max_body_size 25m;
+    server_tokens off;
 
     location /bot-browser/ {
         proxy_pass http://127.0.0.1:${WEBSOCKIFY_PORT}/;
@@ -318,15 +479,13 @@ EOF
   nginx -t &>/dev/null
 }
 
-# Write (or rewrite) the main app systemd unit. The app binds loopback:app_port;
-# nginx fronts public_port. PUBLIC_PORT is recorded so a later --update recovers
-# the public port after the app's own PORT env has become the internal port.
-# CHROMIUM_BIN is exported so vnc/lifecycle.ts finds Chromium on any distro.
+# Write (or rewrite) the main app systemd unit: the app binds loopback:app_port, nginx fronts public_port.
+# PUBLIC_PORT is recorded so a later --update recovers it; CHROMIUM_BIN is exported for vnc/lifecycle.ts.
 write_main_service() {
   local svc_user="$1" svc_home="$2" standalone="$3" workspace="$4" \
         bot_bin="$5" node_bin="$6" chromium_bin="$7" \
         app_port="$8" public_port="$9" cookie_secure="${10}" \
-        bind_host="${11:-127.0.0.1}"
+        bind_host="${11:-127.0.0.1}" proxy_hops="${12:-${TRUSTED_PROXY_HOPS:-}}"
   cat > "/etc/systemd/system/kleinanzeigen-bot-ui.service" <<EOF
 [Unit]
 Description=Kleinanzeigen Bot UI
@@ -347,7 +506,9 @@ Environment=NODE_ENV=production
 Environment=NEXT_TELEMETRY_DISABLED=1
 Environment=TZ=${TZ:-Europe/Berlin}
 $([[ "$cookie_secure" == "true" ]] && echo "Environment=COOKIE_SECURE=true")
+$([[ "$proxy_hops" =~ ^[0-9]+$ ]] && echo "Environment=TRUSTED_PROXY_HOPS=${proxy_hops}")
 ExecStart=${node_bin} server.js
+UMask=0077
 Restart=on-failure
 RestartSec=5
 
@@ -356,6 +517,17 @@ WantedBy=multi-user.target
 EOF
   systemctl daemon-reload
   systemctl enable kleinanzeigen-bot-ui &>/dev/null || true
+}
+
+# Workspace holds users.yaml (jwt_secret, hashes) and the merged config (KA password):
+# owner-only. Every process that reads it runs as the service user; nginx only proxies.
+lock_down_workspace() {
+  local ws="$1" f
+  chmod 700 "$ws"
+  for f in users.yaml .bot-config.yaml config.yaml; do
+    [[ -f "$ws/$f" ]] && chmod 600 "$ws/$f"
+  done
+  return 0
 }
 
 # True if SOMETHING is listening on the given TCP port (any interface). Used to tell a real
@@ -367,12 +539,8 @@ port_listening() {
   ss -ltn 2>/dev/null | grep -qE ":${port}[[:space:]]"
 }
 
-# After nginx is (re)started, verify the public port actually serves the app THROUGH nginx.
-# `nginx -t` only checks syntax, not that nginx could BIND the port. Two failure modes must be
-# told apart: (a) nginx is up and bound but the APP is still booting (nginx returns 502) — just
-# wait/warn, NEVER disable a healthy nginx; (b) nothing is listening on the port (nginx crashed
-# or the port is held by something else) — a real lockout, so fall back to binding the app
-# directly on the public port (noVNC proxy disabled, but the GUI stays reachable).
+# Verify after an nginx (re)start that the public port serves the app through nginx. A 502 (app still booting)
+# only warns; nothing listening is a lockout, so the app falls back to binding the public port directly.
 verify_public_or_fallback() {
   local public_port="$1"
   local ping="http://127.0.0.1:${public_port}/api/system/ping"
@@ -399,6 +567,7 @@ verify_public_or_fallback() {
     ss -ltnp "sport = :${public_port}" 2>/dev/null | sed 's/^/    /' || true
   fi
   warn "Falling back to binding the app directly on port ${public_port} (noVNC login proxy disabled)."
+  warn "Without nginx the app cannot see client IPs: all clients share one login rate limit until nginx serves the port again."
   # The installer owns nginx exclusively (it writes its own site and removes the distro default),
   # so disabling it system-wide is intended on a dedicated host. On a SHARED nginx host this would
   # also stop other sites — this installer targets dedicated VMs/NAS appliances only.
@@ -406,7 +575,7 @@ verify_public_or_fallback() {
   systemctl disable nginx &>/dev/null || true
   # app_port == public_port and bind_host 0.0.0.0 → the app serves the public port itself.
   write_main_service "$SERVICE_USER" "$SERVICE_HOME" "$STANDALONE_DIR" "$WORKSPACE_DIR" \
-    "$BOT_BIN" "$NODE_BIN" "$CHROMIUM_BIN" "$public_port" "$public_port" "$COOKIE_SECURE" "0.0.0.0"
+    "$BOT_BIN" "$NODE_BIN" "$CHROMIUM_BIN" "$public_port" "$public_port" "$COOKIE_SECURE" "0.0.0.0" "0"
   systemctl restart kleinanzeigen-bot-ui || true
   for _ in {1..20}; do
     if curl -fsS -o /dev/null "$ping" 2>/dev/null; then
@@ -419,10 +588,7 @@ verify_public_or_fallback() {
   error "App unreachable on port ${public_port} even after fallback — check: journalctl -u kleinanzeigen-bot-ui -n 50"
 }
 
-# Fast-forward the install dir to upstream. `git checkout -- .` only discards TRACKED changes, so
-# an untracked file that upstream now ships, or a diverged local history, makes `--ff-only` fail.
-# Under `set -e` that aborts --update mid-run with a cryptic git error and no recovery hint. Catch
-# it and abort cleanly with an actionable message instead.
+# Fast-forward the install dir to the remote head; on failure (untracked files, diverged history) abort with an actionable message.
 git_update_or_abort() {
   git -C "$INSTALL_DIR" checkout -- . 2>/dev/null || true
   local out
@@ -457,6 +623,111 @@ echo -e "${GREEN}${BOLD}╔═════════════════�
 echo -e "${GREEN}${BOLD}║   Kleinanzeigen-Bot UI — Installer               ║${RESET}"
 echo -e "${GREEN}${BOLD}╚══════════════════════════════════════════════════╝${RESET}"
 echo ""
+
+# ─── Uninstall mode (--uninstall): remove services, nginx site and app ───────
+# Packages (Node.js, Chromium, nginx, noVNC statics) stay installed: other software may use them.
+# Workspace (ads, config) and service user are removed only after an explicit "y" — never with --yes.
+if [[ "$UNINSTALL_MODE" == "true" ]]; then
+  confirm() { # confirm "question" default(y|n) → returns 0 for yes
+    local answer=""
+    if [[ "$NON_INTERACTIVE" == "true" ]]; then answer="$2"; else read -r -p "  $1 [y/N]: " answer; fi
+    [[ "$answer" =~ ^[YyJj]$ ]]
+  }
+  # Refuse to recursively delete anything that is not a real, specific directory.
+  safe_to_delete() { [[ -n "$1" && -d "$1" && "$1" != "/" && "$1" != "/root" && "$1" != "/home" && "$1" != "/opt" ]]; }
+  # The app directory is ours only if it is our git checkout — a wrong WorkingDirectory must not wipe e.g. /var/www.
+  is_app_dir() { [[ -d "$1/.git" ]] && grep -q '"name": *"kleinanzeigen-bot-ui"' "$1/package.json" 2>/dev/null; }
+  # A workspace has the installer's layout; a mis-parsed BOT_DIR must not delete a foreign directory.
+  # Multi-user moves the ads to users/<id>/ads and keeps users.yaml plus users/ at the top.
+  is_workspace() { [[ -f "$1/config.yaml" || -x "$1/bot/kleinanzeigen-bot" ]] && { [[ -d "$1/ads" ]] || [[ -f "$1/users.yaml" && -d "$1/users" ]]; }; }
+
+  UNIT_FILE="/etc/systemd/system/kleinanzeigen-bot-ui.service"
+  UNIT_ENV=$(systemctl show kleinanzeigen-bot-ui -p Environment --value 2>/dev/null || echo "")
+  get_unit_env() { echo "$UNIT_ENV" | tr ' ' '\n' | grep -oP "^$1=\K.*" | head -1 || true; }
+  if [[ -z "${INSTALL_DIR:-}" ]]; then
+    SERVICE_WORKDIR=$(systemctl show kleinanzeigen-bot-ui -p WorkingDirectory --value 2>/dev/null || echo "")
+    INSTALL_DIR="${SERVICE_WORKDIR%/.next/standalone}"
+    [[ -z "$INSTALL_DIR" ]] && INSTALL_DIR="/opt/kleinanzeigen-bot-ui"
+  fi
+  [[ -z "${WORKSPACE_DIR:-}" ]] && WORKSPACE_DIR=$(get_unit_env BOT_DIR)
+  SERVICE_USER=$(systemctl show kleinanzeigen-bot-ui -p User --value 2>/dev/null || echo "")
+  [[ ! -f "$UNIT_FILE" && ! -d "$INSTALL_DIR/.git" ]] && error "No installation found (no $UNIT_FILE, no $INSTALL_DIR)"
+
+  echo -e "  ${BOLD}App:${RESET}        ${INSTALL_DIR}"
+  echo -e "  ${BOLD}Workspace:${RESET}  ${WORKSPACE_DIR:-(unknown)}"
+  echo -e "  ${BOLD}User:${RESET}       ${SERVICE_USER:-(unknown)}"
+  echo ""
+  # Without a terminal (curl | bash, ssh without tty) only an explicit --yes may uninstall.
+  if [[ "$NON_INTERACTIVE" == "true" && "$YES_FLAG" == "false" ]]; then
+    error "No terminal to confirm — re-run with: bash install.sh --uninstall --yes"
+  fi
+  confirm "Uninstall Kleinanzeigen-Bot UI (services, nginx site, app directory)?" "y" || { info "Aborted — nothing changed."; exit 0; }
+
+  info "Stopping services..."
+  for svc in kleinanzeigen-bot-ui "$VNC_SERVICE_NAME"; do
+    systemctl disable --now "$svc" &>/dev/null || true
+    rm -f "/etc/systemd/system/${svc}.service"
+    rm -rf "/etc/systemd/system/${svc}.service.d"
+  done
+  systemctl daemon-reload
+  success "Services removed"
+
+  if [[ -f "$NGINX_SITE_FILE" ]]; then
+    rm -f "$NGINX_SITE_FILE"
+    if nginx -t &>/dev/null; then systemctl reload nginx &>/dev/null || true; fi
+    success "nginx site removed (nginx itself stays installed)"
+  fi
+
+  # Package holds from a rollback and the repacked backups belong to this install only.
+  if [[ -s "$PKG_STATE_DIR/held-packages" ]]; then
+    while read -r p; do [[ -z "$p" ]] || apt-mark unhold "$p" >/dev/null 2>&1 || true; done < "$PKG_STATE_DIR/held-packages"
+  fi
+  if [[ -d "$PKG_STATE_DIR" && "$PKG_STATE_DIR" != "/" ]]; then rm -rf "$PKG_STATE_DIR"; fi
+
+  DELETE_WORKSPACE=false
+  if safe_to_delete "$WORKSPACE_DIR" && is_workspace "$WORKSPACE_DIR"; then
+    warn "The workspace holds your ads, images, config and login session: ${WORKSPACE_DIR}"
+    confirm "Delete the workspace too? This cannot be undone." "n" && DELETE_WORKSPACE=true
+  elif [[ -n "$WORKSPACE_DIR" && -e "$WORKSPACE_DIR" ]]; then
+    warn "${WORKSPACE_DIR} does not look like a bot workspace (no config.yaml/bot binary + ads/ or users.yaml + users/) — left untouched."
+  fi
+
+  # A workspace inside the app directory would be deleted with it — keep both then.
+  if ! safe_to_delete "$INSTALL_DIR" || ! is_app_dir "$INSTALL_DIR"; then
+    if [[ -e "$INSTALL_DIR" ]]; then warn "${INSTALL_DIR} is not a kleinanzeigen-bot-ui checkout — left untouched."; fi
+  elif [[ "$DELETE_WORKSPACE" == "false" && -n "$WORKSPACE_DIR" && "$WORKSPACE_DIR/" == "$INSTALL_DIR/"* ]]; then
+    warn "Workspace lies inside ${INSTALL_DIR} — keeping the app directory to protect your data."
+  else
+    rm -rf "$INSTALL_DIR"
+    success "App directory removed"
+  fi
+  if [[ "$DELETE_WORKSPACE" == "true" ]]; then
+    rm -rf "$WORKSPACE_DIR"
+    success "Workspace removed"
+  else
+    info "Workspace kept: ${WORKSPACE_DIR:-(none)} — a later install can use it again."
+  fi
+
+  if [[ -n "$SERVICE_USER" && "$SERVICE_USER" != "root" ]] && id "$SERVICE_USER" &>/dev/null; then
+    SVC_UID=$(id -u "$SERVICE_USER")
+    SVC_HOME=$(getent passwd "$SERVICE_USER" | cut -d: -f6)
+    if (( SVC_UID >= 1000 )); then
+      warn "'${SERVICE_USER}' is a regular login account (uid ${SVC_UID}) — not offering to remove it."
+    elif confirm "Remove the service user '${SERVICE_USER}' and its home directory?" "n"; then
+      if [[ "$DELETE_WORKSPACE" == "false" && -n "$WORKSPACE_DIR" && -n "$SVC_HOME" && "$WORKSPACE_DIR/" == "$SVC_HOME/"* ]]; then
+        userdel "$SERVICE_USER" || warn "Could not remove user ${SERVICE_USER}"
+        info "Home directory ${SVC_HOME} kept because it holds the workspace."
+      else
+        userdel -r "$SERVICE_USER" &>/dev/null || userdel "$SERVICE_USER" || warn "Could not remove user ${SERVICE_USER}"
+      fi
+      success "Service user removed"
+    fi
+  fi
+
+  echo ""
+  success "Uninstall complete. Node.js, Chromium, nginx and noVNC stay installed."
+  exit 0
+fi
 
 # ─── Update mode (--update): check version, pull if newer, build + restart ───
 if [[ "$UPDATE_MODE" == "true" ]]; then
@@ -500,6 +771,12 @@ if [[ "$UPDATE_MODE" == "true" ]]; then
   SERVICE_HOME=$(get_unit_env HOME)
   [[ -z "$SERVICE_HOME" ]] && SERVICE_HOME=$(getent passwd "$SERVICE_USER" | cut -d: -f6)
   COOKIE_SECURE=$(get_unit_env COOKIE_SECURE); [[ -z "$COOKIE_SECURE" ]] && COOKIE_SECURE="false"
+  # Keep a hop count set by an earlier install unless the caller overrides it. A recorded 0 comes
+  # from the direct-bind fallback and must not outlive it (nginx is restored on update).
+  if [[ -z "${TRUSTED_PROXY_HOPS:-}" ]]; then
+    TRUSTED_PROXY_HOPS="$(get_unit_env TRUSTED_PROXY_HOPS)"
+    if [[ "$TRUSTED_PROXY_HOPS" == "0" ]]; then TRUSTED_PROXY_HOPS=""; fi
+  fi
   # Public port: prefer the recorded PUBLIC_PORT (set by a prior migration); on a
   # pre-VNC unit only PORT exists and it still IS the public port.
   CUR_PUBLIC=$(get_unit_env PUBLIC_PORT)
@@ -507,10 +784,8 @@ if [[ "$UPDATE_MODE" == "true" ]]; then
   PUBLIC_PORT="${CUR_PUBLIC:-${CUR_PORT:-3737}}"
   compute_app_internal_port "$PUBLIC_PORT"
   STANDALONE_DIR="$INSTALL_DIR/.next/standalone"
-  # Chromium path for the unit's CHROMIUM_BIN (consumed by vnc/lifecycle.ts).
-  # Prefer the value the initial full install already wrote to config.yaml
-  # (browser.binary_location — the source of truth), then a live PATH detect,
-  # else fail loudly instead of baking in an unverified /usr/bin/chromium guess.
+  # Chromium path for the unit's CHROMIUM_BIN: browser.binary_location from config.yaml first,
+  # then a live PATH detect, else fail.
   CHROMIUM_BIN=$(python3 -c "import yaml; d=yaml.safe_load(open('$WORKSPACE_DIR/config.yaml')) or {}; print((d.get('browser') or {}).get('binary_location') or '')" 2>/dev/null || echo "")
   [[ -z "$CHROMIUM_BIN" ]] && detect_chromium_bin
   [[ -z "$CHROMIUM_BIN" ]] && error "Could not determine the Chromium path (config.yaml browser.binary_location empty and none found on PATH) — run the full installer: sudo bash install.sh"
@@ -534,18 +809,29 @@ if [[ "$UPDATE_MODE" == "true" ]]; then
   REMOTE_VERSION=$(curl --max-time 10 -fsSL "https://raw.githubusercontent.com/bkd3sign/kleinanzeigen-bot-ui/main/package.json" 2>/dev/null \
     | python3 -c "import sys,json; print(json.load(sys.stdin)['version'])" 2>/dev/null || echo "")
 
+  # Runtime packages first, so Chromium/nginx/Node get fixes even when the app itself is current.
+  refresh_system_packages "$SERVICE_USER" "$CHROMIUM_BIN" "$BOT_BIN"
+
   NEEDS_PULL=true
   if [[ -z "$LOCAL_VERSION" ]]; then
     warn "Could not read local version from package.json — proceeding anyway"
   elif [[ -z "$REMOTE_VERSION" ]]; then
     warn "Could not fetch remote version from GitHub — proceeding anyway"
   elif [[ "$LOCAL_VERSION" == "$REMOTE_VERSION" ]]; then
-    if vnc_stack_present; then
+    if [[ -n "${_KA_REEXECED:-}" ]]; then
+      # The previous installer already pulled and rebuilt: still provision and restart.
+      info "Code is current (v${LOCAL_VERSION}) after the installer self-update — provisioning and restarting."
+    elif vnc_stack_present; then
       success "Already up to date (v${LOCAL_VERSION}) — VNC stack present"
+      # A new Node.js only takes effect after a restart of the app service.
+      if [[ "$SYSTEM_PACKAGES_NODE_CHANGED" == "true" ]]; then
+        systemctl restart kleinanzeigen-bot-ui && success "Service restarted for the new Node.js"
+      fi
       echo ""
       exit 0
+    else
+      info "Already on v${LOCAL_VERSION}, but the VNC stack is not provisioned — enabling it now."
     fi
-    info "Already on v${LOCAL_VERSION}, but the VNC stack is not provisioned — enabling it now."
     NEEDS_PULL=false
   else
     info "Update available: v${LOCAL_VERSION} → v${REMOTE_VERSION}"
@@ -594,6 +880,7 @@ if [[ "$UPDATE_MODE" == "true" ]]; then
       chown "$SERVICE_USER:$SERVICE_USER" "$WORKSPACE_DIR/config.yaml"
     fi
   fi
+  lock_down_workspace "$WORKSPACE_DIR"
   write_websockify_service "$SERVICE_USER" "$SERVICE_HOME" "$WORKSPACE_DIR"
   if write_nginx_site "$PUBLIC_PORT" "$APP_INTERNAL_PORT"; then
     # Move the app to loopback FIRST (frees the public port), then bind nginx.
@@ -645,7 +932,7 @@ if [[ "$UPDATE_MODE" == "true" ]]; then
   echo ""
   echo -e "  ${BOLD}Version:${RESET} v${NEW_VERSION}"
   echo -e "  ${BOLD}Web UI:${RESET}  http://${IP}:${PORT}"
-  echo -e "  ${BOLD}Bot binary:${RESET} unchanged — update via Admin → Bot-Update in the web UI"
+  echo -e "  ${BOLD}Bot binary:${RESET} updated by the app itself on its next start (opt out: BOT_AUTO_SYNC=false) — or via Admin → Bot-Update"
   echo ""
   exit 0
 fi
@@ -796,9 +1083,14 @@ step 2 "Configuration"
 # ─────────────────────────────────────────────────────────────────────────────
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-DEFAULT_INSTALL_DIR="${INSTALL_DIR:-/opt/kleinanzeigen-bot-ui}"
-if [[ -f "$SCRIPT_DIR/package.json" ]] && grep -q "kleinanzeigen-bot-ui" "$SCRIPT_DIR/package.json" 2>/dev/null; then
-  DEFAULT_INSTALL_DIR="$SCRIPT_DIR"
+DEFAULT_INSTALL_DIR="${INSTALL_DIR:-}"
+if [[ -z "$DEFAULT_INSTALL_DIR" ]]; then
+  # Prefer the dir of an existing service; never offer the checkout the script runs from.
+  DEFAULT_INSTALL_DIR=$(systemctl show kleinanzeigen-bot-ui -p WorkingDirectory --value 2>/dev/null || echo "")
+  DEFAULT_INSTALL_DIR="${DEFAULT_INSTALL_DIR%/.next/standalone}"
+fi
+if [[ -z "$DEFAULT_INSTALL_DIR" || "$DEFAULT_INSTALL_DIR" == "$SCRIPT_DIR" || "$DEFAULT_INSTALL_DIR" == "$SCRIPT_DIR/"* ]]; then
+  DEFAULT_INSTALL_DIR="/opt/kleinanzeigen-bot-ui"
 fi
 
 IS_REINSTALL=false
@@ -925,8 +1217,7 @@ if [[ "$PKG_MANAGER" == "apt" ]]; then
     curl -fsSL --max-time 60 https://deb.nodesource.com/setup_22.x | bash - \
       || warn "NodeSource setup failed — apt will fall back to the distro Node, which may be too old."
     apt-get install -y nodejs
-    # Verify the install actually delivered Node 22+ instead of silently building against a
-    # too-old distro Node later (which fails deep in `next build` with a cryptic error).
+    # Verify the install delivered Node 22+.
     NODE_MAJOR=$(node --version 2>/dev/null | grep -oP '\d+' | head -1 || echo "0")
     [[ "$NODE_MAJOR" -lt 22 ]] && error "Node.js 22+ required but found v${NODE_MAJOR}. Install Node 22+ manually and re-run: bash install.sh --update"
   fi
@@ -938,7 +1229,7 @@ if [[ "$PKG_MANAGER" == "apt" ]]; then
     info "Ubuntu: adding xtradeb/apps repo for real Chromium .deb (avoids snap)..."
     UBUNTU_CODENAME=$(. /etc/os-release && echo "${VERSION_CODENAME}")
     curl -fsSL "https://keyserver.ubuntu.com/pks/lookup?op=get&search=0x5301FA4FD93244FBC6F6149982BB6851C64F6880" \
-      | gpg --dearmor -o /usr/share/keyrings/xtradeb-apps.gpg
+      | gpg --batch --yes --dearmor -o /usr/share/keyrings/xtradeb-apps.gpg
     printf 'deb [arch=%s signed-by=/usr/share/keyrings/xtradeb-apps.gpg] http://ppa.launchpad.net/xtradeb/apps/ubuntu %s main\n' \
       "$(dpkg --print-architecture)" "$UBUNTU_CODENAME" \
       > /etc/apt/sources.list.d/xtradeb-apps.list
@@ -957,7 +1248,7 @@ if [[ "$PKG_MANAGER" == "apt" ]]; then
     if ! grep -rq "xtradeb" /etc/apt/sources.list.d/ 2>/dev/null; then
       UBUNTU_CODENAME=$(. /etc/os-release && echo "${VERSION_CODENAME}")
       curl -fsSL "https://keyserver.ubuntu.com/pks/lookup?op=get&search=0x5301FA4FD93244FBC6F6149982BB6851C64F6880" \
-        | gpg --dearmor -o /usr/share/keyrings/xtradeb-apps.gpg
+        | gpg --batch --yes --dearmor -o /usr/share/keyrings/xtradeb-apps.gpg
       printf 'deb [arch=%s signed-by=/usr/share/keyrings/xtradeb-apps.gpg] http://ppa.launchpad.net/xtradeb/apps/ubuntu %s main\n' \
         "$(dpkg --print-architecture)" "$UBUNTU_CODENAME" \
         > /etc/apt/sources.list.d/xtradeb-apps.list
@@ -1124,20 +1415,22 @@ step 6 "Downloading kleinanzeigen-bot binary"
 
 BOT_BIN="$WORKSPACE_DIR/bot/kleinanzeigen-bot"
 
-# GitHub uses a different URL pattern for "latest" vs tagged releases
-if [[ "$BOT_RELEASE" == "latest" ]]; then
-  BOT_URL="https://github.com/Second-Hand-Friends/kleinanzeigen-bot/releases/latest/download/kleinanzeigen-bot-linux-${BOT_ARCH}"
-else
-  BOT_URL="https://github.com/Second-Hand-Friends/kleinanzeigen-bot/releases/download/${BOT_RELEASE}/kleinanzeigen-bot-linux-${BOT_ARCH}"
-fi
+# Resolve the asset via the release API: it returns the download URL and the SHA256 digest of the file.
+BOT_ASSET="kleinanzeigen-bot-linux-${BOT_ARCH}"
+BOT_API="https://api.github.com/repos/Second-Hand-Friends/kleinanzeigen-bot/releases/tags/${BOT_RELEASE}"
+info "Resolving $BOT_ASSET in release '$BOT_RELEASE'..."
+BOT_RELEASE_JSON=$(curl -fsSL --max-time 60 --retry 3 --retry-delay 5 -H 'Accept: application/vnd.github+json' "$BOT_API") \
+  || error "GitHub API unreachable or release '$BOT_RELEASE' not found — could not fetch $BOT_API. Retry once connectivity is restored."
+read -r BOT_URL BOT_SHA256 < <(printf '%s' "$BOT_RELEASE_JSON" | node -e 'const a=JSON.parse(require("fs").readFileSync(0,"utf8")).assets?.find((x)=>x.name===process.argv[1]);const m=/^sha256:([0-9a-f]{64})$/.exec(a?.digest??"");if(!m||!a.url.startsWith("https://api.github.com/repos/Second-Hand-Friends/kleinanzeigen-bot/releases/assets/"))process.exit(1);console.log(a.url,m[1])' "$BOT_ASSET") \
+  || error "Release '$BOT_RELEASE' has no $BOT_ASSET with a SHA256 digest — refusing to install an unverified binary."
 
-info "Downloading from $BOT_URL..."
-curl -fSL --max-time 300 "$BOT_URL" -o "$BOT_BIN" \
-  || error "Bot binary download failed (network/proxy/GitHub unreachable) — could not fetch $BOT_URL. Retry once connectivity is restored."
-chmod +x "$BOT_BIN"
-
-BOT_VERSION=$("$BOT_BIN" version 2>&1 | head -1 || echo "unknown")
-success "Bot binary: $BOT_VERSION"
+info "Downloading $BOT_ASSET..."
+curl -fSL --max-time 300 --retry 3 --retry-delay 5 -H 'Accept: application/octet-stream' "$BOT_URL" -o "$BOT_BIN.tmp" \
+  || { rm -f "$BOT_BIN.tmp"; error "Bot binary download failed (network/proxy/GitHub unreachable) — could not fetch $BOT_URL. Retry once connectivity is restored."; }
+echo "$BOT_SHA256  $BOT_BIN.tmp" | sha256sum -c --quiet - \
+  || { rm -f "$BOT_BIN.tmp"; error "Bot binary checksum mismatch (expected $BOT_SHA256) — download corrupted, not installed."; }
+success "SHA256 verified: ${BOT_SHA256:0:16}…"
+install_bot_binary "$BOT_BIN.tmp" "$BOT_BIN"
 
 # ─────────────────────────────────────────────────────────────────────────────
 step 7 "Creating configuration"
@@ -1168,6 +1461,7 @@ if [[ "$SERVICE_USER" != "root" ]]; then
 else
   chmod 600 "$CONFIG_FILE"
 fi
+lock_down_workspace "$WORKSPACE_DIR"
 
 # Ensure the install directory and path to standalone are traversable by the service user
 chmod 755 "$INSTALL_DIR"

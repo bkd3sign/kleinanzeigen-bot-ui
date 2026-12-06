@@ -3,7 +3,8 @@ import path from 'path';
 import crypto from 'crypto';
 import yaml from 'js-yaml';
 import type { UsersData } from '@/types/auth';
-import { sanitizeUserId, ApiError } from '@/lib/security/validation';
+import { sanitizeUserId } from '@/lib/security/validation';
+import { writePrivateFileSync } from '@/lib/security/private-file';
 
 const BOT_DIR = process.env.BOT_DIR || process.cwd();
 const USERS_FILE = path.join(BOT_DIR, 'users.yaml');
@@ -45,7 +46,7 @@ export function saveUsers(data: UsersData): void {
     sortKeys: false,
     noCompatMode: true,
   });
-  fs.writeFileSync(USERS_FILE, content, 'utf-8');
+  writePrivateFileSync(USERS_FILE, content);
   usersCache = data;
   usersCacheMtime = fs.statSync(USERS_FILE).mtimeMs;
 }
@@ -79,12 +80,9 @@ export function isMultiUser(): boolean {
 }
 
 /**
- * Get workspace path for a given user ID.
- * - Multi-user: always BOT_DIR/users/<userId>
- * - Single-user, no users/<userId>/ dir: BOT_DIR root (fresh install)
- * - Single-user, users/<userId>/ exists: BOT_DIR/users/<userId>
- *   (owner was previously migrated to multi-user layout; stay there even if
- *   all non-owner users were later deleted — prevents data mismatch on revert)
+ * Get workspace path for a given user ID: multi-user → BOT_DIR/users/<userId>; single-user without users/<userId>/ → BOT_DIR root
+ * (fresh install); single-user with an existing users/<userId>/ (owner migrated to the multi-user layout) → BOT_DIR/users/<userId>,
+ * also after all non-owner users were deleted.
  */
 export function getUserWorkspace(userId: string): string {
   if (!isSingleUser()) {
@@ -109,11 +107,8 @@ export function createUserWorkspace(userId: string): string {
 }
 
 /**
- * Migrate owner data from root to users/<ownerId>/ when switching to multi-user.
- * - Copies only user-specific config (login, ad_defaults) to owner workspace
- * - Server config (browser, timeouts, captcha, diagnostics, etc.) stays on root
- * - Moves ads/ and downloaded-ads/ from root to owner workspace
- * - Cleans up root ads/ and downloaded-ads/
+ * Migrate owner data from root to users/<ownerId>/ when switching to multi-user: copies only user-specific config (login, ad_defaults),
+ * keeps server config (browser, timeouts, captcha, diagnostics, …) on root, moves ads/ and downloaded-ads/ to the owner workspace.
  */
 export function migrateOwnerToMultiUser(ownerId: string): void {
   const ownerWs = path.join(BOT_DIR, 'users', ownerId);
@@ -131,7 +126,7 @@ export function migrateOwnerToMultiUser(ownerId: string): void {
       const userConfig: Record<string, unknown> = {};
       if (rootConfig.login) userConfig.login = rootConfig.login;
       if (rootConfig.ad_defaults) userConfig.ad_defaults = rootConfig.ad_defaults;
-      fs.writeFileSync(ownerConfigPath, yaml.dump(userConfig, { flowLevel: -1, sortKeys: false }), 'utf-8');
+      writePrivateFileSync(ownerConfigPath, yaml.dump(userConfig, { flowLevel: -1, sortKeys: false }));
     }
 
     // Remove user-specific keys from root config — in multi-user mode the root
@@ -140,7 +135,7 @@ export function migrateOwnerToMultiUser(ownerId: string): void {
     const serverConfig = { ...rootConfig };
     delete serverConfig.login;
     delete serverConfig.ad_defaults;
-    fs.writeFileSync(rootConfigPath, yaml.dump(serverConfig, { flowLevel: -1, sortKeys: false, noCompatMode: true }), 'utf-8');
+    writePrivateFileSync(rootConfigPath, yaml.dump(serverConfig, { flowLevel: -1, sortKeys: false, noCompatMode: true }));
   }
 
   // Move ads/
@@ -170,6 +165,15 @@ export function migrateOwnerToMultiUser(ownerId: string): void {
     }
     fs.rmSync(rootDownloaded, { recursive: true, force: true });
   }
+
+  // Move push state and offline drafts (only if the owner workspace has none yet)
+  for (const name of ['.push-subscriptions.json', '.push-state.json', '.offline-drafts']) {
+    const src = path.join(BOT_DIR, name);
+    const dest = path.join(ownerWs, name);
+    if (fs.existsSync(src) && !fs.existsSync(dest)) {
+      fs.renameSync(src, dest);
+    }
+  }
 }
 
 /**
@@ -184,7 +188,7 @@ export function initUsersFile(data: UsersData): boolean {
     noCompatMode: true,
   });
   try {
-    fs.writeFileSync(USERS_FILE, content, { encoding: 'utf-8', flag: 'wx' });
+    fs.writeFileSync(USERS_FILE, content, { encoding: 'utf-8', flag: 'wx', mode: 0o600 });
     usersCache = data;
     usersCacheMtime = fs.statSync(USERS_FILE).mtimeMs;
     return true;
@@ -202,12 +206,27 @@ export function generateUserId(email: string): string {
 }
 
 /**
- * Map every known user id to its current email, for display purposes such as
- * log line prefixes and job labels. The id is a frozen directory name derived
- * from the original email at registration, so it can drift from the current
- * email after an email change — this resolves it back to the live value.
- * Falls back to the raw id when no user matches (e.g. a deleted user's
- * leftover workspace).
+ * True when another user already has this email (case-insensitive) or, for new
+ * accounts, would get the same generated id (ids are lowercased/sanitized, so
+ * `A@x` and `a@x` share a workspace). `excludeId` skips the user being changed.
+ */
+export function isEmailTaken(
+  users: ReadonlyArray<{ id: string; email: string }>,
+  email: string,
+  opts: { excludeId?: string; checkId?: boolean } = {},
+): boolean {
+  const lower = email.toLowerCase();
+  const newId = opts.checkId ? generateUserId(email) : null;
+  return users.some(
+    (u) =>
+      u.id !== opts.excludeId &&
+      (u.email.toLowerCase() === lower || (newId !== null && u.id === newId)),
+  );
+}
+
+/**
+ * Map every known user id to its current email, for display such as log line prefixes and job labels. The id is a frozen directory name
+ * derived from the email at registration, so it can differ from the current email. Falls back to the raw id when no user matches.
  */
 export function getUserLabelMap(): Record<string, string> {
   const data = loadUsers();

@@ -5,7 +5,9 @@ import { Toggle } from '@/components/ui';
 import { CarrierCard } from '@/components/shared/CarrierCard';
 import { ShippingSizeCards } from '@/components/shared/ShippingSizeCards';
 import { InfoTip } from './InfoTip';
-import { SHIPPING_SIZES, allCarriersOf, detectSizeGroup, type ShippingSizeId } from '@/lib/shipping';
+import { CatalogNotice } from './CatalogNotice';
+import { SHIPPING_SIZES, allCarriersOf, unknownShippingOptions, type ShippingSizeId } from '@/lib/shipping';
+import { unknownShippingReason } from '@/lib/ads/status';
 import styles from './AdForm.module.scss';
 
 export type ShippingMode = ShippingSizeId | null;
@@ -19,6 +21,8 @@ interface ShippingPickerProps {
   sellDirectlyDisabled: boolean;
   /** Reason shown below the toggle when direct-buy is not available */
   sellDirectlyHint: string;
+  /** False where the category has no „Direkt kaufen“ (catalog rule `eligibleForBuyNow`): the switch is not rendered. */
+  showSellDirectly?: boolean;
   /** Controlled active mode — parent owns the state */
   activeMode: ShippingMode;
   onModeChange: (mode: ShippingMode) => void;
@@ -33,6 +37,7 @@ export function ShippingPicker({
   onSellDirectlyChange,
   sellDirectlyDisabled,
   sellDirectlyHint,
+  showSellDirectly = true,
   activeMode,
   onModeChange,
   defaultSizeGroup,
@@ -70,10 +75,22 @@ export function ShippingPicker({
   }, [selectedOptions, onChange]);
 
   const activeSize = activeMode !== null ? SHIPPING_SIZES.find((s) => s.id === activeMode) : null;
+  // Options the bot cannot map (hand-edited YAML): shown with a way out, since no card below can untick them
+  const unknown = unknownShippingOptions(selectedOptions);
 
   return (
     <div>
       <label className="formLabel">Versandoption wählen</label>
+
+      {unknown.length > 0 && (
+        <div className={styles.groupNotice}>
+          <CatalogNotice
+            title={unknownShippingReason(unknown) ?? undefined}
+            lines={['Entfernen und unten eine Versandoption neu wählen.']}
+            action={{ label: 'Entfernen', onClick: () => onChange(selectedOptions.filter((o) => !unknown.includes(o))) }}
+          />
+        </div>
+      )}
 
       {/* Size cards (S / M / L) */}
       <ShippingSizeCards
@@ -100,18 +117,20 @@ export function ShippingPicker({
         </div>
       )}
 
-      {/* Sell directly toggle */}
-      <div className={styles.sellDirectlyRow}>
-        <Toggle
-          label={<>Direkt verkaufen <InfoTip text="Käufer können den Artikel ohne vorherige Nachricht direkt kaufen und bezahlen." /></>}
-          checked={sellDirectly}
-          onChange={onSellDirectlyChange}
-          disabled={sellDirectlyDisabled}
-        />
-        {sellDirectlyDisabled && sellDirectlyHint && (
-          <p className={styles.sellDirectlyHint}>Tipp: {sellDirectlyHint}</p>
-        )}
-      </div>
+      {/* Sell directly toggle: only where Kleinanzeigen offers „Direkt kaufen“ */}
+      {showSellDirectly && (
+        <div className={styles.sellDirectlyRow}>
+          <Toggle
+            label={<>Direkt verkaufen <InfoTip text="Käufer können den Artikel ohne vorherige Nachricht direkt kaufen und bezahlen." /></>}
+            checked={sellDirectly}
+            onChange={onSellDirectlyChange}
+            disabled={sellDirectlyDisabled}
+          />
+          {sellDirectlyDisabled && sellDirectlyHint && (
+            <p className={styles.sellDirectlyHint}>Tipp: {sellDirectlyHint}</p>
+          )}
+        </div>
+      )}
     </div>
   );
 }

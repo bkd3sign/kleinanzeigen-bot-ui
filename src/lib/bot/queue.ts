@@ -1,21 +1,30 @@
 import { jobs, cancelJob } from '@/lib/bot/jobs';
 import { runBotCommand, hasBrowserConnectionError } from '@/lib/bot/runner';
 import { onJobStarting, onJobCompleted } from '@/lib/bot/hooks';
-import { stopForBot, restartAllBrowserless } from '@/lib/messaging/gateway';
+import { activateForLegacyBot, restoreLegacyFlips } from '@/lib/bot/legacy/inactive-ids';
+import { stopForBot } from '@/lib/messaging/gateway';
+import { releaseBrowserAndRetrySync } from '@/lib/messaging/release-browser';
 import { ensureProfileFreeForLaunch, getProfileHolderPids } from '@/lib/bot/browser-cleanup';
 import { readMergedConfig } from '@/lib/yaml/config';
-import { resolveBrowserMode, isAttachRun } from '@/lib/bot/browser-mode';
-import { getVncSession, isVncWindowIdle } from '@/lib/vnc/lifecycle';
+import { resolveBrowserMode, visibleRunTarget, shouldRetryVisible, canRunVisible, BROWSER_COMMANDS, type BrowserMode } from '@/lib/bot/browser-mode';
+import { diagnoseJobOutput } from '@/lib/bot/diagnostics';
+import { getVncSession, isVncWindowIdle, stopVncKiosk } from '@/lib/vnc/lifecycle';
+import { autoVisibleUntil, recordHeadlessRejection, AUTO_VISIBLE_DAYS } from '@/lib/bot/auto-visible';
+import { notifyJobStatus } from '@/lib/push/messages';
+import { reasonOf } from '@/lib/log/reason';
+import { formatLogTimestamp } from '@/lib/bot/log-time';
+
+// The next job waits at most this long for the fresh KA sync after a job (then it starts anyway and the log says so)
+export const POST_JOB_SYNC_WAIT_MS = 30 * 1000;
 
 // Auto-cancel jobs with no output for this many milliseconds
 const STALE_JOB_TIMEOUT_MS = 10 * 60 * 1000; // 10 minutes
+// A job paused at a login wall (waiting_for_user) that nobody answers must not hold the global queue
+const PAUSED_JOB_TIMEOUT_MS = 30 * 60 * 1000; // 30 minutes
 const WATCHDOG_INTERVAL_MS = 30 * 1000; // check every 30s
 
-// Delayed profile-lock recovery: after the in-place attempts fail because Chromium couldn't get
-// the browser profile (a holder stuck in slow NAS I/O that only dies minutes later), re-queue the
-// SAME job once after this delay. The wait happens OUTSIDE the queue slot, so other jobs run
-// normally; the re-queued job then takes its normal turn (immediately if free, else behind the
-// running/queued jobs). This automates the manual retry that reliably works after a few minutes.
+// Delayed profile-lock recovery: after the in-place attempts fail on a held browser profile, the SAME job is re-queued once
+// after this delay (outside the queue slot, so other jobs keep running) and then takes its normal turn.
 const PROFILE_RETRY_DELAY_MS = 5 * 60 * 1000; // 5 minutes
 const MAX_PROFILE_RETRIES = 1; // one delayed re-queue on top of the 2 in-place attempts
 
@@ -67,12 +76,14 @@ export function cancelPendingRetry(jobId: string): void {
  * The job sits in 'queued' during the wait but is NOT in the live queue, so it blocks nothing.
  * Guarded against firing after a cancel or a status change while waiting.
  */
-function scheduleProfileRetry(job: import('@/types/bot').Job, command: string, workspace: string): void {
+function scheduleProfileRetry(job: import('@/types/bot').Job, command: string, workspace: string): boolean {
   job.retry_count = (job.retry_count ?? 0) + 1;
   job.status = 'queued';
   job.exit_code = undefined;
   job.finished_at = undefined;
   job.queue_position = undefined;
+  job.hints = undefined;
+  job.ad_issues = undefined;
   const at = new Date(Date.now() + PROFILE_RETRY_DELAY_MS);
   job.retry_at = at.toISOString();
   const mins = Math.round(PROFILE_RETRY_DELAY_MS / 60000);
@@ -90,27 +101,58 @@ function scheduleProfileRetry(job: import('@/types/bot').Job, command: string, w
   // Don't let a pending retry keep the process alive on shutdown.
   timer.unref?.();
   retryTimers.set(job.job_id, timer);
+  return true;
+}
+
+/**
+ * AUTO run turned away for being invisible: re-queue the SAME job at once, forced visible
+ * (force_visible also prevents a second visible retry), and remember it so the next AUTO runs
+ * start visible straight away.
+ */
+function scheduleVisibleRetry(job: import('@/types/bot').Job, command: string, workspace: string): boolean {
+  job.force_visible = true;
+  job.status = 'queued';
+  job.exit_code = undefined;
+  job.finished_at = undefined;
+  job.queue_position = undefined;
+  job.hints = undefined;
+  job.ad_issues = undefined;
+  job.output += '\n--- Kleinanzeigen hat den unsichtbaren Browser abgelehnt. Automatischer Wiederholversuch im sichtbaren Browser ---\n';
+  try {
+    recordHeadlessRejection(workspace);
+    job.output += `[Browser] Auto startet die nächsten ${AUTO_VISIBLE_DAYS} Tage direkt sichtbar und versucht es danach wieder unsichtbar.\n`;
+  } catch { /* preference not writable: this retry still runs visible */ }
+  enqueueJob(job.job_id, command, workspace);
+  return true;
+}
+
+/** AUTO run while Kleinanzeigen recently rejected the invisible browser: start visible at once. */
+function applyLearnedVisible(job: import('@/types/bot').Job, command: string, mode: BrowserMode, workspace: string): void {
+  if (mode !== 'auto' || job.force_visible || !BROWSER_COMMANDS.has(command.split(/\s+/)[0]) || !canRunVisible()) return;
+  const until = autoVisibleUntil(workspace);
+  if (!until) return;
+  job.force_visible = true;
+  job.output += `[Browser] Auto startet sichtbar: Kleinanzeigen hat den unsichtbaren Browser zuletzt abgelehnt (bis ${until.toLocaleDateString('de-DE')}).\n`;
 }
 
 /**
  * Check if a bot process is currently running.
  *
- * NOTE: the queue is GLOBAL across all workspaces by design — at most one bot Chromium runs
- * at a time fleet-wide, because each run is a heavy headless browser and the bot shares one
- * host. A second user's bot job therefore waits behind the first (and that user's messaging
- * is only revived from 'browserless' once the global queue drains). This is an intentional
- * resource guard, not a per-workspace queue; revisit only if concurrent multi-user bot
- * execution becomes a requirement.
+ * NOTE: the queue is GLOBAL across all workspaces: at most one bot Chromium runs at a time, so a second user's bot job
+ * waits behind the first (and that user's messaging is revived from 'browserless' once the queue drains).
  */
 export function isQueueBusy(): boolean {
   return globalQueue.__botQueueRunning !== null;
 }
 
 /**
- * Get current queue length (excluding running job).
+ * The slot is held by a finished job of `workspace` (its post-job sync is running). The bot's own
+ * Chromium may still be flushing, but no bot command uses the profile any more.
  */
-export function getQueueLength(): number {
-  return queue.length;
+export function isPostJobPhaseOf(workspace: string): boolean {
+  const id = globalQueue.__botQueueRunning;
+  const job = id ? jobs.get(id) : undefined;
+  return !!job && job.workspace === workspace && job.status !== 'running' && job.status !== 'waiting_for_user';
 }
 
 /**
@@ -153,9 +195,7 @@ export function forceAdvanceQueue(jobId: string): void {
     processNext();
 
     // Restart all messaging sessions stopped by bot (handles cancellation)
-    if (!isQueueBusy()) {
-      restartAllBrowserless().catch(() => {});
-    }
+    if (!isQueueBusy()) releaseBrowserAndRetrySync();
   }
 }
 
@@ -175,21 +215,11 @@ export function dequeueJob(jobId: string): boolean {
  * Automatically retries once if Chromium fails to connect (profile race).
  */
 async function executeAndAdvance(jobId: string, command: string, workspace: string): Promise<void> {
-  // In visible mode on a headless server the bot ATTACHES to the running Xvnc/noVNC
-  // browser, which owns the shared profile on purpose. The clean-profile preparation below
-  // would tear that browser down, leaving the bot with "Browser process not reachable at
-  // 9300": stopForBot calls killOrphanedChromium on EVERY Chromium using the profile (incl.
-  // the VNC browser), and waitForProfileFree/cleanStaleLocks/the wipe-retry assume a fresh
-  // launch. startVncLogin does its own correctly-timed profile prep, so the attach path
-  // skips ALL of this. Headless/auto launch their own browser → full prep runs as before.
-  // force_visible (AUTO retry) also runs in the VNC browser → treat it like attach mode so
-  // the profile prep below doesn't tear that browser down. Same predicate the runner uses.
   const job = jobs.get(jobId);
   if (job) job.last_output_at = new Date().toISOString();
 
-  // attachMode is decided inside the try (readMergedConfig can throw on a malformed config.yaml)
-  // but is read again in the finally, so it lives in the outer scope.
-  let attachMode = false;
+  // mode is decided inside the try (readMergedConfig can throw on a malformed config.yaml) but read again in the finally.
+  let mode: BrowserMode = 'auto';
 
   // Start watchdog that auto-cancels stale jobs. Started before the try (setInterval never throws)
   // so the finally can always clear it; last_output_at above gives it a baseline before prep runs.
@@ -199,51 +229,45 @@ async function executeAndAdvance(jobId: string, command: string, workspace: stri
     // Launch prep runs INSIDE the try so a throw here (e.g. yaml.load on a hand-edited, malformed
     // config.yaml) still reaches the finally and releases the global queue slot. Otherwise one bad
     // config would pin __botQueueRunning forever and deadlock EVERY user's queue until restart.
-    attachMode = isAttachRun(
-      resolveBrowserMode(readMergedConfig(workspace)),
-      job?.force_visible ?? false,
-    );
+    mode = resolveBrowserMode(readMergedConfig(workspace));
+    if (job) applyLearnedVisible(job, command, mode, workspace);
 
-    if (!attachMode) {
-      // Bot launches its own browser → it has absolute priority on the shared profile.
-      await stopForBot(workspace);
+    // The bot launches its own browser in every mode, so it has priority on the shared profile. A visible run on the VNC display
+    // first stops only the kiosk (login) browser, handing a login done there to messaging while the display and viewer stay up.
+    if (BROWSER_COMMANDS.has(command.split(/\s+/)[0]) && visibleRunTarget(mode, job?.force_visible ?? false) === 'display') await stopVncKiosk(workspace);
+    await stopForBot(workspace);
 
-      // Confirm the profile is actually free before launch: kills any Chromium still holding THIS
-      // workspace's profile (e.g. a prior headless run that exited on a login wall, or a revived
-      // messaging browser), polls (re-killing) until the SingletonLock is released, then clears
-      // stale lock files. Shared with messaging/MFA/VNC so every launch site enforces the same
-      // guarantee. Session files are preserved (no fullWipe) so a warm login survives into this run.
-      if (!(await ensureProfileFreeForLaunch(workspace))) {
-        // Profile could not be confirmed free within the window. Surface WHY into the job log so a
-        // scheduled failure is self-diagnosing: a PID list means a live Chromium survived the kills
-        // (uninterruptible I/O on a slow NAS); "unbestimmt" means the process lookup timed out and
-        // we never identified the holder; "kein Prozess" points at a leftover lock file.
-        const holders = await getProfileHolderPids(workspace);
-        const detail = holders === null
-          ? 'unbestimmt (Prozess-Lookup-Timeout unter Last)'
-          : holders.length > 0 ? `noch aktiv: PID ${holders.join(', ')}` : 'kein Prozess mehr (evtl. verwaiste Lock-Datei)';
-        const diag = `[Bereinigung] Browser-Profil nicht als frei bestätigt (${detail}) — Start könnte fehlschlagen`;
-        console.warn(`[Queue] ${diag}: ${workspace}`);
-        const jobRef = jobs.get(jobId);
-        if (jobRef) jobRef.output += `${diag}\n`;
-      }
+    // Confirm the profile is free before launch: kills any Chromium still holding THIS workspace's profile, polls (re-killing) until
+    // the SingletonLock is released, then clears stale lock files. Session files are kept (no fullWipe) so a warm login survives.
+    if (!(await ensureProfileFreeForLaunch(workspace))) {
+      // Profile not confirmed free within the window: log WHY into the job log — a PID list means a live Chromium survived the kills,
+      // "unbestimmt" a timed-out process lookup, "kein Prozess" a leftover lock file.
+      const holders = await getProfileHolderPids(workspace);
+      const detail = holders === null
+        ? 'unbestimmt (Prozess-Lookup-Timeout unter Last)'
+        : holders.length > 0 ? `noch aktiv: PID ${holders.join(', ')}` : 'kein Prozess mehr (evtl. verwaiste Lock-Datei)';
+      const diag = `[Bereinigung] Browser-Profil nicht als frei bestätigt (${detail}) — Start könnte fehlschlagen`;
+      console.warn(`[Queue] ${diag}: ${workspace}`);
+      const jobRef = jobs.get(jobId);
+      if (jobRef) jobRef.output += `${diag}\n`;
     }
 
+    await activateForLegacyBot(jobId, command, workspace);
     onJobStarting(jobId, command, workspace);
     await runBotCommand(command, jobId, workspace);
 
     // Auto-retry once when Chromium couldn't connect (stale profile lock or crash).
     // Matches user behaviour: a manual retry always works after a clean profile wipe.
-    // Skipped in attach mode: the wipe would kill the VNC browser the bot attaches to,
-    // turning a transient hiccup into a guaranteed failure.
-    if (!attachMode && job && job.status === 'failed' && hasBrowserConnectionError(job.output)) {
-      const originalError = job.output;
+    if (job && job.status === 'failed' && hasBrowserConnectionError(job.output)) {
+      // Without the start-log lines: the retry restores them on top of its own output below.
+      const startLog = job.start_log ?? '';
+      const originalError = job.output.startsWith(startLog) ? job.output.slice(startLog.length) : job.output;
 
       job.status = 'running';
       job.exit_code = undefined;
       job.finished_at = undefined;
       job.last_output_at = new Date().toISOString();
-      job.output = '';
+      job.output = startLog;
 
       // Full crash-recovery wipe (session + cache) before the retry, then confirm the profile is
       // free — matches the manual retry that reliably works after a clean wipe.
@@ -252,95 +276,110 @@ async function executeAndAdvance(jobId: string, command: string, workspace: stri
       }
       await runBotCommand(command, jobId, workspace);
 
-      // If retry also failed, show both outputs so the user can diagnose.
-      // Re-read from the map because runBotCommand mutates status by reference
-      // and TypeScript's narrowing doesn't track that.
-      const retried = jobs.get(jobId);
-      if (retried?.status === 'failed') {
-        retried.output += `${PREVIOUS_ATTEMPT_MARKER}\n${originalError}`;
-      }
-    } else if (attachMode && job && job.status === 'failed' && hasBrowserConnectionError(job.output)) {
-      // Attach run hit a transient CDP connect race (VNC browser briefly unreachable, e.g.
-      // mid-startup). Retry ONCE WITHOUT touching the profile — runBotCommand re-calls
-      // startVncLogin (idempotent; revives the VNC browser if needed). A profile wipe here
-      // would kill the warm browser the bot attaches to, so the non-attach path above is unsafe.
-      const originalError = job.output;
-
-      job.status = 'running';
-      job.exit_code = undefined;
-      job.finished_at = undefined;
-      job.last_output_at = new Date().toISOString();
-      job.output = '';
-
-      await runBotCommand(command, jobId, workspace);
-
+      // If retry also failed, show both outputs so the user can diagnose (re-read from the map: runBotCommand mutates status by reference).
       const retried = jobs.get(jobId);
       if (retried?.status === 'failed') {
         retried.output += `${PREVIOUS_ATTEMPT_MARKER}\n${originalError}`;
       }
     }
   } catch (err) {
-    // runBotCommand can throw before the child process spawns — e.g. visible mode where
-    // startVncLogin fails because the VNC stack (Xvnc) is missing. executeAndAdvance is
-    // called fire-and-forget, so an unhandled throw would surface as an unhandledRejection
-    // (Node ≥15 exits the process). Mark the job failed with a clear message instead.
+    // runBotCommand can throw before the child spawns (e.g. the VNC stack is missing for a visible run). executeAndAdvance runs
+    // fire-and-forget, so the job is marked failed with a clear message instead of surfacing an unhandledRejection.
     const failed = jobs.get(jobId);
     if (failed && failed.status !== 'failed') {
+      const message = err instanceof Error ? err.message : String(err);
       failed.status = 'failed';
       failed.exit_code = 1;
       failed.finished_at = new Date().toISOString();
-      failed.output = `${failed.output ?? ''}\n${err instanceof Error ? err.message : String(err)}\n`;
+      failed.output = `${failed.output ?? ''}\n${message}\n`;
+      const hints = diagnoseJobOutput(message, { browserMode: mode, visibleRun: false, retried: (failed.retry_count ?? 0) > 0, exitCode: 1 });
+      failed.hints = hints.length > 0 ? hints : undefined;
     }
   } finally {
     clearInterval(watchdog);
-    onJobCompleted(jobId, command, workspace);
+    restoreLegacyFlips(jobId);
+    const sync = onJobCompleted(jobId, command, workspace);
+    // The slot stays taken while the fresh KA sync of a finished job writes stats/ad files: the next bot run must not
+    // load them half-written. Not after a failed or cancelled job (nothing changed worth waiting for).
+    const finished = jobs.get(jobId);
+    if (sync && finished && finished.status !== 'failed') await waitForPostJobSync(sync, finished);
     globalQueue.__botQueueRunning = null;
 
-    // Delayed profile-lock recovery: if the job still failed with a browser-connection error after
-    // the in-place attempts and we have retry budget left, re-queue the SAME job after a delay
-    // instead of failing for good. Skipped in attach mode (a headless re-queue would bypass the
-    // VNC browser). The slot is released below regardless, so the wait blocks no other job.
+    // Delayed profile-lock recovery: a job that still failed with a browser-connection error after the in-place attempts is re-queued
+    // after a delay while retry budget is left; the slot is released below regardless, so the wait blocks no other job.
     const finalJob = jobs.get(jobId);
-    // Only the LAST attempt's output decides — split off any appended previous-attempt error so a
-    // job whose final failure was NON-transient (e.g. login/config) isn't re-queued just because an
-    // earlier attempt's "Failed to connect" text still sits in the accumulated log.
-    const lastAttemptOutput = finalJob?.output.split(PREVIOUS_ATTEMPT_MARKER)[0] ?? '';
-    if (!attachMode && finalJob && finalJob.status === 'failed'
+    // Only the LAST attempt's output decides: lines from earlier runs (run_output_start) and an appended previous-attempt error are
+    // skipped, so a non-transient final failure (login/config) is not re-queued because of an earlier "Failed to connect" text.
+    const lastAttemptOutput = finalJob?.output.slice(finalJob.run_output_start ?? 0).split(PREVIOUS_ATTEMPT_MARKER)[0] ?? '';
+    // A cancelled job (exit_code -1) is never re-queued, whatever its log says.
+    const cancelled = finalJob?.exit_code === -1;
+    let requeued = false;
+    if (finalJob && !cancelled && finalJob.status === 'failed'
       && hasBrowserConnectionError(lastAttemptOutput)
       && (finalJob.retry_count ?? 0) < MAX_PROFILE_RETRIES) {
-      scheduleProfileRetry(finalJob, command, workspace);
+      requeued = scheduleProfileRetry(finalJob, command, workspace);
+    } else if (finalJob && !cancelled && shouldRetryVisible({
+      mode,
+      forceVisible: finalJob.force_visible ?? false,
+      status: finalJob.status,
+      output: lastAttemptOutput,
+      visibleAvailable: canRunVisible(),
+    })) {
+      requeued = scheduleVisibleRetry(finalJob, command, workspace);
+    }
+    // The user hears about the final state only: a run that is retried automatically is not reported, a cancel never.
+    if (finalJob && !cancelled && !requeued) {
+      try {
+        notifyJobStatus(finalJob, finalJob.status);
+      } catch (err) {
+        console.warn('[queue] push failed:', reasonOf(err)); // best effort: the queue must advance
+      }
     }
 
     processNext();
 
     // Restart ALL messaging sessions stopped by bot jobs (multi-user safe)
-    if (!isQueueBusy()) {
-      restartAllBrowserless().catch(() => {});
-    }
+    if (!isQueueBusy()) releaseBrowserAndRetrySync();
+  }
+}
+
+/** Wait for the post-job sync (never rejects) — at most POST_JOB_SYNC_WAIT_MS, a hanging fetch must not block the queue. */
+async function waitForPostJobSync(sync: Promise<void>, job: import('@/types/bot').Job): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timedOut = new Promise<boolean>((resolve) => { timer = setTimeout(() => resolve(true), POST_JOB_SYNC_WAIT_MS); });
+  const late = await Promise.race([sync.then(() => false, () => false), timedOut]);
+  clearTimeout(timer);
+  if (late) {
+    // Like the hook lines of the job log: leading newline (the bot's output ends without one) and local timestamp.
+    const next = queue.length > 0 ? ' – der nächste Lauf startet trotzdem' : ' – der Abgleich läuft im Hintergrund weiter';
+    job.output += `\n[Warteschlange] ${formatLogTimestamp()} Status-Abgleich läuft noch (> ${POST_JOB_SYNC_WAIT_MS / 1000} s)${next}`;
   }
 }
 
 /**
- * Periodically check if a running job has stalled (no output for STALE_JOB_TIMEOUT_MS).
- * Auto-cancels the job so the queue can advance.
+ * Periodically check if a running job has stalled (no output for STALE_JOB_TIMEOUT_MS) or a job
+ * paused for the user has waited longer than PAUSED_JOB_TIMEOUT_MS. Auto-cancels the job so the
+ * global queue can advance.
  */
 function startWatchdog(jobId: string): ReturnType<typeof setInterval> {
   return setInterval(() => {
     const job = jobs.get(jobId);
-    if (!job || job.status !== 'running') return;
+    if (!job || (job.status !== 'running' && job.status !== 'waiting_for_user')) return;
+    const paused = job.status === 'waiting_for_user';
+    const limitMs = paused ? PAUSED_JOB_TIMEOUT_MS : STALE_JOB_TIMEOUT_MS;
 
-    // Don't auto-cancel a job the user is actively supervising in the VNC browser: if a VNC
-    // session exists for this workspace and its window was seen recently (client heartbeat),
-    // the silence is a manual login/CAPTCHA in progress after a resume — not a hang. Once the
-    // window is closed the heartbeat stops (isVncWindowIdle → true) and normal behaviour resumes.
-    if (getVncSession(job.workspace) && !isVncWindowIdle(job.workspace, STALE_JOB_TIMEOUT_MS)) return;
+    // Don't auto-cancel a job the user supervises in the VNC browser: with a VNC session whose window was seen recently (client heartbeat)
+    // the silence is a manual login/CAPTCHA, not a hang; once the window closes (isVncWindowIdle → true) normal behaviour resumes.
+    if (getVncSession(job.workspace) && !isVncWindowIdle(job.workspace, limitMs)) return;
 
     const lastOutput = job.last_output_at ? new Date(job.last_output_at).getTime() : 0;
     const silentMs = Date.now() - lastOutput;
 
-    if (silentMs > STALE_JOB_TIMEOUT_MS) {
+    if (silentMs > limitMs) {
       const silentMin = Math.round(silentMs / 60000);
-      job.output += `\n--- Job automatisch abgebrochen: kein Output seit ${silentMin} Minuten ---\n`;
+      job.output += paused
+        ? `\n--- Job automatisch abgebrochen: keine Antwort auf die Anmeldeaufforderung seit ${silentMin} Minuten ---\n`
+        : `\n--- Job automatisch abgebrochen: kein Output seit ${silentMin} Minuten ---\n`;
       cancelJob(jobId);
     }
   }, WATCHDOG_INTERVAL_MS);

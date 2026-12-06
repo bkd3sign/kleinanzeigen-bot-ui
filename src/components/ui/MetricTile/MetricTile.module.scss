@@ -1,0 +1,130 @@
+/* Overview tiles above a page's content (automation, logs): label, big value, mono hint */
+.grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: var(--space-3);
+
+  @media (max-width: 767px) {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+.tile {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--tile-pad);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-card-rest);
+  min-width: 0;
+}
+
+/* A tile among dashboard cards: the Panel's radius and padding */
+.tilePanel {
+  border-radius: var(--radius-card-lg);
+  padding: var(--panel-pad);
+}
+
+.label {
+  font-size: var(--font-size-xs-plus);
+  font-weight: var(--font-semibold);
+  letter-spacing: var(--tracking-wide);
+  text-transform: uppercase;
+  color: var(--text-secondary);
+}
+
+.row {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.value {
+  font-size: var(--font-size-metric);
+  line-height: var(--leading-heading);
+  font-weight: var(--font-semibold);
+  letter-spacing: var(--tracking-display);
+  color: var(--text-primary);
+}
+
+.valueSm {
+  composes: value;
+  font-size: var(--font-size-xl);
+}
+
+.valueLg {
+  composes: value;
+  font-size: var(--font-size-4xl);
+}
+
+/* Value block sits at the bottom: tiles in one row stretch to the same height, so their values share one line */
+.bottom {
+  display: block;
+  margin-top: auto;
+}
+
+/* Headline figures: value and trend line on one line, the hint under both at full width (one line in most tiles) */
+.bottomStacked {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.toneDanger {
+  color: var(--text-danger);
+}
+
+.toneSuccess {
+  color: var(--text-success);
+}
+
+/* Subline under the value: medium weight, muted, not the mono face */
+.hint {
+  font-size: var(--font-size-sm-minus);
+  font-weight: var(--font-medium);
+  color: var(--text-muted);
+}
+
+// Label and badge share one line while they fit; on narrow tiles the badge drops below instead of overflowing.
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-2);
+  min-width: 0;
+}
+
+.withSpark {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.spark {
+  flex: 0 1 40%;
+  min-width: 0;
+}
+
+// A linked tile reads like the others and answers hover like a card.
+.link {
+  color: inherit;
+  text-decoration: none;
+  transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
+
+  @media (hover: hover) {
+    &:hover {
+      border-color: var(--border-color-hover);
+      box-shadow: var(--shadow-card-hover);
+    }
+  }
+
+  &:focus-visible {
+    outline: none;
+    box-shadow: var(--shadow-accent);
+  }
+}

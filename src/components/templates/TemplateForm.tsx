@@ -2,10 +2,10 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '@/lib/api/client';
-import { Input, Textarea, Button, Spinner, useToast, showConfirm } from '@/components/ui';
+import { Input, Textarea, PageContainer, PageLoader, PageHeader, useToast, showConfirm } from '@/components/ui';
 import { AdForm, type AdFormData } from '@/components/ads/AdForm/AdForm';
+import { formPriceDefault } from '@/lib/ads/pricing';
 import type { AdCreateInput } from '@/validation/schemas';
-import type { Ad } from '@/types/ad';
 import styles from './TemplateForm.module.scss';
 
 // Fields that can be locked in a template
@@ -41,7 +41,7 @@ function toFormDefaults(ad: Record<string, unknown>): AdFormData {
     title: (ad.title as string) ?? '',
     description: (ad.description as string) ?? '',
     category: (ad.category as string) ?? '',
-    price: ad.price as number | undefined,
+    price: formPriceDefault({ price: ad.price as number | undefined, price_type: ad.price_type as string | undefined }),
     price_type: (ad.price_type as AdFormData['price_type']) ?? 'NEGOTIABLE',
     shipping_type: (ad.shipping_type as AdFormData['shipping_type']) ?? 'SHIPPING',
     shipping_options: (ad.shipping_options as string[]) ?? [],
@@ -170,9 +170,11 @@ export function TemplateForm({ slug, onSaved }: TemplateFormProps) {
     if (!slug) return;
     const confirmed = await showConfirm(
       'Vorlage löschen',
-      `Soll die Vorlage "${templateName || slug}" wirklich gelöscht werden?`,
+      `Soll die Vorlage „${templateName || slug}“ wirklich gelöscht werden?`,
       'Löschen',
       'Abbrechen',
+      undefined,
+      'dangerSolid',
     );
     if (!confirmed) return;
     try {
@@ -185,68 +187,55 @@ export function TemplateForm({ slug, onSaved }: TemplateFormProps) {
     }
   }, [slug, templateName, toast, onSaved]);
 
-  if (loading || formDefaults === null) {
-    return (
-      <div style={{ display: 'flex', justifyContent: 'center', padding: 'var(--space-10)' }}>
-        <Spinner size="lg" />
-      </div>
-    );
-  }
+  if (loading || formDefaults === null) return <PageLoader />;
 
   return (
-    <div>
-      {/* Template meta fields */}
-      <div className={styles.metaSection}>
-        <div className={styles.metaHeader}>
-          <span className={styles.metaBadge}>
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" />
-              <path d="M17 21v-8H7v8" />
-              <path d="M7 3v5h8" />
-            </svg>
-            Vorlage
-          </span>
-          <h2 className={styles.metaTitle}>
-            {isEdit ? 'Vorlage bearbeiten' : 'Neue Vorlage'}
-          </h2>
-        </div>
+    <PageContainer width="subpage" className="animFadeIn">
+      <div>
+        <PageHeader
+          eyebrow="Vorlagen"
+          title={isEdit ? 'Vorlage bearbeiten' : 'Neue Vorlage'}
+          subtitle="Name, Beschreibung und gesperrte Felder der Vorlage."
+        />
 
-        <div className={styles.metaBody}>
-          <Input
-            label="Vorlagenname"
-            value={templateName}
-            onChange={(e) => setTemplateName(e.target.value)}
-            placeholder="z.B. Standard-Elektronik"
-            required
-          />
+        <div className={styles.metaCard}>
+          <div className={styles.metaBody}>
+            <Input
+              label="Vorlagenname"
+              value={templateName}
+              onChange={(e) => setTemplateName(e.target.value)}
+              placeholder="z.B. Standard-Elektronik"
+              required
+            />
 
-          <Textarea
-            label="Beschreibung"
-            value={templateDesc}
-            onChange={(e) => setTemplateDesc(e.target.value)}
-            placeholder="Wofür ist diese Vorlage?"
-            rows={2}
-          />
+            <Textarea
+              label="Beschreibung"
+              value={templateDesc}
+              onChange={(e) => setTemplateDesc(e.target.value)}
+              placeholder="Wofür ist diese Vorlage?"
+              rows={2}
+            />
 
-          <fieldset className={styles.fieldset}>
-            <legend className={styles.legend}>Gesperrte Felder</legend>
-            <p className={styles.hint}>
-              Diese Felder können beim Erstellen aus dieser Vorlage nicht geändert werden.
-            </p>
-            <div className={styles.checkboxGrid}>
-              {LOCKABLE_FIELDS.map(({ key, label }) => (
-                <label key={key} className={styles.checkboxLabel}>
-                  <input
-                    type="checkbox"
-                    checked={lockedFields.has(key)}
-                    onChange={() => toggleField(key)}
-                    className={styles.checkbox}
-                  />
-                  {label}
-                </label>
-              ))}
-            </div>
-          </fieldset>
+            <fieldset className={styles.fieldset}>
+              <legend className={styles.legend}>Gesperrte Felder</legend>
+              <p className={styles.hint}>
+                Diese Felder können beim Erstellen aus dieser Vorlage nicht geändert werden.
+              </p>
+              <div className={styles.checkboxGrid}>
+                {LOCKABLE_FIELDS.map(({ key, label }) => (
+                  <label key={key} className={styles.checkboxLabel}>
+                    <input
+                      type="checkbox"
+                      checked={lockedFields.has(key)}
+                      onChange={() => toggleField(key)}
+                      className={styles.checkbox}
+                    />
+                    {label}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          </div>
         </div>
       </div>
 
@@ -264,9 +253,11 @@ export function TemplateForm({ slug, onSaved }: TemplateFormProps) {
         isEdit={isEdit}
         adFile={sourceAdFile ?? undefined}
         title=" "
+        skipRequiredFields
         submitLabel="Vorlage speichern"
         deleteLabel="Vorlage löschen"
+        discardHref="/templates"
       />
-    </div>
+    </PageContainer>
   );
 }

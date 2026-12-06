@@ -1,5 +1,6 @@
 'use client';
 
+import { Button } from '@/components/ui/Button/Button';
 import styles from './ShippingSizeCards.module.scss';
 
 export interface SizeCardOption {
@@ -26,15 +27,15 @@ export function ShippingSizeCards({ options, activeId, onSelect }: ShippingSizeC
       style={{ '--size-card-cols': options.length } as React.CSSProperties}
     >
       {options.map((o) => (
-        <button
+        <Button
           key={o.id}
-          type="button"
+          variant="bare"
           className={`${styles.shippingSizeCard} ${activeId === o.id ? styles.shippingSizeCardActive : ''}`}
           onClick={() => onSelect(o.id)}
         >
           <div className={styles.shippingSizeCardLabel}>{o.label}</div>
           <div className={styles.shippingSizeCardExample}>{o.example}</div>
-        </button>
+        </Button>
       ))}
     </div>
   );

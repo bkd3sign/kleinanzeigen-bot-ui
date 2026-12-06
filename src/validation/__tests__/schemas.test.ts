@@ -7,7 +7,20 @@ import {
   publishOptionsSchema,
   templateCreateSchema,
   configUpdateSchema,
+  adUpdateSchema,
 } from '../schemas';
+
+describe('adUpdateSchema (partial update)', () => {
+  it('keeps only the sent fields — no defaults filled in (zod 4 applies defaults inside .partial())', () => {
+    expect(adUpdateSchema.parse({ active: false })).toEqual({ active: false });
+    expect(adUpdateSchema.parse({ title: 'Neuer Titel für die Anzeige' })).toEqual({ title: 'Neuer Titel für die Anzeige' });
+  });
+
+  it('still validates the fields that are sent', () => {
+    expect(adUpdateSchema.safeParse({ title: 'kurz' }).success).toBe(false);
+    expect(adUpdateSchema.safeParse({ price: -1 }).success).toBe(false);
+  });
+});
 
 describe('loginSchema', () => {
   it('accepts valid login', () => {
@@ -77,6 +90,22 @@ describe('adCreateSchema', () => {
     }
   });
 
+  it.each(['../x.jpg', 'a/../../b.jpg', '/etc/x.jpg', '..\\x.jpg', 'C:/x.jpg', 'a\0.jpg'])('rejects image entry %j', (img) => {
+    const result = adCreateSchema.safeParse({
+      type: 'OFFER', title: 'Deuter Trail 24L Wanderrucksack', description: 'Ein toller Rucksack für Wanderungen.',
+      shipping_type: 'PICKUP', price: 1, category: '210/241', images: [img],
+    });
+    expect(result.success).toBe(false);
+  });
+
+  it('accepts relative image entries and globs', () => {
+    const result = adCreateSchema.safeParse({
+      type: 'OFFER', title: 'Deuter Trail 24L Wanderrucksack', description: 'Ein toller Rucksack für Wanderungen.',
+      shipping_type: 'PICKUP', price: 1, category: '210/241', images: ['foo.jpg', 'images/*.jpg', './x.png', 'a..b.jpg'],
+    });
+    expect(result.success).toBe(true);
+  });
+
   it('rejects title shorter than 10 chars', () => {
     const result = adCreateSchema.safeParse({
       title: 'Short',
@@ -113,6 +142,24 @@ describe('adCreateSchema', () => {
       special_attributes: { ['x'.repeat(201)]: 'value' },
     });
     expect(result.success).toBe(false);
+  });
+
+  // An empty attribute value would reach the bot's form handler and fail; a missing key is skipped.
+  it('drops empty special_attributes values (e.g. Zustand left unset)', () => {
+    const result = adCreateSchema.safeParse({
+      type: 'OFFER',
+      title: 'Valid Title Here 123',
+      description: 'Valid description text here',
+      shipping_type: 'PICKUP',
+      price: 10,
+      contact_name: 'Test',
+      contact_zipcode: '12345',
+      contact_location: 'Berlin',
+      category: '161',
+      special_attributes: { art_s: 'sonstige', condition_s: '', versand_s: false },
+    });
+    expect(result.success).toBe(true);
+    expect(result.success && result.data.special_attributes).toEqual({ art_s: 'sonstige', versand_s: 'false' });
   });
 
   it('accepts valid price types', () => {

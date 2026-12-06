@@ -1,42 +1,54 @@
 import { forwardRef, useId, type SelectHTMLAttributes, type ReactNode } from 'react';
 import styles from './Select.module.scss';
-
-interface SelectOption {
-  value: string;
-  label: string;
-}
+import type { SelectOption } from '@/types/ui';
 
 interface SelectProps extends Omit<SelectHTMLAttributes<HTMLSelectElement>, 'children'> {
   label?: ReactNode;
+  /** Shown right-aligned on the label row (a live status of the chosen value). */
+  labelAside?: ReactNode;
   error?: string;
   hint?: string;
   required?: boolean;
+  /** Star and `aria-required` like `required`, but no native attribute: only the app's own validation decides (no browser bubble). */
+  softRequired?: boolean;
   options: SelectOption[];
   placeholder?: string;
+  /** Tight field for toolbars and popovers: 36px (touch screens keep the full height), 13px text, no bottom margin. */
+  compact?: boolean;
+  /** No bottom margin: the field sits in a row or grid that sets its own spacing. */
+  flush?: boolean;
 }
 
 export const Select = forwardRef<HTMLSelectElement, SelectProps>(
   (
-    { label, error, hint, required, options, placeholder, className, id: externalId, ...rest },
+    { label, labelAside, error, hint, required, softRequired, options, placeholder, compact, flush, className, id: externalId, ...rest },
     ref,
   ) => {
     const internalId = useId();
     const selectId = externalId ?? internalId;
 
-    const labelClasses = [styles.formLabel, required && styles.formLabelRequired]
+    const labelClasses = [styles.formLabel, (required || softRequired) && styles.formLabelRequired]
       .filter(Boolean)
       .join(' ');
 
-    const selectClasses = [styles.formSelect, error && styles.formSelectError, className]
+    const selectClasses = [styles.formSelect, compact && styles.formSelectCompact, error && styles.formSelectError, className]
       .filter(Boolean)
       .join(' ');
 
     return (
-      <div className={styles.formGroup}>
-        {label && (
+      <div className={compact || flush ? `${styles.formGroup} ${styles.formGroupFlush}` : styles.formGroup}>
+        {label && !labelAside && (
           <label htmlFor={selectId} className={labelClasses}>
             {label}
           </label>
+        )}
+        {label && labelAside && (
+          <div className={styles.labelRow}>
+            <label htmlFor={selectId} className={labelClasses}>
+              {label}
+            </label>
+            {labelAside}
+          </div>
         )}
         <select
           ref={ref}
@@ -45,6 +57,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(
           aria-invalid={!!error}
           aria-describedby={error ? `${selectId}-error` : hint ? `${selectId}-hint` : undefined}
           required={required}
+          aria-required={softRequired || undefined}
           {...rest}
         >
           {placeholder && (

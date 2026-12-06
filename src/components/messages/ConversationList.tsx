@@ -1,6 +1,9 @@
 'use client';
 
 import type { Conversation } from '@/types/message';
+import { Button, Thumb, UiIcon } from '@/components/ui';
+import { adImageUrl } from '@/lib/messaging/ad-image-url';
+import { formatDayMonth, formatTimeDe, formatWeekdayShort } from '@/lib/format-date';
 import styles from './Messages.module.scss';
 
 interface ConversationListProps {
@@ -16,18 +19,10 @@ function formatDate(dateStr: string): string {
   const diffMs = now.getTime() - date.getTime();
   const diffDays = Math.floor(diffMs / 86400000);
 
-  if (diffDays === 0) {
-    return date.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
-  }
+  if (diffDays === 0) return formatTimeDe(date);
   if (diffDays === 1) return 'Gestern';
-  if (diffDays < 7) return date.toLocaleDateString('de-DE', { weekday: 'short' });
-  return date.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' });
-}
-
-function adImageUrl(url: string | null | undefined): string {
-  if (!url) return '';
-  const directUrl = url.replace(/rule=.*$/, 'rule=$_2.JPG');
-  return `/api/messages/image?url=${encodeURIComponent(directUrl)}`;
+  if (diffDays < 7) return formatWeekdayShort(date);
+  return formatDayMonth(date);
 }
 
 export function ConversationList({ conversations, selectedId, pendingConversationIds, onSelect }: ConversationListProps) {
@@ -39,50 +34,40 @@ export function ConversationList({ conversations, selectedId, pendingConversatio
         const isDeleted = conv.adStatus === 'DELETED';
 
         return (
-          <button
+          <Button
             key={conv.id}
+            variant="bare"
             className={`${styles.convItem} ${isSelected ? styles.convItemSelected : ''} ${conv.unread ? styles.convItemUnread : ''}`}
+            aria-current={isSelected ? 'true' : undefined}
             onClick={() => onSelect(conv.id)}
           >
-            <div className={styles.convImage}>
-              {conv.adImage && (
-                <img
-                  src={adImageUrl(conv.adImage)}
-                  alt={conv.adTitle ?? ''}
-                  loading="lazy"
-                  onLoad={(e) => { const img = e.target as HTMLImageElement; if (img.naturalWidth <= 1) img.style.display = 'none'; }}
-                  onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }}
-                />
-              )}
-              {isDeleted && (
-                <div className={styles.convImagePlaceholder}>
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M3 6h18M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2" />
-                  </svg>
-                </div>
-              )}
-            </div>
+            <Thumb
+              variant="conv"
+              src={conv.adImage ? adImageUrl(conv.adImage, 'thumb') : null}
+              alt={conv.adTitle ?? ''}
+              deleted={isDeleted}
+              failSafe
+            />
             <div className={styles.convContent}>
               <div className={styles.convHeader}>
-                <span className={styles.convName}>{contactName}</span>
+                {/* Name, then the KI hint right behind it; the date keeps the right edge */}
+                <span className={styles.convNameGroup}>
+                  <span className={styles.convName}>{contactName}</span>
+                  {pendingConversationIds?.has(conv.id) && (
+                    <span className={styles.convAi} title="KI-Vorschlag wartet auf Freigabe" aria-label="KI-Vorschlag wartet auf Freigabe" role="img">
+                      <UiIcon name="sparkle" size={14} />
+                    </span>
+                  )}
+                </span>
                 <span className={styles.convDate}>{formatDate(conv.receivedDate)}</span>
               </div>
-              <div className={styles.convTitle}>
-                {isDeleted && <span className={styles.convDeletedLabel}>Gelöscht · </span>}
-                {conv.adTitle}
-              </div>
+              <div className={styles.convTitle}>{isDeleted && <span className="srOnly">Anzeige gelöscht: </span>}{conv.adTitle}</div>
               <div className={styles.convPreview}>
-                {conv.boundness === 'OUTBOUND' && <span className={styles.convYou}>Du: </span>}
+                {conv.boundness === 'OUTBOUND' && 'Du: '}
                 {conv.textShortTrimmed}
               </div>
             </div>
-            {pendingConversationIds?.has(conv.id) && (
-              <span className={styles.convPending} title="KI-Vorschlag wartet auf Bestätigung">KI</span>
-            )}
-            {conv.unreadMessagesCount > 0 && (
-              <span className={styles.convBadge}>{conv.unreadMessagesCount}</span>
-            )}
-          </button>
+          </Button>
         );
       })}
     </div>

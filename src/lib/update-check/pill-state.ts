@@ -56,10 +56,8 @@ export function shouldCheckToday(lastCheck: string | null, today: string): boole
   return lastCheck !== today;
 }
 
-// The pill shows only when the latest release is newer than the running app AND
-// that exact version was not dismissed. Comparing against the live app version
-// (not a cached upToDate flag) makes the pill self-heal right after an update
-// instead of lingering until the next daily check.
+// The pill shows only when the latest release is newer than the running app AND that exact version was not dismissed. It compares against
+// the live app version (not a cached upToDate flag), so it disappears right after an update.
 export function shouldShowPill(
   latestVersion: string | null,
   dismissedVersion: string | null,

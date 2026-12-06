@@ -1,4 +1,6 @@
-/* Image Gallery - matches legacy imageGallery styles */
+@use '../../../styles/mixins' as *;
+
+/* Image gallery: square tiles, photo fills the tile (cover); the first tile is the main photo */
 
 .gallery {
   display: flex;
@@ -8,7 +10,7 @@
 
 .grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(var(--size-120), 1fr));
   gap: var(--space-3);
   margin-bottom: var(--space-3);
 }
@@ -16,12 +18,16 @@
 .item {
   position: relative;
   aspect-ratio: 1;
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-xl);
   border: 1px solid var(--border-color);
   overflow: hidden;
   cursor: grab;
+  /* Long-press starts the touch reorder, not the system image menu or text selection. */
+  -webkit-touch-callout: none;
+  user-select: none;
   transition: box-shadow var(--transition-fast), border-color var(--transition-fast);
   background: var(--bg-tertiary);
+  @include motion-enter(scale);
 
   &:hover {
     border-color: var(--border-color-hover);
@@ -29,9 +35,33 @@
   }
 }
 
+/* First image = main photo: accent frame (the order is the upload order) */
+.itemMain {
+  border: var(--border-width-thick) solid var(--accent);
+
+  &:hover {
+    border-color: var(--accent);
+  }
+}
+
+.badgeMain {
+  position: absolute;
+  top: var(--space-1-5);
+  left: var(--space-1-5);
+  padding: var(--space-0-5) var(--space-2);
+  border-radius: var(--radius-full);
+  background: var(--accent);
+  color: var(--accent-text);
+  font-size: var(--font-size-2xs);
+  font-weight: var(--font-bold);
+  letter-spacing: var(--tracking-wide);
+  box-shadow: var(--shadow-sm);
+  pointer-events: none;
+}
+
 .itemDragging {
   composes: item;
-  opacity: 0.4;
+  opacity: var(--opacity-faded);
   transform: scale(1.05) rotate(1deg);
   transition: transform var(--transition-fast), opacity var(--transition-fast);
 }
@@ -73,8 +103,8 @@
   color: var(--on-overlay);
   font-size: var(--font-size-2xs);
   font-weight: var(--font-semibold);
-  width: 20px;
-  height: 20px;
+  width: var(--icon-lg);
+  height: var(--icon-lg);
   border-radius: var(--radius-full);
   display: flex;
   align-items: center;
@@ -91,43 +121,52 @@
   background: linear-gradient(transparent, var(--overlay-darker));
   color: var(--on-overlay);
   font-size: var(--font-size-2xs);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  @include truncate;
   pointer-events: none;
 }
 
+// Look comes from TileRemoveButton; this only hides it until hover on mouse screens.
 .deleteBtn {
-  position: absolute;
-  top: var(--space-1);
-  right: var(--space-1);
-  width: 22px;
-  height: 22px;
-  border-radius: var(--radius-full);
-  border: none;
-  background: var(--overlay-heavy);
-  color: var(--on-overlay);
-  font-size: var(--font-size-sm);
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
   opacity: 0;
   transition: opacity var(--transition-fast);
-
-  &:hover {
-    background: var(--red);
-  }
 }
 
 .item:hover .deleteBtn {
   opacity: 1;
 }
 
+/* Keyboard / screen-reader / mouse alternative to dragging; shown on hover or focus. */
+.moveBtn {
+  position: absolute;
+  bottom: var(--space-1);
+  opacity: 0;
+}
+
+.moveBtnLeft {
+  left: var(--space-1);
+}
+
+.moveBtnRight {
+  right: var(--space-1);
+}
+
+.item:hover .moveBtn,
+.item:focus-within .moveBtn,
+.moveBtn:focus-visible {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .moveBtn,
+  .deleteBtn {
+    opacity: 1;
+  }
+}
+
 .uploadCard {
   aspect-ratio: 1;
-  border-radius: var(--radius-lg);
-  border: 2px dashed var(--border-color);
+  border-radius: var(--radius-xl);
+  border: var(--border-width-thick) dashed var(--border-color);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -145,75 +184,18 @@
 }
 
 .uploadIcon {
-  font-size: var(--font-size-2xl);
-  font-weight: var(--font-light);
-  line-height: var(--leading-none);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  line-height: var(--leading-collapse);
 }
 
 .uploadText {
   font-size: var(--font-size-xs);
 }
 
-/* Image preview modal */
-.previewOverlay {
-  position: fixed;
-  inset: 0;
-  background: var(--bg-overlay);
-  z-index: var(--z-modal);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  animation: fadeIn 0.15s ease;
-}
-
-.previewContainer {
-  position: relative;
-  max-width: 90vw;
-  max-height: 90vh;
-}
-
-.previewImg {
-  max-width: 90vw;
-  max-height: 85vh;
-  object-fit: contain;
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-xl);
-}
-
-.previewCaption {
-  text-align: center;
-  color: var(--on-overlay);
-  font-size: var(--font-size-sm);
-  margin-top: var(--space-2);
-  opacity: 0.8;
-}
-
-.previewClose {
-  position: fixed;
-  top: var(--space-4);
-  right: var(--space-4);
-  width: 40px;
-  height: 40px;
-  border-radius: var(--radius-full);
-  border: none;
-  background: var(--overlay-darker);
-  color: var(--on-overlay);
-  font-size: var(--font-size-xl-plus);
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: var(--z-local-1);
-  transition: background var(--transition-fast);
-
-  &:hover {
-    background: var(--red);
-  }
-}
-
-@keyframes fadeIn {
-  from { opacity: 0; }
-  to { opacity: 1; }
+.cameraRow {
+  align-self: flex-start;
 }
 
 @media (max-width: 767px) {

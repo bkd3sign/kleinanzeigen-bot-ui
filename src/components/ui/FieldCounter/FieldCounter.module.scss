@@ -1,0 +1,21 @@
+/* Field label row: label left, character count right (mono, muted; warning colour near the limits) */
+.row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+/* Shrinks and wraps on narrow fields instead of running past the edge */
+.count {
+  min-width: 0;
+  text-align: right;
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.countWarning {
+  color: var(--text-warning);
+}

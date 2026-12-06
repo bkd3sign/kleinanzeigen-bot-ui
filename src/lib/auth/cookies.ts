@@ -1,9 +1,6 @@
 /**
- * Cookie configuration for auth tokens.
- *
- * Secure flag logic:
- *   - Local/LAN (HTTP, default): COOKIE_SECURE unset or =false → secure: false
- *   - Public/HTTPS:              COOKIE_SECURE=true             → secure: true
+ * Cookie configuration for auth tokens. Secure flag: COOKIE_SECURE unset or =false (local/LAN HTTP, default) → secure: false;
+ * COOKIE_SECURE=true (public/HTTPS) → secure: true.
  */
 
 const IS_SECURE = process.env.COOKIE_SECURE === 'true';

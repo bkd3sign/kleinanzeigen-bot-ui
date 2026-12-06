@@ -1,9 +1,5 @@
 import crypto from 'crypto';
-
-// Metadata fields excluded from content hash (matching Python bot's AdPartial.update_content_hash)
-const METADATA_FIELDS = new Set([
-  'id', 'created_on', 'updated_on', 'content_hash', 'repost_count', 'price_reduction_count', 'file',
-]);
+import { BOT_MANAGED_AD_FIELDS } from './bot-managed-fields';
 
 // Fields typed as `float` in the Python Pydantic model.
 // Python json.dumps serializes float(5) as "5.0", but JS JSON.stringify(5) gives "5".
@@ -51,10 +47,8 @@ function escapeNonAscii(s: string): string {
   return out;
 }
 
-/** JSON.stringify with recursively sorted keys matching Python json.dumps(sort_keys=True).
- *  Python default separators are (', ', ': ') — space after comma and colon.
- *  Python default ensure_ascii=True escapes non-ASCII as \uXXXX.
- *  Tracks field paths to apply Python float serialization for known float-typed fields. */
+/** JSON.stringify with recursively sorted keys matching Python json.dumps(sort_keys=True): default separators (', ', ': '),
+ *  ensure_ascii=True (non-ASCII as \uXXXX). Tracks field paths to apply Python float serialization for known float-typed fields. */
 export function stableStringify(obj: unknown, path = ''): string {
   if (obj === null || obj === undefined) return 'null';
   if (typeof obj === 'number') {
@@ -102,7 +96,7 @@ function stripNulls(obj: unknown): unknown {
 export function computeContentHash(ad: Record<string, unknown>): string {
   const raw: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(ad)) {
-    if (METADATA_FIELDS.has(k)) continue;
+    if (BOT_MANAGED_AD_FIELDS.has(k)) continue;
     if (v === null || v === undefined) continue;
     raw[k] = v;
   }

@@ -1,50 +1,45 @@
+@use '../../../styles/mixins' as *;
+
 // Textarea component styles
 // Extracted from components.css .formTextarea
 
 .formGroup {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1-5);
-  margin-bottom: var(--space-3);
+  @include field-group;
 }
 
+/* Field label: 11px bold uppercase, muted */
 .formLabel {
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-semibold);
-  color: var(--text-primary);
+  @include field-label-text;
 }
 
 .formLabelRequired {
-  &::after {
-    content: " *";
-    color: var(--red);
-  }
+  @include required-star;
 }
 
+/* Multi-line prose (descriptions, AI prompts): relaxed line height and 14px padding,
+   not the single-line fields' fixed 20px line */
 .formTextarea {
   width: 100%;
-  padding: var(--space-2) var(--space-3);
-  background-color: transparent;
+  padding: var(--space-3-5) var(--space-4);
+  background-color: var(--bg-field);
   border: 1px solid var(--border-color);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-xl);
   color: var(--text-primary);
-  font-size: var(--font-size-sm);
+  font-size: var(--control-font-size);
   font-family: inherit;
-  line-height: var(--leading-input);
+  line-height: var(--leading-relaxed);
   resize: vertical;
   min-height: 60px;
   box-shadow: none;
   transition: all var(--transition-fast);
 
-  &:hover {
-    border-color: var(--border-color-hover);
+  @media (hover: hover) {
+    &:hover {
+      border-color: var(--border-color-hover);
+    }
   }
 
-  &:focus {
-    border-color: var(--accent);
-    box-shadow: var(--shadow-accent);
-    outline: none;
-  }
+  @include field-focus;
 
   &::placeholder {
     color: var(--text-muted);
@@ -53,7 +48,7 @@
 
 .formTextareaError {
   border-color: var(--red);
-  box-shadow: 0 0 0 3px var(--red-muted);
+  box-shadow: var(--ring-error);
 }
 
 .formError {
@@ -62,6 +57,5 @@
 }
 
 .formHint {
-  font-size: var(--font-size-xs);
-  color: var(--text-muted);
+  @include text-desc;
 }

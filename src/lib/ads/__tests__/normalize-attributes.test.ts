@@ -1,12 +1,14 @@
+import { readFileSync } from 'fs';
+import path from 'path';
 import { describe, it, expect } from 'vitest';
 import { needsDisplayText, translateAttrValues } from '../normalize-attributes';
-import type { AttrOption, CatAttrsData } from '../normalize-attributes';
+import type { Catalog, CatalogOption } from '@/types/catalog';
 
-function opt(value: string, text: string): AttrOption {
+function opt(value: string, text: string): CatalogOption {
   return { value, text };
 }
 
-const brandOpts: AttrOption[] = [
+const brandOpts: CatalogOption[] = [
   opt('jack_jones', 'Jack & Jones'),
   opt('levis', "Levi's"),
   opt('soliver', 'S.Oliver'),
@@ -14,19 +16,19 @@ const brandOpts: AttrOption[] = [
   opt('sonstige', 'Sonstige'),
 ];
 
-const artOpts: AttrOption[] = [
+const artOpts: CatalogOption[] = [
   opt('hemden', 'Hemden'),
   opt('shirts', 'Shirts'),
   opt('hosen', 'Hosen'),
 ];
 
-const conditionOpts: AttrOption[] = [
+const conditionOpts: CatalogOption[] = [
   opt('new', 'Neu'),
   opt('like_new', 'Sehr Gut'),
   opt('ok', 'Gut'),
 ];
 
-const catData: CatAttrsData = {
+const catData = {
   categories: {
     '153/160/hemden': {
       category_name: 'Herren > Hemden',
@@ -47,7 +49,7 @@ const catData: CatAttrsData = {
   shared_attributes: {
     'kleidung_herren.brand_s': { options: brandOpts },
   },
-};
+} as unknown as Catalog;
 
 describe('needsDisplayText', () => {
   it('returns true for brand_s with mismatch options', () => {
@@ -170,5 +172,31 @@ describe('translateAttrValues', () => {
     const input = { brand_s: 'jack_jones', art_s: 'hemden' };
     translateAttrValues(input, '153/160/hemden', catData);
     expect(input.brand_s).toBe('jack_jones');
+  });
+});
+
+describe('real catalog file', () => {
+  const real = JSON.parse(
+    readFileSync(path.join(process.cwd(), 'public', 'data', 'category_attributes.json'), 'utf-8'),
+  ) as Catalog;
+
+  it('brand display text survives the new catalog', () => {
+    const ref = 'kleidung_damen.brand_s';
+    const first = real.shared_attributes[ref].options![0];
+    const id = Object.keys(real.categories).find(
+      (k) => k.startsWith('153/') && real.categories[k].shared?.includes(ref),
+    )!;
+    expect(id).toBeTruthy();
+    expect(first.value).not.toBe(first.text);
+    expect(translateAttrValues({ brand_s: first.value }, id, real).brand_s).toBe(first.text);
+  });
+
+  it('legacy alias targets exist in the new catalog', () => {
+    const src = readFileSync(path.join(process.cwd(), 'src', 'lib', 'bot', 'legacy', 'category-aliases.ts'), 'utf-8');
+    const block = src.slice(src.indexOf('LEGACY_CATEGORY_ALIASES'), src.indexOf('\n};'));
+    const targets = [...block.matchAll(/:\s*'([^']+)'/g)].map((m) => m[1]);
+    expect(targets.length).toBeGreaterThan(100);
+    const missing = targets.filter((t) => !Object.hasOwn(real.categories, t));
+    expect(missing).toEqual([]);
   });
 });

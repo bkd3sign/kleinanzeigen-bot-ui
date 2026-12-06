@@ -1,13 +1,14 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { api } from '@/lib/api/client';
 import { useAuth } from '@/hooks/useAuth';
 import { useSort } from '@/hooks/useSort';
-import { Badge, DropdownMenu, showConfirm, useToast } from '@/components/ui';
+import { useAdminUsers } from '@/hooks/useAdminUsers';
+import { Badge, Button, DropdownMenu, PageLoader, ShowMoreList, Table, TableActions, TableCard, TableEmpty, Td, Th, Tr, UiIcon, showConfirm, useToast } from '@/components/ui';
 import type { DropdownMenuItem } from '@/components/ui';
 import type { User } from '@/types/auth';
-import styles from './UserList.module.scss';
+import { AdminTable } from './AdminTableCols';
 
 type SortKey = 'name' | 'email' | 'role';
 
@@ -19,25 +20,9 @@ function compareUsers(a: User, b: User, key: SortKey): number {
 }
 
 export function UserList() {
-  const [users, setUsers] = useState<User[]>([]);
-  const [loading, setLoading] = useState(true);
+  const { users, loading, reload: loadUsers } = useAdminUsers();
   const { toast } = useToast();
   const { user: currentUser } = useAuth();
-
-  const loadUsers = useCallback(async () => {
-    try {
-      const data = await api.get<{ users: User[] }>('/api/admin/users');
-      setUsers(data.users ?? []);
-    } catch {
-      // Error handled by toast
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    loadUsers();
-  }, [loadUsers]);
 
   const handleRoleChange = useCallback(
     async (userId: string, newRole: 'admin' | 'user') => {
@@ -58,6 +43,9 @@ export function UserList() {
         'Benutzer löschen',
         `Soll "${user.display_name || user.email}" wirklich gelöscht werden? Alle Anzeigen und Daten werden entfernt.`,
         'Löschen',
+        'Abbrechen',
+        undefined,
+        'dangerSolid',
       );
       if (confirmed) {
         try {
@@ -89,49 +77,41 @@ export function UserList() {
   const ownerId = users[0]?.id;
   const { sorted: sortedUsers, handleSort, sortIcon } = useSort<User, SortKey>(users, 'name', compareUsers);
 
-  if (loading) {
-    return (
-      <div className={styles.loading}>Lade Benutzer...</div>
-    );
-  }
+  if (loading) return <PageLoader />;
 
   if (users.length === 0) {
-    return <div className={styles.empty}>Keine Benutzer</div>;
+    return <TableEmpty>Keine Benutzer</TableEmpty>;
   }
 
   return (
-    <div className={styles.tableWrapper}>
-      <table className={styles.table}>
-        <colgroup>
-          <col style={{ width: '32%' }} />
-          <col style={{ width: '38%' }} />
-          <col style={{ width: '25%' }} />
-          <col style={{ width: '5%' }} />
-        </colgroup>
+    <ShowMoreList items={sortedUsers}>
+      {(shown, listId) => (
+    <TableCard>
+      <AdminTable id={listId}>
         <thead>
           <tr>
-            <th className={`${styles.th} thSortable`} onClick={() => handleSort('name')}>Name {sortIcon('name')}</th>
-            <th className={`${styles.th} thSortable`} onClick={() => handleSort('email')}>E-Mail {sortIcon('email')}</th>
-            <th className={`${styles.th} thSortable`} onClick={() => handleSort('role')}>Rolle {sortIcon('role')}</th>
-            <th className={styles.thActions}>Aktion</th>
+            <Th onSort={() => handleSort('name')} sortIcon={sortIcon('name')}>Name</Th>
+            <Th hideNarrow onSort={() => handleSort('email')} sortIcon={sortIcon('email')}>E-Mail</Th>
+            <Th onSort={() => handleSort('role')} sortIcon={sortIcon('role')}>Rolle</Th>
+            <Th actions>Aktion</Th>
           </tr>
         </thead>
         <tbody>
-          {sortedUsers.map((user, i) => {
+          {shown.map((user, i) => {
             const isOwner = user.id === ownerId;
             const isSelf = user.id === currentUser?.id;
             return (
-              <tr key={user.id} className={`${styles.row} animRow`} style={{ '--anim-delay': `${i * 30}ms` } as React.CSSProperties}>
-                <td className={styles.tdName}>
+              <Tr key={user.id} animateDelay={i * 30}>
+                <Td strong truncate>
                   {user.display_name || user.email.split('@')[0]}
-                </td>
-                <td className={styles.td}>{user.email}</td>
-                <td className={styles.td}>
+                </Td>
+                <Td hideNarrow truncate>{user.email}</Td>
+                <Td truncate>
                   <Badge variant={user.role === 'admin' ? 'success' : 'muted'}>
                     {isOwner ? 'Owner' : user.role === 'admin' ? 'Admin' : 'Benutzer'}
                   </Badge>
-                </td>
-                <td className={styles.tdActions}>
+                </Td>
+                <Td actions>
                   {!isOwner && !isSelf && (
                     <ActionMenu
                       user={user}
@@ -140,14 +120,15 @@ export function UserList() {
                       onReset={handleReset}
                     />
                   )}
-                </td>
-              </tr>
+                </Td>
+              </Tr>
             );
           })}
         </tbody>
-      </table>
-
-    </div>
+      </AdminTable>
+    </TableCard>
+      )}
+    </ShowMoreList>
   );
 }
 
@@ -168,30 +149,17 @@ function ActionMenu({
   const items: DropdownMenuItem[] = [
     {
       label: user.role === 'admin' ? 'Zum Benutzer machen' : 'Zum Admin machen',
-      icon: (
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" />
-          <path d="M23 21v-2a4 4 0 0 0-3-3.87" /><path d="M16 3.13a4 4 0 0 1 0 7.75" />
-        </svg>
-      ),
+      icon: <UiIcon name="users" size={14} />,
       onClick: () => onRoleChange(user.id, user.role === 'admin' ? 'user' : 'admin'),
     },
     {
       label: 'Passwort zurücksetzen',
-      icon: (
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <rect x="3" y="11" width="18" height="11" rx="2" ry="2" /><path d="M7 11V7a5 5 0 0 1 10 0v4" />
-        </svg>
-      ),
+      icon: <UiIcon name="lock" size={14} />,
       onClick: () => onReset(user),
     },
     {
       label: 'Benutzer entfernen',
-      icon: (
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M3 6h18" /><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-        </svg>
-      ),
+      icon: <UiIcon name="trash" size={14} />,
       onClick: () => onDelete(user),
       danger: true,
       separator: true,
@@ -199,22 +167,23 @@ function ActionMenu({
   ];
 
   return (
-    <div className={styles.actionWrapper}>
-      <button
-        type="button"
-        className={styles.actionBtn}
+    <TableActions>
+      <Button
+        variant="ghost"
+        size="iconSm"
         onClick={(e) => {
           e.stopPropagation();
           const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
           setMenuPos(menuPos ? null : { top: rect.bottom + 4, right: window.innerWidth - rect.right });
         }}
+        aria-label="Aktionen"
         title="Aktionen"
       >
-        ⋮
-      </button>
+        <UiIcon name="more" />
+      </Button>
       {menuPos && (
         <DropdownMenu items={items} pos={menuPos} onClose={() => setMenuPos(null)} />
       )}
-    </div>
+    </TableActions>
   );
 }

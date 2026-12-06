@@ -19,6 +19,13 @@ worktrees/
 /bot/
 /schedules.yaml
 
+# Web push: VAPID private key, device subscriptions, trigger state (per workspace)
+push-vapid.json
+.push-subscriptions.json
+.push-state.json
+# Per-workspace thumbnail cache
+.cache/
+
 # Claude
 CLAUDE.md
 .claude/
@@ -37,9 +44,11 @@ CLAUDE.md
 *.gif
 *.webp
 /screenshots
+# PWA assets (icons, launch images, install screenshots) are shipped with the app
+!/public/**/*.png
 
 # Legacy (old Python/Vanilla JS system)
-legacy/
+/legacy/
 
 # Python
 __pycache__/
@@ -49,6 +58,7 @@ __pycache__/
 .pdm-build/
 .pdm-python
 .temp/
+.offline-drafts/
 
 # Tests
 .pytest_cache/

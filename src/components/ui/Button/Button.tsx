@@ -1,8 +1,12 @@
 import { forwardRef, type ButtonHTMLAttributes, type ReactNode } from 'react';
 import styles from './Button.module.scss';
 
-export type ButtonVariant = 'default' | 'primary' | 'secondary' | 'danger' | 'dangerSolid' | 'warning' | 'ghost' | 'outline';
-export type ButtonSize = 'default' | 'sm' | 'lg' | 'icon';
+/** `bare` draws nothing: the caller's class styles the whole control (rows, cards, tabs). */
+export type ButtonVariant =
+  | 'default' | 'primary' | 'secondary' | 'danger' | 'dangerSolid' | 'warning' | 'ghost' | 'outline'
+  | 'raised' | 'success' | 'dark' | 'darkPrimary' | 'darkSecondary' | 'darkDanger' | 'bare';
+/** Two heights only: `md` (default, `--control-height`) and `sm` (`--dock-control-size`); `icon`/`iconSm` are the square variants of the same heights. */
+export type ButtonSize = 'md' | 'sm' | 'icon' | 'iconSm';
 
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: ButtonVariant;
@@ -20,20 +24,27 @@ const variantClass: Record<ButtonVariant, string | undefined> = {
   warning: styles.btnWarning,
   ghost: styles.btnGhost,
   outline: styles.btnOutline,
+  raised: styles.btnRaised,
+  success: styles.btnSuccess,
+  dark: styles.btnDark,
+  darkPrimary: styles.btnDarkPrimary,
+  darkSecondary: styles.btnDarkSecondary,
+  darkDanger: styles.btnDarkDanger,
+  bare: undefined,
 };
 
 const sizeClass: Record<ButtonSize, string | undefined> = {
-  default: undefined,
+  md: undefined,
   sm: styles.btnSm,
-  lg: styles.btnLg,
   icon: styles.btnIcon,
+  iconSm: styles.btnIconSm,
 };
 
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
   (
     {
       variant = 'default',
-      size = 'default',
+      size = 'md',
       loading = false,
       disabled,
       className,
@@ -43,12 +54,9 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
     },
     ref,
   ) => {
-    const classes = [
-      styles.btn,
-      variantClass[variant],
-      sizeClass[size],
-      className,
-    ]
+    const classes = (variant === 'bare'
+      ? [className]
+      : [styles.btn, variantClass[variant], sizeClass[size], className])
       .filter(Boolean)
       .join(' ');
 

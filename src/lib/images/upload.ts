@@ -1,7 +1,5 @@
-// 10 MB max upload size per file
-export const MAX_UPLOAD_SIZE = 10 * 1024 * 1024;
-
-export { ALLOWED_IMAGE_EXTENSIONS } from '@/lib/images/formats';
+// 10 MB max upload size per file (defined in formats.ts so client code can import it without Buffer)
+export { MAX_UPLOAD_SIZE, ALLOWED_IMAGE_EXTENSIONS } from '@/lib/images/formats';
 
 const IMAGE_SIGNATURES: Array<{ bytes: Buffer; format: string }> = [
   { bytes: Buffer.from([0xff, 0xd8, 0xff]), format: 'jpg' },

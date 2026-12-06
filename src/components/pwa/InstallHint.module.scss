@@ -1,0 +1,62 @@
+@use '../../styles/mixins' as *;
+
+// Desktop: a small card bottom right, above the floating job pill; it never reaches the header.
+.hint {
+  position: fixed;
+  right: max(var(--space-4), var(--safe-right));
+  bottom: calc(max(var(--pill-clearance), var(--safe-bottom)) + var(--space-4));
+  z-index: var(--z-sticky);
+  width: calc(100% - 2 * var(--space-4));
+  max-width: var(--size-360);
+  padding: var(--space-4);
+  @include popover-surface;
+
+  // Phones: a bottom sheet across the width, inside the bottom safe area.
+  @media (max-width: 767px) {
+    left: 0;
+    right: 0;
+    bottom: 0;
+    width: auto;
+    max-width: none;
+    padding-bottom: calc(var(--space-4) + max(var(--safe-bottom), var(--pill-clearance)));
+    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+    border-bottom: none;
+  }
+}
+
+.title {
+  margin: 0 var(--space-6) var(--space-1) 0;
+  font-size: var(--font-size-base);
+  font-weight: var(--font-semibold);
+  color: var(--text-primary);
+}
+
+.text {
+  margin: 0 0 var(--space-3);
+  font-size: var(--font-size-sm);
+  line-height: var(--leading-normal);
+  color: var(--text-secondary);
+}
+
+// All actions in one row: the ghost „Nicht mehr anzeigen“ is the smaller, quieter one and gives way first.
+.actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* Small buttons on every device; phones get the 44px tap area without a bigger box */
+.action {
+  @include phone-hit-area;
+}
+.never {
+  padding: 0 var(--space-2);
+  font-size: var(--font-size-xs);
+  white-space: nowrap;
+}
+
+.close {
+  position: absolute;
+  top: var(--space-1);
+  right: var(--space-1);
+}

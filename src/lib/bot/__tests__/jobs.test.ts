@@ -4,9 +4,24 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 vi.mock('@/lib/bot/runner', () => ({
   runBotCommand: vi.fn().mockResolvedValue(undefined),
 }));
+vi.mock('@/lib/push/send', () => ({ notify: vi.fn() }));
 
-import { jobs, startJob, cancelJob, cleanupJobs, isWorkspaceJobRunning, isWorkspaceLoginRequired } from '../jobs';
+import { jobs, startJob, recordSkippedJob, cancelJob, cleanupJobs, isWorkspaceJobRunning, isWorkspaceLoginRequired, runningJobCdpPort, cancelJobsForUser, withUserLabel, MAX_QUEUED_JOBS_PER_USER } from '../jobs';
 import type { JobStatus } from '@/types/bot';
+
+describe('withUserLabel', () => {
+  it('sends the files of a partial publish NFC-normalized (the stored form stays the on-disk one for the bot)', () => {
+    const nfd = 'ads/ad_Mu\u0308nze.yaml';
+    const job = { job_id: 'j', command: 'publish --ads=new', status: 'queued' as JobStatus, started_at: '', output: '', user_id: 'u', workspace: '/ws', files: [nfd] };
+    expect(withUserLabel(job).files).toEqual(['ads/ad_M\u00fcnze.yaml']);
+    expect(job.files).toEqual([nfd]);
+  });
+
+  it('leaves a job without files alone', () => {
+    const job = { job_id: 'j', command: 'verify', status: 'queued' as JobStatus, started_at: '', output: '', user_id: 'u', workspace: '/ws' };
+    expect('files' in withUserLabel(job)).toBe(false);
+  });
+});
 
 function addJob(id: string, workspace: string, status: JobStatus, startedAt: string): void {
   jobs.set(id, { job_id: id, command: 'publish', status, started_at: startedAt, output: '', user_id: '', workspace });
@@ -69,6 +84,41 @@ describe('startJob', () => {
   it('defaults user_id to empty string', () => {
     const job = startJob('publish', '/workspace');
     expect(job.user_id).toBe('');
+  });
+
+  it('stores the files of a partial publish and the lines for the top of the log', () => {
+    const job = startJob('publish --ads=new', '/workspace', 'u', undefined, false, { files: ['ads/ad_a.yaml'], log: ['[Kontingent] übergangen – 100 von 100 genutzt'] });
+    expect(job.files).toEqual(['ads/ad_a.yaml']);
+    expect(job.output).toBe('[Kontingent] übergangen – 100 von 100 genutzt\n');
+    expect(job.start_log).toBe('[Kontingent] übergangen – 100 von 100 genutzt\n');
+  });
+
+  it('stores the quota override on the job (a repeat keeps it) and nothing without it', () => {
+    expect(startJob('publish --ads=new', '/workspace', 'u', undefined, false, { ignoreQuota: true }).ignore_quota).toBe(true);
+    expect(startJob('publish --ads=new', '/workspace', 'u').ignore_quota).toBeUndefined();
+    expect(startJob('publish --ads=new', '/workspace', 'u', undefined, false, { ignoreQuota: false }).ignore_quota).toBeUndefined();
+  });
+
+  it('has neither files nor log lines by default (an empty files list is no partial publish)', () => {
+    const job = startJob('publish --ads=new', '/workspace', 'u', undefined, false, { files: [] });
+    expect(job.files).toBeUndefined();
+    expect(job.output).toBe('');
+  });
+});
+
+describe('recordSkippedJob', () => {
+  beforeEach(() => {
+    jobs.clear();
+  });
+
+  it('records a finished job that never ran, with the reason as its log', () => {
+    const job = recordSkippedJob('publish --ads=new', '/ws', 'scheduler', 'publish-new', '[Kontingent] Veröffentlichen übersprungen – 100 von 100 genutzt', { kind: 'quota', used: 100, limit: 100 });
+    expect(jobs.get(job.job_id)).toBe(job);
+    expect(job).toMatchObject({ status: 'completed_with_errors', exit_code: 0, scheduled_by: 'publish-new', workspace: '/ws', user_id: 'scheduler' });
+    expect(job.output).toBe('[Kontingent] Veröffentlichen übersprungen – 100 von 100 genutzt\n');
+    expect(job.job_id).toMatch(/^sched_/);
+    expect(job.finished_at).toBeDefined();
+    expect(isWorkspaceJobRunning('/ws')).toBe(false);
   });
 });
 
@@ -166,6 +216,29 @@ describe('isWorkspaceJobRunning', () => {
   it('false on an empty store', () => {
     expect(isWorkspaceJobRunning('/ws1')).toBe(false);
   });
+  // A job paused at the login wall still owns the browser: closing the viewer must not tear it down.
+  it('true while a job waits for the user at a login wall', () => {
+    addJob('a', '/ws1', 'waiting_for_user', '2026-01-01T00:00:00Z');
+    expect(isWorkspaceJobRunning('/ws1')).toBe(true);
+  });
+});
+
+describe('runningJobCdpPort', () => {
+  beforeEach(() => jobs.clear());
+
+  it("returns the CDP port of the workspace's running or paused bot browser", () => {
+    addJob('a', '/ws1', 'waiting_for_user', '2026-01-01T00:00:00Z');
+    jobs.get('a')!.cdp_port = 41234;
+    addJob('b', '/ws2', 'running', '2026-01-01T00:00:00Z');
+    jobs.get('b')!.cdp_port = 9999;
+    expect(runningJobCdpPort('/ws1')).toBe(41234);
+  });
+  it('undefined without a running job or before the bot reported its port', () => {
+    addJob('a', '/ws1', 'completed', '2026-01-01T00:00:00Z');
+    jobs.get('a')!.cdp_port = 41234;
+    addJob('b', '/ws1', 'running', '2026-01-02T00:00:00Z');
+    expect(runningJobCdpPort('/ws1')).toBeUndefined();
+  });
 });
 
 describe('isWorkspaceLoginRequired', () => {
@@ -187,5 +260,54 @@ describe('isWorkspaceLoginRequired', () => {
   });
   it('false on an empty store', () => {
     expect(isWorkspaceLoginRequired('/ws1')).toBe(false);
+  });
+});
+
+describe('per-user queue cap', () => {
+  beforeEach(() => jobs.clear());
+
+  function queueFor(userId: string, count: number): void {
+    for (let i = 0; i < count; i++) {
+      addJob(`${userId}-q${i}`, '/ws', 'queued', new Date().toISOString());
+      jobs.get(`${userId}-q${i}`)!.user_id = userId;
+    }
+  }
+
+  it('rejects a new job with 429 once the user has MAX_QUEUED_JOBS_PER_USER waiting', () => {
+    queueFor('u1', MAX_QUEUED_JOBS_PER_USER);
+    expect(() => startJob('list', '/ws', 'u1')).toThrowError(expect.objectContaining({ statusCode: 429 }));
+  });
+
+  it('does not count other users or finished jobs', () => {
+    queueFor('u2', MAX_QUEUED_JOBS_PER_USER);
+    addJob('done', '/ws', 'completed', new Date().toISOString());
+    jobs.get('done')!.user_id = 'u1';
+    expect(() => startJob('list', '/ws', 'u1')).not.toThrow();
+  });
+
+  it('cleanupJobs never evicts queued jobs', () => {
+    addJob('queued-old', '/ws', 'queued', '2020-01-01T00:00:00Z');
+    for (let i = 0; i < 1001; i++) addJob(`done_${i}`, '/ws', 'completed', new Date().toISOString());
+    cleanupJobs();
+    expect(jobs.has('queued-old')).toBe(true);
+  });
+});
+
+describe('cancelJobsForUser', () => {
+  beforeEach(() => jobs.clear());
+
+  it('cancels queued and running jobs of the user, leaves others and finished ones', () => {
+    addJob('mine-q', '/ws-a', 'queued', new Date().toISOString());
+    addJob('mine-r', '/ws-a', 'running', new Date().toISOString());
+    addJob('mine-done', '/ws-a', 'completed', new Date().toISOString());
+    addJob('other', '/ws-b', 'queued', new Date().toISOString());
+    for (const id of ['mine-q', 'mine-r', 'mine-done']) jobs.get(id)!.user_id = 'u1';
+    jobs.get('other')!.user_id = 'u2';
+
+    expect(cancelJobsForUser('u1', '/ws-a')).toBe(2);
+    expect(jobs.get('mine-q')!.status).toBe('failed');
+    expect(jobs.get('mine-r')!.status).toBe('failed');
+    expect(jobs.get('mine-done')!.status).toBe('completed');
+    expect(jobs.get('other')!.status).toBe('queued');
   });
 });

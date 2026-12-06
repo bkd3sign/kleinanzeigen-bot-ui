@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap');
 
 @import './tokens.css';
 @import './base.css';
@@ -34,48 +34,25 @@
   animation-delay: var(--anim-delay, 0ms);
 }
 
-/* Global form label class — used by components that don't go through Input/Select CSS modules */
-.formLabel {
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-semibold);
-  color: var(--text-primary);
-  display: block;
-  margin-bottom: var(--space-1-5);
+/* „Bilder werden vorbereitet (n/N)“ line of the AI composers while photos are normalized. */
+.imagesPreparing {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-4);
+  color: var(--text-muted);
+  font-size: var(--font-size-xs);
 }
 
-/* Toolbar toggle button — shared by the logs fullscreen toolbar (LogViewer) and the
-   VNC login modal. Keep both in sync: identical styles + tokens, no per-page copies. */
-.toggleBtn {
-  padding: var(--space-1-5) var(--space-3);
-  background-color: transparent;
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-md);
-  color: var(--text-secondary);
-  font-size: var(--font-size-xs);
-  font-weight: var(--font-medium);
-  cursor: pointer;
-  transition: all var(--transition-fast);
-  font-family: inherit;
-}
-.toggleBtn:hover {
-  border-color: var(--border-color-hover);
-  color: var(--text-primary);
-}
-/* Destructive close variant (red), used in the fullscreen toolbars */
-.toggleBtnClose {
-  border-color: var(--red-500);
-  color: var(--text-danger);
-}
-.toggleBtnClose:hover {
-  background-color: var(--red-500-muted);
-  border-color: var(--red-500);
-  color: var(--text-danger);
-}
-@media (max-width: 767px) {
-  .toggleBtn {
-    font-size: var(--font-size-xs-plus);
-    padding: var(--space-1) var(--space-2);
-  }
+/* Global form label class — used by components that don't go through Input/Select CSS modules */
+.formLabel {
+  font-size: var(--font-size-xs-plus);
+  font-weight: var(--font-bold);
+  letter-spacing: var(--tracking-normal);
+  text-transform: uppercase;
+  color: var(--text-muted);
+  display: block;
+  margin-bottom: var(--space-2);
 }
 
 /* Horizontal scroll row — switch a flex row from wrapping to scrolling once it overflows.
@@ -87,35 +64,43 @@
   -webkit-overflow-scrolling: touch;
 }
 
-/* Modal close button (×) — shared by the shared Modal and the custom VNC login portal,
-   so the close affordance looks identical everywhere. */
-.modalCloseBtn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 30px;
-  height: 30px;
-  border: none;
-  border-radius: var(--radius-md);
-  background: none;
-  color: var(--text-muted);
-  font-size: var(--font-size-base);
-  cursor: pointer;
-  transition: all var(--transition-fast);
+/* Phones: content hidden past an edge of a scrolling row fades out there (data-fade set by useScrollFade) */
+@media (max-width: 560px) {
+  .scrollFadeX[data-fade~='end'] {
+    mask-image: linear-gradient(to right, var(--on-bright) calc(100% - var(--space-8)), transparent);
+  }
+
+  .scrollFadeX[data-fade~='start'] {
+    mask-image: linear-gradient(to left, var(--on-bright) calc(100% - var(--space-8)), transparent);
+  }
+
+  .scrollFadeX[data-fade~='start'][data-fade~='end'] {
+    mask-image: linear-gradient(to right, transparent, var(--on-bright) var(--space-8), var(--on-bright) calc(100% - var(--space-8)), transparent);
+  }
 }
-.modalCloseBtn:hover {
-  background-color: var(--bg-hover);
-  color: var(--text-primary);
-}
-.modalCloseBtn:focus-visible {
-  outline: none;
-  box-shadow: var(--shadow-accent);
+
+/* Tooltip bubble (info (i) tips, chart values): the dark pill of the docks and dark menus, in both themes.
+   Callers only add their own positioning. */
+.tooltipBubble {
+  padding: var(--space-2) var(--space-3);
+  background: var(--dock-dark-bg);
+  border: 1px solid var(--dock-dark-border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--dock-dark-shadow);
+  color: var(--dock-dark-text);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-medium);
+  line-height: var(--leading-relaxed);
+  backdrop-filter: blur(var(--blur-lg));
+  -webkit-backdrop-filter: blur(var(--blur-lg));
+  z-index: var(--z-tooltip);
+  pointer-events: none;
+  animation: fadeIn var(--duration-fast) var(--ease-out);
 }
 
 /* AI page: lock viewport height so chat scrolls and input stays sticky at bottom */
 [data-ai-page="true"] {
-  height: 100vh;
-  height: 100dvh;
+  height: var(--screen-height);
   overflow: hidden;
 }
 
@@ -125,12 +110,19 @@
   overflow: hidden;
 }
 
+/* Phones: the composer sits right on the tab bar (or the job pill); its own padding is the only gap */
+@media (max-width: 767px) {
+  [data-ai-page="true"] main {
+    padding-bottom: max(var(--bottom-inset), var(--pill-clearance));
+  }
+}
+
 /* Mobile: all tables become horizontally scrollable with compact cells */
 @media (max-width: 767px) {
   .thSortable {
-    min-height: 44px;
-    padding-top: 10px;
-    padding-bottom: 10px;
+    min-height: var(--touch-target);
+    padding-top: var(--space-2-5);
+    padding-bottom: var(--space-2-5);
   }
 }
 
@@ -150,7 +142,7 @@
   position: absolute;
   bottom: calc(-1 * var(--space-0-5));
   right: calc(-1 * var(--space-0-75));
-  width: 9px;
+  width: var(--size-9);
   text-align: center;
   font-size: var(--font-size-5xs);
   font-weight: var(--font-bold);

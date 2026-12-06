@@ -1,64 +1,137 @@
-/* Bulk action bar - matches legacy .adListBulkBar (fixed bottom) */
+/* Dark dock: dark pill in both themes;
+   sits above the iOS tab bar on phones */
 
-.bar {
+.dock {
   position: fixed;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  z-index: calc(var(--z-modal) - 40);
-  background: var(--bg-elevated);
-  border-top: 1px solid var(--border-color);
-  padding: var(--space-5) var(--space-6);
-  box-shadow: var(--shadow-lg);
-  animation: slideUpFromBottom var(--duration-slower) var(--ease-out);
-}
-
-.barInner {
-  max-width: var(--content-max-width);
-  margin: 0 auto;
+  left: 50%;
+  /* Fixed gap to the edge / tab bar; the job pill moves above the dock instead (JobPill.module.scss) */
+  bottom: calc(var(--bottom-inset) + var(--dock-gap));
+  z-index: var(--z-bulk-actions);
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-4);
+  width: max-content;
+  max-width: calc(100vw - var(--space-4));
+  padding: var(--dock-pad-y) var(--space-1-5) var(--dock-pad-y) var(--space-4);
+  background: var(--dock-dark-bg);
+  backdrop-filter: blur(var(--blur-lg));
+  -webkit-backdrop-filter: blur(var(--blur-lg));
+  border: 1px solid var(--dock-dark-border);
+  border-radius: var(--radius-full);
+  box-shadow: var(--dock-dark-shadow);
+  color: var(--dock-dark-text);
+  transform: translateX(-50%);
+  animation: dockIn var(--duration-slower) var(--ease-out);
 }
 
-.count {
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-semibold);
-  color: var(--text-primary);
-}
-
-.actions {
-  display: flex;
-  gap: var(--space-2);
-}
-
-@media (max-width: 767px) {
-  .bar {
-    padding: var(--space-3) var(--space-4);
-  }
-
-  .barInner {
-    flex-direction: column;
-    gap: var(--space-2);
-    align-items: center;
-    text-align: center;
-  }
-
-  .actions {
-    width: 100%;
-    flex-wrap: wrap;
-    justify-content: center;
-  }
-}
-
-@keyframes slideUpFromBottom {
+@keyframes dockIn {
   from {
     opacity: 0;
-    transform: translateY(100%);
+    transform: translate(-50%, 24px);
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: translate(-50%, 0);
+  }
+}
+
+.count {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--dock-dark-text);
+  font-size: var(--dock-font-size);
+  font-weight: var(--font-bold);
+  letter-spacing: var(--tracking-body);
+  white-space: nowrap;
+}
+
+/* Glowing orange indicator */
+.countDot {
+  width: var(--dot-size-md);
+  height: var(--dot-size-md);
+  border-radius: var(--radius-circle);
+  background: var(--dock-dark-indicator);
+  box-shadow: 0 0 var(--glow-size-sm) var(--dock-dark-indicator);
+}
+
+
+
+/* Dock actions: the shared Button's sm size (32px, 13px labels) */
+.actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+
+
+/* Icon stand-in for a text button: only shown on phones (see below) */
+.labelIcon {
+  display: none;
+}
+
+/* Narrow screens: the same dark pill, stretched edge to edge above the tab bar */
+@media (max-width: 720px) {
+  .dock {
+    left: var(--space-2);
+    right: var(--space-2);
+    width: auto;
+    max-width: none;
+    gap: var(--space-2);
+    padding: var(--dock-pad-y) var(--dock-pad-y) var(--dock-pad-y) var(--space-3-5);
+    transform: none;
+    animation-name: dockInMobile;
+  }
+
+  .count {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: var(--font-size-xs);
+  }
+
+  .actions {
+    flex-shrink: 0;
+  }
+}
+
+/* Phones: every dock button is an icon of --dock-icon-size (names stay as aria-label/tooltip), so it all fits one row —
+   the same sizes as the form action dock */
+@media (max-width: 560px) {
+  .btnLabel,
+  .longLabel {
+    display: none;
+  }
+
+  .labelIcon {
+    display: block;
+  }
+
+  .dock {
+    gap: var(--space-2);
+  }
+
+  .actions {
+    gap: var(--space-2);
+
+    > button {
+      width: var(--dock-icon-size);
+      height: var(--dock-icon-size);
+      padding: 0;
+    }
+  }
+}
+
+@keyframes dockInMobile {
+  from {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
   }
 }

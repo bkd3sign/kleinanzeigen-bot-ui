@@ -3,8 +3,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { api } from '@/lib/api/client';
-import { useToast } from '@/components/ui';
-import { Input } from '@/components/ui';
+import { UiIcon, Button, SearchField, SectionHeading, Segmented, SegmentButton, useToast } from '@/components/ui';
+import { LogTerminal } from './LogTerminal';
+import { useAdminUsers } from '@/hooks/useAdminUsers';
 import styles from './LogViewer.module.scss';
 
 const POLL_INTERVAL_MS = 1000;
@@ -19,6 +20,13 @@ export function LogViewer() {
   const [isFullscreen, setIsFullscreen] = useState(false);
   const bodyRef = useRef<HTMLDivElement>(null);
   const fullBodyRef = useRef<HTMLDivElement>(null);
+  // Workspace e-mail → display name for the line sources („Olga Owner“ instead of owner@example.de); the viewer is
+  // admin-only, like the user list it reads. Without names the e-mail stays.
+  const { users } = useAdminUsers();
+  const userNames = useMemo(
+    () => Object.fromEntries(users.filter((u) => u.display_name).map((u) => [u.email, u.display_name])),
+    [users],
+  );
 
   const fetchLogs = useCallback(async (silent = false): Promise<void> => {
     try {
@@ -99,86 +107,75 @@ export function LogViewer() {
     if (next && ref.current) ref.current.scrollTop = ref.current.scrollHeight;
   }, [autoScroll]);
 
-  const logContent = (ref: React.RefObject<HTMLDivElement | null>, extraClass?: string) => (
-    <div
-      className={`${styles.terminalBody} ${extraClass ?? ''}`}
-      ref={ref}
+  const handleCopy = useCallback(async () => {
+    try {
+      await navigator.clipboard.writeText(filteredLines.join('\n'));
+      toast('success', 'Logs kopiert');
+    } catch {
+      toast('error', 'Logs konnten nicht kopiert werden');
+    }
+  }, [filteredLines, toast]);
+
+  // Terminal window: traffic-light bar with „Kopieren“, then the numbered lines
+  const terminalWindow = (ref: React.RefObject<HTMLDivElement | null>, fullscreen: boolean) => (
+    <LogTerminal
+      lines={filteredLines}
+      search={search}
+      userNames={userNames}
+      label="Bot-Log — stdout/stderr"
+      emptyText={search ? 'Keine Treffer gefunden' : 'Keine Logs vorhanden'}
+      size={fullscreen ? 'fill' : 'page'}
+      bodyRef={ref}
       onScroll={() => handleScroll(ref)}
-    >
-      {filteredLines.length === 0 ? (
-        <div className={styles.empty}>
-          {search ? 'Keine Treffer gefunden' : 'Keine Logs vorhanden'}
-        </div>
-      ) : (
-        filteredLines.map((line, i) => (
-          <div key={i} className={styles.line}>
-            {search ? <HighlightedLine text={line} query={search} /> : line}
-          </div>
-        ))
+      actions={(
+        <Button variant="darkSecondary" size="sm" onClick={handleCopy} title="Angezeigte Zeilen kopieren">
+          <UiIcon name="clipboard" size={12} strokeWidth={2} />
+          Kopieren
+        </Button>
       )}
-    </div>
+    />
   );
 
   const toolbar = (ref: React.RefObject<HTMLDivElement | null>, fullscreen: boolean) => (
     <div className={`${styles.toolbar} ${fullscreen ? styles.toolbarFullscreen : ''}`}>
-      <div className={styles.toolbarLeft}>
-        <Input
-          placeholder="Logs suchen…"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-        />
-      </div>
-      <div className={styles.toolbarRight}>
-        <button
-          type="button"
-          className={`toggleBtn ${autoScroll ? styles.toggleBtnActive : ''}`}
-          onClick={() => handleToggleAutoScroll(ref)}
-        >
+      <SearchField
+        className={styles.searchWrap}
+        placeholder="Logs durchsuchen…"
+        aria-label="Logs suchen"
+        value={search}
+        onChange={setSearch}
+        onClear={() => setSearch('')}
+      />
+      <Segmented label="Log-Steuerung" multi>
+        <SegmentButton active={autoScroll} onClick={() => handleToggleAutoScroll(ref)}>
           ↓ Auto-Scroll
-        </button>
-        <button
-          type="button"
-          className={`toggleBtn ${isLive ? styles.toggleBtnActive : ''}`}
-          onClick={handleToggleLive}
-        >
-          ● Live
-        </button>
-        <button
-          type="button"
-          className={`toggleBtn ${refreshing ? styles.toggleBtnActive : ''}`}
-          onClick={handleRefresh}
-        >
+        </SegmentButton>
+        <SegmentButton active={isLive} onClick={handleToggleLive}>
+          <span className={`${styles.liveDot} ${isLive ? styles.liveDotOn : ''}`} aria-hidden="true" />
+          {isLive ? 'Live' : 'Angehalten'}
+        </SegmentButton>
+        <SegmentButton active={refreshing} onClick={handleRefresh}>
           ↻ Refresh
-        </button>
+        </SegmentButton>
         {fullscreen ? (
-          <button
-            type="button"
-            className="toggleBtn toggleBtnClose"
-            onClick={() => setIsFullscreen(false)}
-          >
-            ✕ Schließen
-          </button>
+          <SegmentButton active={false} onClick={() => setIsFullscreen(false)} title="Schließen" ariaLabel="Schließen">
+            <UiIcon name="close" size={14} />
+          </SegmentButton>
         ) : (
-          <button
-            type="button"
-            className="toggleBtn"
-            onClick={() => setIsFullscreen(true)}
-            title="Vollbild"
-          >
-            ⛶
-          </button>
+          <SegmentButton active={false} onClick={() => setIsFullscreen(true)} title="Vollbild" ariaLabel="Vollbild">
+            <UiIcon name="maximize" size={14} />
+          </SegmentButton>
         )}
-      </div>
+      </Segmented>
     </div>
   );
 
   return (
     <>
       <div className={styles.wrapper}>
+        <SectionHeading title="Logs" desc="Echtzeit-Protokoll aller Bot-Aktivitäten." />
         {toolbar(bodyRef, false)}
-        <div className={styles.terminal}>
-          {logContent(bodyRef)}
-        </div>
+        {terminalWindow(bodyRef, false)}
       </div>
 
       {isFullscreen && typeof document !== 'undefined' && createPortal(
@@ -186,7 +183,7 @@ export function LogViewer() {
           <div className={styles.overlayInner}>
             {toolbar(fullBodyRef, true)}
             <div className={styles.overlayBody}>
-              {logContent(fullBodyRef)}
+              {terminalWindow(fullBodyRef, true)}
             </div>
             <div className={styles.overlayEsc}>ESC zum Schließen</div>
           </div>
@@ -195,31 +192,4 @@ export function LogViewer() {
       )}
     </>
   );
-}
-
-function HighlightedLine({ text, query }: { text: string; query: string }) {
-  const parts: React.ReactNode[] = [];
-  const lowerText = text.toLowerCase();
-  const lowerQuery = query.toLowerCase();
-  let lastIndex = 0;
-  let matchIndex = lowerText.indexOf(lowerQuery);
-
-  while (matchIndex !== -1) {
-    if (matchIndex > lastIndex) {
-      parts.push(text.slice(lastIndex, matchIndex));
-    }
-    parts.push(
-      <mark key={matchIndex} className={styles.highlight}>
-        {text.slice(matchIndex, matchIndex + query.length)}
-      </mark>,
-    );
-    lastIndex = matchIndex + query.length;
-    matchIndex = lowerText.indexOf(lowerQuery, lastIndex);
-  }
-
-  if (lastIndex < text.length) {
-    parts.push(text.slice(lastIndex));
-  }
-
-  return <>{parts}</>;
 }

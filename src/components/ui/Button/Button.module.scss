@@ -1,18 +1,20 @@
 // Button component styles
 // Extracted from components.css .btn* classes
+@use '../../../styles/mixins' as *;
 
 .btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: var(--space-2);
-  padding: var(--space-1-5) var(--space-3);
-  font-size: var(--font-size-xs);
+  height: var(--btn-height);
+  padding: 0 var(--space-5);
+  font-size: var(--control-font-size);
   font-weight: var(--font-semibold);
   line-height: var(--leading-tight);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-full);
   border: 1px solid var(--border-color);
-  background-color: var(--bg-tertiary);
+  background-color: var(--bg-field);
   color: var(--text-primary);
   cursor: pointer;
   transition: all var(--transition-fast);
@@ -21,9 +23,11 @@
   font-family: inherit;
   text-decoration: none;
 
-  &:hover {
-    background-color: var(--bg-hover);
-    border-color: var(--border-color-hover);
+  @media (hover: hover) {
+    &:hover {
+      background-color: var(--bg-hover);
+      border-color: var(--border-color-hover);
+    }
   }
 
   &:focus-visible {
@@ -31,26 +35,41 @@
     box-shadow: var(--shadow-accent);
   }
 
-  &:active:not(:disabled) {
-    transform: scale(0.97);
-    transition: transform var(--duration-instant) var(--ease-out);
-  }
+  @include motion-press;
 
   &:disabled {
-    opacity: 0.5;
+    opacity: var(--opacity-disabled);
     cursor: not-allowed;
     pointer-events: none;
   }
+
+  /* Busy but focusable (the focused button keeps the keyboard focus): same dimmed look, the click is ignored by the caller */
+  &[aria-disabled='true'] {
+    opacity: var(--opacity-disabled);
+    cursor: not-allowed;
+  }
+
+  /* Toggle buttons (view switch, „edit open“): pass aria-pressed */
+  &[aria-pressed='true'] {
+    border-color: var(--accent);
+    background-color: var(--accent-muted);
+    color: var(--accent);
+  }
+
+  @include phone-hit-area;
 }
 
 .btnPrimary {
   background-color: var(--accent);
   border-color: var(--accent);
   color: var(--accent-text);
+  box-shadow: var(--shadow-sm);
 
-  &:hover {
-    background-color: var(--accent-hover);
-    border-color: var(--accent-hover);
+  @media (hover: hover) {
+    &:hover {
+      background-color: var(--accent-hover);
+      border-color: var(--accent-hover);
+    }
   }
 }
 
@@ -59,9 +78,11 @@
   border-color: var(--border-color);
   color: var(--text-danger);
 
-  &:hover {
-    background-color: var(--red-muted);
-    border-color: var(--red);
+  @media (hover: hover) {
+    &:hover {
+      background-color: var(--red-muted);
+      border-color: var(--red);
+    }
   }
 }
 
@@ -70,9 +91,11 @@
   border-color: var(--red);
   color: var(--on-overlay);
 
-  &:hover {
-    background-color: var(--red-hover);
-    border-color: var(--red-hover);
+  @media (hover: hover) {
+    &:hover {
+      background-color: var(--red-hover);
+      border-color: var(--red-hover);
+    }
   }
 }
 
@@ -81,9 +104,11 @@
   border-color: var(--orange);
   color: var(--on-overlay);
 
-  &:hover {
-    background-color: var(--orange-hover);
-    border-color: var(--orange-hover);
+  @media (hover: hover) {
+    &:hover {
+      background-color: var(--orange-hover);
+      border-color: var(--orange-hover);
+    }
   }
 }
 
@@ -92,9 +117,11 @@
   border-color: transparent;
   color: var(--text-secondary);
 
-  &:hover {
-    background-color: var(--bg-hover);
-    color: var(--text-primary);
+  @media (hover: hover) {
+    &:hover {
+      background-color: var(--bg-hover);
+      color: var(--text-primary);
+    }
   }
 }
 
@@ -103,33 +130,118 @@
   border-color: var(--border-color);
   color: var(--text-secondary);
 
-  &:hover {
-    border-color: var(--text-muted);
-    color: var(--text-primary);
+  @media (hover: hover) {
+    &:hover {
+      border-color: var(--text-muted);
+      color: var(--text-primary);
+    }
   }
 }
 
-.btnSm {
-  padding: var(--space-1) var(--space-3);
-  font-size: var(--font-size-xs);
+/* Raised white pill (page-head actions such as „Neuer Zeitplan“) */
+.btnRaised {
+  background-color: var(--bg-elevated);
+  box-shadow: var(--shadow-sm);
 }
 
-.btnLg {
-  padding: var(--space-3) var(--space-4);
-  font-size: var(--font-size-sm);
+/* Positive state (e.g. „Aktiv im Bot“): green border and tint */
+.btnSuccess {
+  border-color: var(--green);
+  background-color: var(--green-500-muted);
+  color: var(--text-success);
+
+  @media (hover: hover) {
+    &:hover {
+      border-color: var(--green);
+      background-color: var(--green-500-muted);
+    }
+  }
+}
+
+/* Solid dark pill (e.g. the ads filter trigger): near-black in the light theme, the chosen-segment grey in the dark one */
+.btnDark {
+  border-color: transparent;
+  background-color: var(--btn-dark-bg);
+  color: var(--btn-dark-text);
+
+  @media (hover: hover) {
+    &:hover:not(:disabled) {
+      border-color: transparent;
+      background-color: var(--btn-dark-bg);
+      filter: brightness(1.15);
+    }
+  }
+}
+
+/* Dark dock buttons (selection dock, action docks): dark in both themes, round pills */
+.btnDarkPrimary {
+  border-color: transparent;
+  border-radius: var(--radius-full);
+  background-color: var(--dock-dark-primary-bg);
+  color: var(--dock-dark-primary-text);
+  font-weight: var(--font-bold);
+
+  @media (hover: hover) {
+    &:hover:not(:disabled) {
+      border-color: transparent;
+      background-color: var(--dock-dark-primary-bg-hover);
+    }
+  }
+}
+
+.btnDarkSecondary {
+  border-color: var(--dock-dark-btn-border);
+  border-radius: var(--radius-full);
+  background-color: var(--dock-dark-btn-bg);
+  color: var(--dock-dark-btn-text);
+
+  @media (hover: hover) {
+    &:hover:not(:disabled) {
+      border-color: var(--dock-dark-btn-border);
+      background-color: var(--dock-dark-btn-bg-hover);
+      color: var(--dock-dark-text);
+    }
+  }
+}
+
+.btnDarkDanger {
+  border-color: transparent;
+  border-radius: var(--radius-full);
+  background-color: transparent;
+  color: var(--dock-dark-danger);
+
+  @media (hover: hover) {
+    &:hover:not(:disabled) {
+      border-color: transparent;
+      background-color: var(--dock-dark-btn-bg);
+    }
+  }
+}
+
+/* Two sizes only: md (default) and sm; icon buttons are the square variants of the same heights */
+.btnSm {
+  height: var(--btn-height-sm);
+  padding: 0 var(--space-3);
+  font-size: var(--font-size-sm-minus);
 }
 
 .btnIcon {
-  padding: var(--space-2);
-  width: 34px;
-  height: 34px;
+  width: var(--btn-height);
+  padding: 0;
+}
+
+.btnIconSm {
+  width: var(--btn-height-sm);
+  height: var(--btn-height-sm);
+  padding: 0;
+  font-size: var(--font-size-sm-minus);
 }
 
 .spinner {
   display: inline-block;
-  width: 14px;
-  height: 14px;
-  border: 2px solid currentColor;
+  width: var(--icon-xs);
+  height: var(--icon-xs);
+  border: var(--border-width-thick) solid currentColor;
   border-right-color: transparent;
   border-radius: var(--radius-full);
   animation: btnSpin var(--duration-long) linear infinite;

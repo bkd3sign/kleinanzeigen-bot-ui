@@ -1,0 +1,53 @@
+.treemap {
+  display: flex;
+  gap: var(--space-3);
+  height: 256px;
+}
+
+// Fixed split (lead a bit under half): columns scaled by value would leave the side tiles too narrow to read
+.leadCol,
+.sideCol {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  min-width: 0;
+  gap: var(--space-3);
+}
+
+.sideCol {
+  flex-grow: 1.2;
+}
+
+.sideRow {
+  display: flex;
+  flex: 1 1 0;
+  min-height: 0;
+  gap: var(--space-3);
+}
+
+// Small categories behind the summary ("more") tile
+.restList {
+  margin: var(--space-3) 0 0;
+}
+
+.total {
+  color: var(--text-primary);
+  font-weight: var(--font-bold);
+}
+
+@media (max-width: 560px) {
+  .treemap {
+    height: auto;
+    flex-direction: column;
+  }
+
+  .leadCol,
+  .sideCol {
+    flex-basis: auto;
+    min-width: 0;
+  }
+
+  .sideRow {
+    flex-basis: auto;
+  }
+}

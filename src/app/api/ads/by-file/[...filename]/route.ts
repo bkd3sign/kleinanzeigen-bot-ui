@@ -9,7 +9,7 @@ import { toNFC } from '@/lib/images/normalize';
 import path from 'path';
 import { unlink, rm } from 'fs/promises';
 import { existsSync, readdirSync } from 'fs';
-import { globSync } from 'glob';
+import { resolveImageMatches } from '@/lib/images/resolve';
 import {
   archiveAdFolder,
   unarchiveAdFolder,
@@ -20,7 +20,10 @@ import {
   type ArchiveOrigin,
 } from '@/lib/bot/archive';
 import { resolveDownloadDir, resolveAdsDir } from '@/lib/bot/hooks';
-import { ALLOWED_IMAGE_EXTENSIONS } from '@/lib/images/upload';
+import { loadReservedIds } from '@/lib/stats/stats-fetcher';
+import { updateShippingReview } from '@/lib/ads/shipping-review';
+import { missingRequiredPrice } from '@/lib/ads/pricing';
+import { readJsonBody } from '@/lib/api/request-body';
 
 interface RouteContext {
   params: Promise<{ filename: string[] }>;
@@ -30,7 +33,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
   try {
     const user = await getCurrentUser(request);
     if (!user) {
-      return NextResponse.json({ detail: 'Authentication required' }, { status: 401 });
+      return NextResponse.json({ detail: 'Anmeldung erforderlich' }, { status: 401 });
     }
 
     const { filename } = await context.params;
@@ -38,7 +41,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
 
     const result = await findAdByFile(filePath, user.workspace);
     if (!result) {
-      return NextResponse.json({ detail: `File ${filePath} not found` }, { status: 404 });
+      return NextResponse.json({ detail: `Datei ${filePath} nicht gefunden` }, { status: 404 });
     }
 
     const { path: resolvedPath, ad } = result;
@@ -68,24 +71,24 @@ export async function PUT(request: NextRequest, context: RouteContext) {
   try {
     const user = await getCurrentUser(request);
     if (!user) {
-      return NextResponse.json({ detail: 'Authentication required' }, { status: 401 });
+      return NextResponse.json({ detail: 'Anmeldung erforderlich' }, { status: 401 });
     }
 
     const { filename } = await context.params;
     const filePath = filename.join('/');
 
-    const body = await request.json();
+    const body = await readJsonBody(request);
     const parsed = adUpdateSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(
-        { detail: parsed.error.issues[0]?.message ?? 'Invalid input' },
+        { detail: parsed.error.issues[0]?.message ?? 'Ungültige Eingabe' },
         { status: 400 },
       );
     }
 
     const result = await findAdByFile(filePath, user.workspace);
     if (!result) {
-      return NextResponse.json({ detail: `File ${filePath} not found` }, { status: 404 });
+      return NextResponse.json({ detail: `Datei ${filePath} nicht gefunden` }, { status: 404 });
     }
 
     const { path: resolvedPath, ad } = result;
@@ -94,7 +97,12 @@ export async function PUT(request: NextRequest, context: RouteContext) {
     const updateData = Object.fromEntries(
       Object.entries(parsed.data).filter(([, v]) => v !== undefined),
     );
-    applyAdUpdates(ad, updateData);
+    applyAdUpdates(ad, updateData, loadCatAttrsData());
+    // e.g. bulk "Festpreis" on a GIVE_AWAY ad (stored without price): the bot would reject the file
+    // and, as it validates every ad file, every later command too.
+    if (missingRequiredPrice(ad)) {
+      return NextResponse.json({ detail: `„${String(ad.title ?? filePath)}“: Festpreis braucht einen Preis` }, { status: 400 });
+    }
 
     // Translate API values → display text for text-based attributes
     const catData = loadCatAttrsData();
@@ -108,6 +116,10 @@ export async function PUT(request: NextRequest, context: RouteContext) {
     }
 
     await writeAd(resolvedPath, ad);
+    // Saving shipping settings counts as the review of a "Versand prüfen" ad; other edits leave the flag alone.
+    if (typeof ad.id === 'number' && ['shipping_type', 'shipping_options', 'sell_directly'].some((k) => k in updateData)) {
+      updateShippingReview(user.workspace, new Map([[ad.id, false]]));
+    }
 
     const isNowActive = ad.active !== false;
     let newResolvedPath = resolvedPath;
@@ -128,7 +140,9 @@ export async function PUT(request: NextRequest, context: RouteContext) {
           newResolvedPath = path.join(destDir, folderBaseName, yamlBaseName);
         }
       } else {
-        if (!adFolder.startsWith(archiveDir + path.sep)) {
+        // Reserved ads (KA "paused") are still online — deactivating them must not archive.
+        const isReserved = typeof ad.id === 'number' && loadReservedIds(user.workspace).has(ad.id);
+        if (!isReserved && !adFolder.startsWith(archiveDir + path.sep)) {
           const origin: ArchiveOrigin = adFolder.startsWith(adsDir + path.sep)
             ? ARCHIVE_SUBDIR_ADS
             : ARCHIVE_SUBDIR_DOWNLOADS;
@@ -139,7 +153,7 @@ export async function PUT(request: NextRequest, context: RouteContext) {
     }
 
     return NextResponse.json({
-      message: 'Ad updated',
+      message: 'Anzeige aktualisiert',
       file: toNFC(path.relative(user.workspace, newResolvedPath)),
       data: ad,
     });
@@ -152,7 +166,7 @@ export async function DELETE(request: NextRequest, context: RouteContext) {
   try {
     const user = await getCurrentUser(request);
     if (!user) {
-      return NextResponse.json({ detail: 'Authentication required' }, { status: 401 });
+      return NextResponse.json({ detail: 'Anmeldung erforderlich' }, { status: 401 });
     }
 
     const { filename } = await context.params;
@@ -160,7 +174,7 @@ export async function DELETE(request: NextRequest, context: RouteContext) {
 
     const result = await findAdByFile(filePath, user.workspace);
     if (!result) {
-      return NextResponse.json({ detail: `File ${filePath} not found` }, { status: 404 });
+      return NextResponse.json({ detail: `Datei ${filePath} nicht gefunden` }, { status: 404 });
     }
 
     const { path: resolvedPath } = result;
@@ -169,13 +183,8 @@ export async function DELETE(request: NextRequest, context: RouteContext) {
     const adsRoot = path.join(user.workspace, 'ads');
 
     // Delete the ad's own referenced images, then its YAML.
-    for (const pattern of (ad.images as string[]) ?? []) {
-      const matches = globSync(path.join(adDir, pattern));
-      for (const match of matches) {
-        if (ALLOWED_IMAGE_EXTENSIONS.has(path.extname(match).toLowerCase()) && existsSync(match)) {
-          await unlink(match);
-        }
-      }
+    for (const match of resolveImageMatches(adDir, (ad.images as string[]) ?? [])) {
+      await unlink(match);
     }
     await unlink(resolvedPath);
 
@@ -186,7 +195,7 @@ export async function DELETE(request: NextRequest, context: RouteContext) {
     }
 
     return NextResponse.json({
-      message: 'Ad deleted',
+      message: 'Anzeige gelöscht',
       file: toNFC(path.relative(user.workspace, resolvedPath)),
     });
   } catch (error) {

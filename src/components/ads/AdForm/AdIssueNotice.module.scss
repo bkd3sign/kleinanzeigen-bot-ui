@@ -1,0 +1,11 @@
+// Ad-form notices (rejection, catalog, fee) on the shared Notice: spacing at the field only.
+
+.wrap {
+  margin-top: var(--space-2);
+}
+
+// Where a notice's information comes from, as a small line under it.
+.source {
+  margin-top: var(--space-1);
+  font-size: var(--font-size-xs);
+}

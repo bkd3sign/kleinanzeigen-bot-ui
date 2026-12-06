@@ -1,9 +1,18 @@
 'use client';
 
-import { useRef, useEffect, useState, useCallback } from 'react';
+import { Fragment, useRef, useEffect, useState, useCallback } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useConversation, useSendMessage, useResponderStatus, useResponderControl } from '@/hooks/useMessages';
-import { Spinner, Button } from '@/components/ui';
+import { Spinner, Button, LinkButton, MetaSep, Thumb, UiIcon, useToast } from '@/components/ui';
+import { BotBanner } from '@/components/bot/BotBanner';
+import { isAutoSentText } from '@/lib/messaging/auto-sent';
+import { ChatAdMenu } from './ChatAdMenu';
+import { readBlocked } from '@/lib/messaging/blocked';
+import { useVncLogin } from '@/hooks/useVncLogin';
+import { MessagesBlockedNotice } from './MessagesBlockedNotice';
+import { adImageUrl } from '@/lib/messaging/ad-image-url';
+import { formatDayMonthTime, formatDayMonthYear } from '@/lib/format-date';
+import { formatEuroCents } from '@/lib/format-number';
 import type { Message } from '@/types/message';
 import styles from './Messages.module.scss';
 
@@ -12,24 +21,11 @@ interface ChatViewProps {
   onBack?: () => void;
 }
 
-function formatTimestamp(dateStr: string): string {
-  const date = new Date(dateStr);
-  return date.toLocaleString('de-DE', {
-    day: '2-digit',
-    month: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-}
-
-function formatPrice(cents: number): string {
-  return `${(cents / 100).toFixed(cents % 100 === 0 ? 0 : 2)} €`;
-}
-
-function adImageUrl(url: string | null | undefined): string {
-  if (!url) return '';
-  const directUrl = url.replace(/rule=.*$/, 'rule=$_57.JPG');
-  return `/api/messages/image?url=${encodeURIComponent(directUrl)}`;
+function formatDayLabel(dateStr: string): string {
+  const days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(dateStr).setHours(0, 0, 0, 0)) / 86400000);
+  if (days === 0) return 'Heute';
+  if (days === 1) return 'Gestern';
+  return formatDayMonthYear(dateStr);
 }
 
 function PendingReplyBanner({ conversationId }: { conversationId: string }) {
@@ -38,10 +34,11 @@ function PendingReplyBanner({ conversationId }: { conversationId: string }) {
   const [editedReply, setEditedReply] = useState<string | null>(null);
 
   const pending = responder?.pendingReplies?.find(
-    p => p.conversationId === conversationId && p.status === 'pending',
+    p => p.conversationId === conversationId && (p.status === 'pending' || p.status === 'sending'),
   );
 
   if (!pending) return null;
+  const isSending = pending.status === 'sending';
 
   const isEscalated = pending.suggestedReply.startsWith('[ESKALIERT]');
   const displayReply = editedReply ?? (isEscalated ? '' : pending.suggestedReply);
@@ -49,9 +46,7 @@ function PendingReplyBanner({ conversationId }: { conversationId: string }) {
   return (
     <div className={styles.pendingBanner}>
       <div className={styles.pendingHeader}>
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2zm0 14v-4m0-4h.01" />
-        </svg>
+        <UiIcon name="infoPath" />
         <span>{isEscalated ? 'Eskaliert — Bitte manuell prüfen' : 'KI-Antwortvorschlag'}</span>
       </div>
       <textarea
@@ -65,8 +60,8 @@ function PendingReplyBanner({ conversationId }: { conversationId: string }) {
         <Button
           variant="primary"
           size="sm"
-          disabled={!displayReply.trim() || control.isPending}
-          loading={control.isPending}
+          disabled={!displayReply.trim() || control.isPending || isSending}
+          loading={control.isPending || isSending}
           onClick={() => control.mutate({
             action: 'approve',
             conversationId,
@@ -78,12 +73,60 @@ function PendingReplyBanner({ conversationId }: { conversationId: string }) {
         <Button
           variant="ghost"
           size="sm"
-          disabled={control.isPending}
+          disabled={control.isPending || isSending}
           onClick={() => control.mutate({ action: 'reject', conversationId })}
         >
           Verwerfen
         </Button>
       </div>
+    </div>
+  );
+}
+
+/** Per-conversation auto-reply limit: banner once reached, note while lifted. Auto mode only. */
+function ConversationLimitBanner({ conversationId, limitInfo }: {
+  conversationId: string;
+  limitInfo?: { streak: number; unlimited: boolean };
+}) {
+  const { data: responder } = useResponderStatus();
+  const { toast } = useToast();
+  const control = useResponderControl();
+  const queryClient = useQueryClient();
+  const limit = responder?.protection.maxRepliesPerConversation ?? null;
+  if (responder?.mode !== 'auto' || limit === null || !limitInfo) return null;
+
+  const setUnlimited = (unlimited: boolean) => control.mutate(
+    { action: 'set_unlimited', conversationId, unlimited },
+    {
+      onSuccess: () => queryClient.invalidateQueries({ queryKey: ['conversation', conversationId] }),
+      onError: (err) => toast('error', (err as Error).message || 'Limit konnte nicht geändert werden'),
+    },
+  );
+
+  if (limitInfo.unlimited) {
+    return (
+      <div className={styles.limitNote}>
+        Limit aufgehoben — die KI antwortet in dieser Unterhaltung ohne Obergrenze.{' '}
+        <LinkButton disabled={control.isPending} onClick={() => setUnlimited(false)}>
+          Limit wieder aktivieren
+        </LinkButton>
+      </div>
+    );
+  }
+
+  const heldBack = responder.pendingReplies.some((p) => p.conversationId === conversationId && p.limitReason === 'conversation');
+  if (limitInfo.streak < limit && !heldBack) return null;
+
+  return (
+    <div className={styles.limitBanner}>
+      <BotBanner
+        title="Limit für diese Unterhaltung erreicht"
+        description={`Die KI hat hier ${limitInfo.streak} von ${limit} Antworten in Folge gesendet. Die nächste Antwort wartet als Vorschlag — bei längeren Gesprächen kannst du das Limit aufheben.`}
+      >
+        <Button variant="secondary" size="sm" loading={control.isPending} disabled={control.isPending} onClick={() => setUnlimited(true)}>
+          Limit aufheben (unbegrenzt)
+        </Button>
+      </BotBanner>
     </div>
   );
 }
@@ -105,30 +148,40 @@ function MessageBubble({ message, isAiSent }: { message: Message; isAiSent?: boo
       <div className={styles.bubbleText}>{message.textShort}</div>
       <span className={styles.bubbleTime}>
         {isAiSent && (
-          <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ display: 'inline', verticalAlign: 'middle', marginRight: '3px' }}>
-            <path d="M12 2a4 4 0 0 1 4 4v2a4 4 0 0 1-8 0V6a4 4 0 0 1 4-4z" /><path d="M9 18h6" /><path d="M10 22h4" /><path d="M12 14v4" />
-          </svg>
+          <UiIcon name="lightbulb" size={10} className={styles.bubbleIcon} />
         )}
-        {formatTimestamp(message.receivedDate)}
+        {formatDayMonthTime(message.receivedDate)}
       </span>
     </div>
   );
 }
 
+function BackButton({ onBack }: { onBack: () => void }) {
+  return (
+    <span className={styles.chatBack}>
+      <Button variant="ghost" size="iconSm" onClick={onBack} title="Zurück" aria-label="Zurück">
+        <UiIcon name="chevronLeft" size={20} />
+      </Button>
+    </span>
+  );
+}
+
 export function ChatView({ conversationId, onBack }: ChatViewProps) {
   const queryClient = useQueryClient();
-  const { data: conv, isLoading, error } = useConversation(conversationId);
+  const { data: conv, isLoading, error, refetch, isRefetching } = useConversation(conversationId);
+  const { stop: stopLoginWindow } = useVncLogin();
+  const blocked = readBlocked(error);
   const sendMessage = useSendMessage();
   const [draft, setDraft] = useState('');
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
-  // When conversation fetch fails (e.g. session expired), re-check messaging status
+  // When conversation fetch fails (e.g. session expired), re-check messaging status; a block is no login problem
   useEffect(() => {
-    if (error) {
+    if (error && !blocked) {
       queryClient.invalidateQueries({ queryKey: ['messaging-status'] });
     }
-  }, [error, queryClient]);
+  }, [error, blocked, queryClient]);
 
   // Auto-scroll to bottom on new messages
   useEffect(() => {
@@ -161,6 +214,26 @@ export function ChatView({ conversationId, onBack }: ChatViewProps) {
     }
   }, [handleSend]);
 
+  if (blocked && !conv) {
+    return (
+      <div className={styles.chat}>
+        {onBack && (
+          <div className={styles.chatHeader}>
+            <BackButton onBack={onBack} />
+          </div>
+        )}
+        <MessagesBlockedNotice
+          blocked={blocked}
+          detail={(error as Error).message}
+          onRetry={() => { void refetch(); }}
+          retrying={isRefetching}
+          onCloseLoginWindow={stopLoginWindow}
+          variant="page"
+        />
+      </div>
+    );
+  }
+
   if (isLoading || !conv) {
     return (
       <div className={styles.chatLoading}>
@@ -172,94 +245,90 @@ export function ChatView({ conversationId, onBack }: ChatViewProps) {
   const contactName = conv.role === 'Seller' ? conv.buyerName : conv.sellerName;
   const messages = conv.messages?.filter(m => m.textShort || m.type === 'INTERACTION_RATING') ?? [];
   const aiTexts = conv.aiSentTexts ?? [];
-  const isAiMessage = (text: string) =>
-    aiTexts.some(ai => ai.startsWith(text) || text.startsWith(ai));
+  const isAiMessage = (text: string) => isAutoSentText(text, aiTexts);
 
   return (
     <div className={styles.chat}>
       {/* Chat header */}
       <div className={styles.chatHeader}>
-        {onBack && (
-          <button className={styles.chatBackBtn} onClick={onBack} title="Zurück">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <polyline points="15 18 9 12 15 6" />
-            </svg>
-          </button>
-        )}
-        <div className={styles.chatHeaderImageWrap}>
-          {conv.adImage && (
-            <img
-              src={adImageUrl(conv.adImage)}
-              alt={conv.adTitle ?? ''}
-              className={styles.chatHeaderImage}
-              onLoad={(e) => { const img = e.target as HTMLImageElement; if (img.naturalWidth <= 1) img.style.display = 'none'; }}
-              onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }}
-            />
-          )}
-          {conv.adStatus === 'DELETED' && (
-            <div className={styles.chatHeaderImageOverlay}>
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M3 6h18M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2" />
-              </svg>
-            </div>
-          )}
-        </div>
+        {onBack && <BackButton onBack={onBack} />}
+        <Thumb
+          variant="header"
+          src={conv.adImage ? adImageUrl(conv.adImage, 'large') : null}
+          alt={conv.adTitle ?? ''}
+          deleted={conv.adStatus === 'DELETED'}
+          failSafe
+        />
         <div className={styles.chatHeaderInfo}>
           <h3 className={styles.chatHeaderName}>{contactName}</h3>
           <span className={styles.chatHeaderAd}>
-            {conv.adStatus === 'DELETED' && <span className={styles.convDeletedLabel}>Gelöscht · </span>}
+            {conv.adStatus === 'DELETED' && <span className="srOnly">Anzeige gelöscht: </span>}
             {conv.adTitle}
             {conv.adPriceInEuroCent > 0 && (
-              <span className={styles.chatHeaderPrice}>
-                {' · '}{formatPrice(conv.adPriceInEuroCent)}
-                {conv.adPriceType === 'NEGOTIABLE' && ' VB'}
-                {conv.adPriceType === 'GIVE_AWAY' && ' Gratis'}
-              </span>
+              <>
+                <MetaSep />
+                <span className={styles.chatHeaderPrice}>
+                  {formatEuroCents(conv.adPriceInEuroCent)}
+                  {conv.adPriceType === 'NEGOTIABLE' && ' VB'}
+                  {conv.adPriceType === 'GIVE_AWAY' && ' Gratis'}
+                </span>
+              </>
             )}
-            {conv.userActionRequired && <span className={styles.chatHeaderAction}> · Aktion nötig</span>}
+            {conv.userActionRequired && <><MetaSep /><span className={styles.chatHeaderAction}>Aktion nötig</span></>}
           </span>
+        </div>
+        <div className={styles.chatHeaderActions}>
+          <ChatAdMenu adId={conv.adId} />
         </div>
       </div>
 
       {/* Messages */}
       <div className={styles.chatMessages}>
-        {messages.map((msg) => (
-          <MessageBubble
-            key={msg.messageId}
-            message={msg}
-            isAiSent={msg.boundness === 'OUTBOUND' && isAiMessage(msg.textShort)}
-          />
+        {messages.map((msg, i) => (
+          <Fragment key={msg.messageId}>
+            {(i === 0 || new Date(messages[i - 1].receivedDate).toDateString() !== new Date(msg.receivedDate).toDateString()) && (
+              <div className={styles.dayDivider}><span className={styles.dayDividerLabel}>{formatDayLabel(msg.receivedDate)}</span></div>
+            )}
+            <MessageBubble
+              message={msg}
+              isAiSent={msg.boundness === 'OUTBOUND' && isAiMessage(msg.textShort)}
+            />
+          </Fragment>
         ))}
         <div ref={messagesEndRef} />
       </div>
 
-      {/* AI Pending Reply */}
+      {/* AI Pending Reply (with the per-conversation limit above it) */}
+      <ConversationLimitBanner conversationId={conversationId} limitInfo={conv.autoReplyLimit} />
       <PendingReplyBanner conversationId={conversationId} />
 
       {/* Input */}
       {conv.adStatus !== 'DELETED' && (
         <div className={styles.chatInput}>
-          <textarea
-            ref={textareaRef}
-            className={styles.chatTextarea}
-            value={draft}
-            onChange={(e) => { setDraft(e.target.value); handleInput(); }}
-            onKeyDown={handleKeyDown}
-            placeholder="Nachricht schreiben..."
-            rows={1}
-          />
-          <button
-            className={styles.chatSendBtn}
-            onClick={handleSend}
-            disabled={!draft.trim() || sendMessage.isPending}
-          >
-            {sendMessage.isPending ? '…' : (
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <line x1="22" y1="2" x2="11" y2="13" />
-                <polygon points="22 2 15 22 11 13 2 9 22 2" />
-              </svg>
-            )}
-          </button>
+          <div className={styles.composer}>
+            <textarea
+              ref={textareaRef}
+              className={styles.chatTextarea}
+              value={draft}
+              onChange={(e) => { setDraft(e.target.value); handleInput(); }}
+              onKeyDown={handleKeyDown}
+              placeholder="Nachricht schreiben..."
+              rows={1}
+            />
+            <div className={styles.composerActions}>
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={handleSend}
+                disabled={!draft.trim() || sendMessage.isPending}
+                aria-label="Senden"
+              >
+                {sendMessage.isPending ? '…' : (
+                  <UiIcon name="sendFeather" />
+                )}
+              </Button>
+            </div>
+          </div>
         </div>
       )}
     </div>

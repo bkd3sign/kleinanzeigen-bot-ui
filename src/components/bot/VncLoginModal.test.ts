@@ -1,5 +1,22 @@
 import { describe, it, expect } from 'vitest';
-import { VNC_HIDDEN_CONTROL_IDS, buildVncDeclutterCss } from './VncLoginModal';
+import { VNC_HIDDEN_CONTROL_IDS, buildVncDeclutterCss, buildBrowserUrl } from './VncLoginModal';
+
+describe('buildBrowserUrl', () => {
+  it('lets the viewer resize the screen for a manual login', () => {
+    expect(buildBrowserUrl('t')).toContain('resize=remote');
+  });
+
+  // A job runs in this browser: shrinking the screen to the modal would drop KA below 768 px (mobile layout).
+  it('keeps the screen size and only scales the picture while a job runs', () => {
+    const url = buildBrowserUrl('t', true);
+    expect(url).toContain('resize=scale');
+    expect(url).not.toContain('resize=remote');
+  });
+
+  it('keeps path (with the token) as the last parameter', () => {
+    expect(buildBrowserUrl('abc', true).endsWith('path=bot-browser/websockify?token=abc')).toBe(true);
+  });
+});
 
 describe('VNC control-bar declutter', () => {
   it('hides the pointless/duplicate buttons but keeps the keyboard toggle', () => {

@@ -1,96 +1,73 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useSearchParams } from 'next/navigation';
+import { useTransitionRouter as useRouter } from '@/hooks/useTransitionRouter';
 import { useAds } from '@/hooks/useAds';
 import { useAiAvailable } from '@/hooks/useAiAvailable';
 import { AdGrid } from '@/components/ads/AdGrid';
-import { AdTable, makeCompare } from '@/components/ads/AdTable';
+import { AdTable, makeCompare, makeIsMissing } from '@/components/ads/AdTable';
 import type { AdSortKey } from '@/components/ads/AdTable';
 import { useAdStats } from '@/hooks/useAdStats';
+import { useReloadAdsAfterSync } from '@/hooks/useReloadAdsAfterSync';
 import { AdListToolbar } from '@/components/ads/AdListToolbar';
-import type { StatusCounts } from '@/components/ads/AdListToolbar';
+import { FILTER_OPTIONS } from '@/components/ads/AdFilterPopover';
 import { AdBulkActions } from '@/components/ads/AdBulkActions';
 import { QuickAiCreate, type QuickAiCreateHandle } from '@/components/ads/QuickAiCreate';
-import { Confetti, PageLoader, useToast } from '@/components/ui';
-import { filterImageFiles, formatRejectMessage } from '@/lib/images/formats';
+import { AppDraftsPanel } from '@/components/ads/AppDraftsPanel';
+import { RetainedOldAdBanner } from '@/components/ads/RetainedOldAdBanner';
+import { Button, ChoiceItem, ChoiceList, Confetti, DropOverlay, EmptyState, Eyebrow, Notice, PageLoader, UiIcon, useToast } from '@/components/ui';
+import { filterImageCandidates, formatRejectMessage } from '@/lib/images/formats';
 import { api } from '@/lib/api/client';
 import type { AdListItem } from '@/types/ad';
 import type { Job } from '@/types/bot';
-import type { SortDir } from '@/hooks/useSort';
-import { isExpiringSoon, isExpired, isReserved } from '@/lib/ads/status';
-import type { StatsResponse } from '@/hooks/useAdStats';
+import { sortItems, type SortDir } from '@/hooks/useSort';
+import { activeCriteriaCount, countStatuses, filterAds, parseListFilter, type AdListFilter } from '@/lib/ads/list-filter';
+import { formatWeekdayDayMonth } from '@/lib/format-date';
 import styles from './ads.module.scss';
 
 type ViewMode = 'grid' | 'table';
 
-function isOnlineOnKA(ad: AdListItem, statsData?: StatsResponse): boolean {
-  const state = ad.id ? statsData?.ads[String(ad.id)]?.state : undefined;
-  return state === 'active' || state === 'paused';
-}
-
-function filterByParams(ads: AdListItem[], status: string | null, category: string | null, statsData?: StatsResponse): AdListItem[] {
-  let result = ads;
-
-  if (status === null) {
-    // Default view: hide inactive ads
-    result = result.filter((a) => a.active !== false);
-  } else if (status === 'all') {
-    // no filter — show everything
-  } else if (status === 'online') {
-    result = result.filter((a) => isOnlineOnKA(a, statsData));
-  } else if (status === 'draft') {
-    result = result.filter((a) => !a.id && !a.is_archived);
-  } else if (status === 'expiring') {
-    result = result.filter((a) => isExpiringSoon(a));
-  } else if (status === 'expired') {
-    result = result.filter((a) => isExpired(a));
-  } else if (status === 'changed') {
-    result = result.filter((a) => a.is_changed);
-  } else if (status === 'orphaned') {
-    result = result.filter((a) => a.is_orphaned);
-  } else if (status === 'reserved') {
-    result = result.filter((a) => isReserved(a, a.id ? statsData?.ads[String(a.id)] : undefined));
-  } else if (status === 'inactive') {
-    result = result.filter((a) => a.active === false);
-  }
-
-  if (category) {
-    result = result.filter((a) => a.category === category);
-  }
-
-  return result;
-}
-
-
 export default function AdsPage() {
   const { data, isLoading } = useAds();
   const { data: statsData } = useAdStats();
+  useReloadAdsAfterSync();
   const { isAiAvailable } = useAiAvailable();
   const { toast } = useToast();
   const router = useRouter();
   const searchParams = useSearchParams();
-  const statusFilter = searchParams.get('status');
-  const categoryFilter = searchParams.get('category');
+  const listFilter = useMemo(() => parseListFilter(new URLSearchParams(searchParams.toString())), [searchParams]);
   const [search, setSearch] = useState('');
   const [tableSortKey, setTableSortKey] = useState<AdSortKey>('title');
   const [tableSortDir, setTableSortDir] = useState<SortDir>('asc');
   const compareFn = useMemo(() => makeCompare(statsData), [statsData]);
+  const isMissing = useMemo(() => makeIsMissing(statsData), [statsData]);
 
   const handleTableSortChange = useCallback((key: AdSortKey, dir: SortDir) => {
     setTableSortKey(key);
     setTableSortDir(dir);
   }, []);
 
-  const handleStatusChange = useCallback((status: string | null) => {
+  // Criteria (category, shipping, price, interval, APR) live in the URL next to the status;
+  // the filter popover applies status + criteria together on „Ergebnisse anzeigen“.
+  const handleApplyFilter = useCallback((next: AdListFilter) => {
     const params = new URLSearchParams(searchParams.toString());
-    if (status === null) {
-      params.delete('status');
-    } else {
-      params.set('status', status);
+    const keys: Record<keyof AdListFilter, string> = {
+      status: 'status', category: 'category', shipping: 'shipping', priceMin: 'price_min', priceMax: 'price_max', interval: 'interval', apr: 'apr', priceDrop: 'price_drop',
+    };
+    for (const [field, param] of Object.entries(keys) as Array<[keyof AdListFilter, string]>) {
+      const value = next[field];
+      if (value === null || value === undefined) params.delete(param);
+      else params.set(param, String(value));
     }
     router.replace(`?${params.toString()}`);
   }, [router, searchParams]);
+  const handleStatusChange = useCallback(
+    (status: string | null) => handleApplyFilter({ ...listFilter, status }),
+    [handleApplyFilter, listFilter],
+  );
+
+  const handleResetFilter = useCallback(() => router.replace('?'), [router]);
   const [view, setView] = useState<ViewMode>(() => {
     if (typeof window !== 'undefined') {
       return (localStorage.getItem('adListView') as ViewMode) || 'grid';
@@ -116,41 +93,47 @@ export default function AdsPage() {
     }
   }, [isLoading]);
 
+  // A legacy shim rewrote files during this load — tell the user once.
+  const legacyNotes = data?.legacy_notes;
+  useEffect(() => {
+    for (const note of legacyNotes ?? []) toast('info', note);
+  }, [legacyNotes, toast]);
+
   const allAds = useMemo(() => data?.ads ?? [], [data?.ads]);
 
-  const statusCounts = useMemo<StatusCounts>(() => ({
-    active: allAds.filter((a) => a.active !== false).length,
-    all: allAds.length,
-    online: allAds.filter((a) => isOnlineOnKA(a, statsData)).length,
-    draft: allAds.filter((a) => !a.id && !a.is_archived).length,
-    reserved: allAds.filter((a) => isReserved(a, a.id ? statsData?.ads[String(a.id)] : undefined)).length,
-    inactive: allAds.filter((a) => a.active === false).length,
-    expired: allAds.filter((a) => isExpired(a)).length,
-    orphaned: allAds.filter((a) => a.is_orphaned).length,
-    expiring: allAds.filter((a) => isExpiringSoon(a)).length,
-    changed: allAds.filter((a) => a.is_changed).length,
-  }), [allAds, statsData]);
+  const statusCounts = useMemo(() => countStatuses(allAds, statsData), [allAds, statsData]);
 
-  // Status + category filter (before search/sort) — base for filteredAds
+  // Status + criteria (before search/sort) — base for filteredAds
   const statusFilteredAds = useMemo(
-    () => filterByParams(allAds, statusFilter, categoryFilter, statsData),
-    [allAds, statusFilter, categoryFilter, statsData],
+    () => filterAds(allAds, listFilter, statsData),
+    [allAds, listFilter, statsData],
+  );
+
+  // Options of the criteria selects: only values the ads actually use (category → number of ads).
+  const categoryOptions = useMemo(() => {
+    const counts: Record<string, number> = {};
+    for (const a of allAds) if (a.category) counts[a.category] = (counts[a.category] ?? 0) + 1;
+    return counts;
+  }, [allAds]);
+  const intervalOptions = useMemo(
+    () => [...new Set(allAds.map((a) => a.republication_interval).filter((d): d is number => typeof d === 'number'))].sort((a, b) => a - b),
+    [allAds],
+  );
+  const hasCriteria = activeCriteriaCount(listFilter) > 0;
+
+  const matchesSearch = useCallback((a: AdListItem) => {
+    const query = search.toLowerCase();
+    return !query || !!a.title?.toLowerCase().includes(query) || !!a.category?.toLowerCase().includes(query);
+  }, [search]);
+
+  // Result count of a not yet applied popover filter („Ergebnisse anzeigen (N)“)
+  const countForFilter = useCallback(
+    (f: AdListFilter) => filterAds(allAds, f, statsData).filter(matchesSearch).length,
+    [allAds, statsData, matchesSearch],
   );
 
   const filteredAds = useMemo(() => {
-    const query = search.toLowerCase();
-    let filtered = query
-      ? statusFilteredAds.filter(
-          (a) =>
-            a.title?.toLowerCase().includes(query) ||
-            a.category?.toLowerCase().includes(query),
-        )
-      : statusFilteredAds;
-    const copy = [...filtered];
-    copy.sort((a, b) => {
-      const cmp = compareFn(a, b, tableSortKey);
-      return tableSortDir === 'asc' ? cmp : -cmp;
-    });
+    const copy = sortItems(statusFilteredAds.filter(matchesSearch), tableSortKey, tableSortDir, compareFn, isMissing);
     // In select mode, keep selected ads visible even if they'd be filtered out —
     // so their row highlight doesn't silently disappear after a status change.
     if (selectMode && selectedFiles.size > 0) {
@@ -159,13 +142,16 @@ export default function AdsPage() {
       if (pinned.length > 0) return [...copy, ...pinned];
     }
     return copy;
-  }, [statusFilteredAds, search, tableSortKey, tableSortDir, compareFn, selectMode, selectedFiles, allAds]);
+  }, [statusFilteredAds, matchesSearch, tableSortKey, tableSortDir, compareFn, isMissing, selectMode, selectedFiles, allAds]);
+  const visibleOrder = useMemo(() => filteredAds.map((a) => a.file), [filteredAds]);
 
+  // Ticking a card (hover check or select mode) enters selection; unticking the last one leaves it.
   const handleSelect = useCallback((file: string) => {
     setSelectedFiles((prev) => {
       const next = new Set(prev);
       if (next.has(file)) next.delete(file);
       else next.add(file);
+      setSelectMode(next.size > 0);
       return next;
     });
   }, []);
@@ -175,16 +161,15 @@ export default function AdsPage() {
     setSelectMode(false);
   }, []);
 
+  const allVisibleSelected = filteredAds.length > 0 && filteredAds.every((a) => selectedFiles.has(a.file));
+  const handleSelectAll = useCallback(() => {
+    setSelectedFiles(new Set(filteredAds.map((a) => a.file)));
+    setSelectMode(true);
+  }, [filteredAds]);
+
   const handleViewChange = useCallback((v: ViewMode) => {
     setView(v);
     localStorage.setItem('adListView', v);
-  }, []);
-
-  const handleToggleSelectMode = useCallback(() => {
-    setSelectMode((prev) => {
-      if (prev) setSelectedFiles(new Set());
-      return !prev;
-    });
   }, []);
 
   const handleGlobalDragEnter = useCallback((e: React.DragEvent) => {
@@ -211,7 +196,7 @@ export default function AdsPage() {
     // Skip addFiles when drop landed inside QuickAiCreate — it handles files itself
     const insideQuickAi = !!(e.target as HTMLElement).closest('[data-quickai]');
     if (!insideQuickAi) {
-      const { accepted, rejected } = filterImageFiles(Array.from(e.dataTransfer.files));
+      const { accepted, rejected } = filterImageCandidates(Array.from(e.dataTransfer.files));
       if (rejected.length > 0) toast('error', formatRejectMessage(rejected));
       if (accepted.length > 0 && quickAiRef.current) {
         quickAiRef.current.addFiles(accepted);
@@ -244,78 +229,60 @@ export default function AdsPage() {
       onDragOver={handleGlobalDragOver}
       onDrop={handleGlobalDrop}
     >
-      {dragOver && (
-        <div className={styles.dropOverlay}>
-          <div className={styles.dropOverlayContent}>
-            <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-              <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
-              <circle cx="8.5" cy="8.5" r="1.5" />
-              <polyline points="21 15 16 10 5 21" />
-            </svg>
-            <span>Bilder hier ablegen</span>
+      {dragOver && <DropOverlay />}
+      {/* Page head: title + counter left, AI composer right */}
+      {allAds.length > 0 && (
+        <section className={styles.pageHead}>
+          <div className={styles.pageTitleBlock}>
+            <Eyebrow>{filteredAds.length} {filteredAds.length === 1 ? 'Anzeige' : 'Anzeigen'}</Eyebrow>
+            <h2 className={styles.pageTitle}>
+              {listFilter.status === null ? 'Aktive Anzeigen' : FILTER_OPTIONS.find((o) => o.value === listFilter.status)?.label ?? 'Anzeigen'}
+            </h2>
+            <p className={styles.pageSubtitle}>Automatische Preisreduzierung, Intervall-Aktualisierung und Status deiner Anzeigen</p>
           </div>
-        </div>
+          <div className={styles.pageComposer}>
+            <QuickAiCreate ref={quickAiRef} />
+          </div>
+        </section>
       )}
-      <QuickAiCreate ref={quickAiRef} />
+      <AppDraftsPanel />
 
       {allAds.length === 0 ? (
-        /* Empty state matching legacy design exactly */
-        <div className={styles.emptyState}>
-          {/* Monitor SVG icon */}
-          <div className={styles.emptyIcon}>
-            <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-              <rect x="2" y="3" width="20" height="14" rx="2" ry="2" />
-              <line x1="8" y1="21" x2="16" y2="21" />
-              <line x1="12" y1="17" x2="12" y2="21" />
-            </svg>
-          </div>
-          <h3 className={styles.emptyTitle}>Noch keine Anzeigen</h3>
-          <p className={styles.emptyMessage}>Starte mit einer der folgenden Optionen:</p>
-
+        <EmptyState
+          icon={<UiIcon name="monitor" size={null} strokeWidth={1.75} />}
+          title="Noch keine Anzeigen"
+          message="Starte mit einer der folgenden Optionen:"
+          action={
           <div className={styles.emptyActions}>
-            {/* AI create — only when API key is configured */}
-            {isAiAvailable && (
-              <button className={styles.actionCard} onClick={() => router.push('/ads/ai')}>
-                <div className={styles.actionIcon}>
-                  <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
-                  </svg>
-                </div>
-                <div className={styles.actionTitle}>Mit KI erstellen</div>
-                <div className={styles.actionDesc}>KI füllt alle Felder aus</div>
-              </button>
-            )}
-
-            {/* Download all */}
-            <button
-              className={styles.actionCard}
-              onClick={handleDownloadAll}
-              disabled={downloading}
-            >
-              <div className={styles.actionIcon}>
-                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                  <polyline points="7 10 12 15 17 10" />
-                  <line x1="12" y1="15" x2="12" y2="3" />
-                </svg>
-              </div>
-              <div className={styles.actionTitle}>Alle herunterladen</div>
-              <div className={styles.actionDesc}>Bestehende Anzeigen importieren</div>
-            </button>
-
-            {/* Manual create */}
-            <button className={styles.actionCard} onClick={() => router.push('/ads/new')}>
-              <div className={styles.actionIcon}>
-                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
-                  <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
-                </svg>
-              </div>
-              <div className={styles.actionTitle}>Manuell erstellen</div>
-              <div className={styles.actionDesc}>Alle Felder selbst ausfüllen</div>
-            </button>
+            <ChoiceList>
+              {/* Download all */}
+              <ChoiceItem
+                icon={<UiIcon name="download" size={20} />}
+                title="Alle herunterladen"
+                description="Bestehende Anzeigen importieren"
+                onClick={handleDownloadAll}
+                disabled={downloading}
+              />
+              {/* Manual create */}
+              <ChoiceItem
+                icon={<UiIcon name="edit" size={20} />}
+                title="Manuell erstellen"
+                description="Alle Felder selbst ausfüllen"
+                onClick={() => router.push('/ads/new')}
+              />
+              {/* AI create — only when API key is configured */}
+              {isAiAvailable && (
+                <ChoiceItem
+                  icon={<UiIcon name="sparkle" size={20} />}
+                  title="Mit KI erstellen"
+                  description="KI füllt alle Felder aus"
+                  onClick={() => router.push('/ads/ai')}
+                />
+              )}
+            </ChoiceList>
           </div>
-        </div>
+          }
+        />
       ) : (
         <>
           <AdListToolbar
@@ -323,25 +290,45 @@ export default function AdsPage() {
             onSearchChange={setSearch}
             view={view}
             onViewChange={handleViewChange}
-            selectMode={selectMode}
-            onToggleSelectMode={handleToggleSelectMode}
-            totalCount={allAds.length}
-            filteredCount={filteredAds.length}
-            statusFilter={statusFilter}
-            onStatusChange={handleStatusChange}
+            filter={listFilter}
             statusCounts={statusCounts}
+            onApplyFilter={handleApplyFilter}
+            countForFilter={countForFilter}
+            sortKey={tableSortKey}
+            sortDir={tableSortDir}
+            onSortChange={handleTableSortChange}
+            categories={categoryOptions}
+            intervals={intervalOptions}
           />
+          <RetainedOldAdBanner className={styles.listNotice} />
+          {listFilter.priceDrop && (
+            <Notice
+              tone="info"
+              compact
+              className={styles.listNotice}
+              title={`Preissenkung am ${formatWeekdayDayMonth(`${listFilter.priceDrop}T12:00:00`)}`}
+              actions={<Button variant="secondary" size="sm" onClick={() => handleApplyFilter({ ...listFilter, priceDrop: null })}>Filter entfernen</Button>}
+            >
+              Nur Anzeigen, deren Preis an diesem Tag automatisch sinkt (aus der Preisprojektion im Dashboard).
+            </Notice>
+          )}
           {filteredAds.length === 0 && search ? (
-            <div className={styles.emptyState}>
-              <div className={styles.emptyIcon}>
-                <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-                  <circle cx="11" cy="11" r="8" />
-                  <line x1="21" y1="21" x2="16.65" y2="16.65" />
-                </svg>
-              </div>
-              <h3 className={styles.emptyTitle}>Keine Ergebnisse</h3>
-              <p className={styles.emptyMessage}>Keine Anzeigen gefunden für {'„'}{search}{'“'}</p>
-            </div>
+            <EmptyState
+              icon={<UiIcon name="search" size={null} strokeWidth={1.75} />}
+              title="Keine Ergebnisse"
+              message={`Keine Anzeige passt zu „${search}“. Prüfe die Schreibweise oder suche nach einem anderen Begriff.`}
+              action={<Button variant="secondary" onClick={() => setSearch('')}>Suche leeren</Button>}
+            />
+          ) : filteredAds.length === 0 ? (
+            <EmptyState
+              icon={<UiIcon name="filter" size={null} strokeWidth={1.75} />}
+              title="Keine Anzeigen für diesen Filter"
+              message="Keine Anzeige passt zu Status und Kriterien. Passe den Filter an oder setze ihn zurück."
+              // Recovery actions (back to a full list) are secondary, like the search reset; primary is for creating something
+              action={listFilter.status === null && !hasCriteria
+                ? <Button variant="secondary" onClick={() => handleStatusChange('all')}>Alle Anzeigen zeigen</Button>
+                : <Button variant="secondary" onClick={handleResetFilter}>Filter zurücksetzen</Button>}
+            />
           ) : view === 'grid' ? (
             <AdGrid ads={filteredAds} selectedFiles={selectedFiles} onSelect={handleSelect} selectMode={selectMode} />
           ) : (
@@ -356,7 +343,14 @@ export default function AdsPage() {
             />
           )}
           {selectMode && selectedFiles.size > 0 && (
-            <AdBulkActions selectedFiles={selectedFiles} ads={allAds} onClear={clearSelection} />
+            <AdBulkActions
+              selectedFiles={selectedFiles}
+              ads={allAds}
+              order={visibleOrder}
+              onClear={clearSelection}
+              allSelected={allVisibleSelected}
+              onSelectAll={handleSelectAll}
+            />
           )}
         </>
       )}

@@ -5,9 +5,34 @@ export const ALLOWED_IMAGE_EXTENSIONS = new Set(['.jpg', '.jpeg', '.png', '.gif'
 export const MAX_AD_IMAGES = 20;
 // The AI vision model analyzes at most this many images (extra staged images are still saved).
 export const MAX_AI_IMAGES = 10;
+// Per-file upload cap, enforced by the upload route and checked client-side for GIFs.
+export const MAX_UPLOAD_SIZE = 10 * 1024 * 1024;
 
+// Formats a browser can hand us that the normalizer converts to JPEG (or keeps, for GIF).
+// Wider than ALLOWED_IMAGE_EXTENSIONS, which describes what the bot accepts after normalizing.
+const CANDIDATE_IMAGE_EXTENSIONS = new Set(['.jpg', '.jpeg', '.png', '.gif', '.heic', '.heif', '.webp', '.avif', '.bmp']);
+
+/** What a user may pick or drop (the message lists these, not the narrower bot formats: the rest is converted on the device). */
 export function allowedFormatsLabel(): string {
-  return [...ALLOWED_IMAGE_EXTENSIONS].map(e => e.slice(1).toUpperCase()).join(', ');
+  return [...CANDIDATE_IMAGE_EXTENSIONS].map(e => e.slice(1).toUpperCase()).join(', ');
+}
+
+/** True for anything the normalizer should try: any `image/*` MIME or a known image extension. */
+export function isImageCandidate(file: File): boolean {
+  if (file.type.startsWith('image/')) return true;
+  const ext = file.name.includes('.') ? file.name.slice(file.name.lastIndexOf('.')).toLowerCase() : '';
+  return CANDIDATE_IMAGE_EXTENSIONS.has(ext);
+}
+
+/** Pre-normalization filter: split files into normalizer candidates and non-images (by name). */
+export function filterImageCandidates(files: File[]): { accepted: File[]; rejected: string[] } {
+  const accepted: File[] = [];
+  const rejected: string[] = [];
+  for (const file of files) {
+    if (isImageCandidate(file)) accepted.push(file);
+    else rejected.push(file.name);
+  }
+  return { accepted, rejected };
 }
 
 export function filterImageFiles(files: File[]): { accepted: File[]; rejected: string[] } {

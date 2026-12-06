@@ -1,3 +1,5 @@
+import { readFileSync } from 'fs';
+import { join } from 'path';
 import { describe, it, expect } from 'vitest';
 import { computeContentHash, stableStringify, prune } from '../content-hash';
 
@@ -80,7 +82,7 @@ describe('prune', () => {
 
 describe('computeContentHash', () => {
   it('matches Python bot hash for minimal ad (upstream test vector)', () => {
-    // From upstream test_ad_model.py: test_update_content_hash
+    // Test vector of the Python bot's content hash for a minimal ad
     const ad = {
       id: '123456789',
       title: 'Test Ad Title',
@@ -107,6 +109,19 @@ describe('computeContentHash', () => {
     };
     // Hash should be identical regardless of metadata
     expect(computeContentHash(base)).toBe(computeContentHash(withMeta));
+  });
+
+  it('ignores images_hash, online_state and expires_on like the bot', () => {
+    const ad = { title: 'Test Ad Title', category: '160', description: 'Test Description' };
+    const withManaged = { ...ad, images_hash: 'x', online_state: 'active', expires_on: '2026-12-25' };
+    expect(computeContentHash(withManaged)).toBe(computeContentHash(ad));
+  });
+
+  it('matches the hash the real latest bot wrote', () => {
+    const fixture = JSON.parse(
+      readFileSync(join(__dirname, 'fixtures', 'real-bot-hash.json'), 'utf8'),
+    ) as { ad: Record<string, unknown>; content_hash: string };
+    expect(computeContentHash(fixture.ad)).toBe(fixture.content_hash);
   });
 
   it('excludes null/undefined values', () => {

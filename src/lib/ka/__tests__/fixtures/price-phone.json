@@ -1,0 +1,209 @@
+{
+ "request": {
+  "title": "Smartphone mit Zubehör",
+  "categoryId": 173,
+  "attributes": {
+   "handy_telekom.art": "apple"
+  },
+  "posterType": "PRIVATE"
+ },
+ "answer": {
+  "recommendedPrice": 287,
+  "minTypicalRange": 247,
+  "maxTypicalRange": 338,
+  "priceRange": [
+   {
+    "count": 2,
+    "price": 239
+   },
+   {
+    "count": 6,
+    "price": 252
+   },
+   {
+    "count": 1,
+    "price": 259
+   },
+   {
+    "count": 3,
+    "price": 266
+   },
+   {
+    "count": 1,
+    "price": 273
+   },
+   {
+    "count": 3,
+    "price": 279
+   },
+   {
+    "count": 2,
+    "price": 286
+   },
+   {
+    "count": 8,
+    "price": 293
+   },
+   {
+    "count": 8,
+    "price": 300
+   },
+   {
+    "count": 0,
+    "price": 307
+   },
+   {
+    "count": 3,
+    "price": 313
+   },
+   {
+    "count": 9,
+    "price": 320
+   },
+   {
+    "count": 3,
+    "price": 327
+   },
+   {
+    "count": 2,
+    "price": 334
+   },
+   {
+    "count": 4,
+    "price": 341
+   },
+   {
+    "count": 0,
+    "price": 347
+   },
+   {
+    "count": 14,
+    "price": 354
+   },
+   {
+    "count": 4,
+    "price": 361
+   },
+   {
+    "count": 0,
+    "price": 368
+   },
+   {
+    "count": 4,
+    "price": 375
+   }
+  ],
+  "ads": [
+   {
+    "title": "Smartphone mit Zubehör 1",
+    "price": 239,
+    "creationDate": "23.11.2026",
+    "locationCity": "Musterstadt",
+    "attributes": [
+     {
+      "handy_telekom.condition_s": "Defekt"
+     }
+    ]
+   },
+   {
+    "title": "Smartphone mit Zubehör 2",
+    "price": 259,
+    "creationDate": "21.11.2026",
+    "locationCity": "Beispielhausen",
+    "attributes": [
+     {
+      "handy_telekom.condition_s": "Gut"
+     }
+    ]
+   },
+   {
+    "title": "Smartphone mit Zubehör 3",
+    "price": 280,
+    "creationDate": "22.9.2026",
+    "locationCity": "Probeburg",
+    "attributes": [
+     {
+      "handy_telekom.condition_s": "Gut"
+     }
+    ]
+   },
+   {
+    "title": "Smartphone mit Zubehör 4",
+    "price": 290,
+    "creationDate": "19.10.2026",
+    "locationCity": "Testdorf",
+    "attributes": [
+     {
+      "handy_telekom.condition_s": "Sehr Gut"
+     }
+    ]
+   },
+   {
+    "title": "Smartphone mit Zubehör 5",
+    "price": 300,
+    "creationDate": "1.11.2026",
+    "locationCity": "Demostadt",
+    "attributes": [
+     {
+      "handy_telekom.condition_s": "Sehr Gut"
+     }
+    ]
+   },
+   {
+    "title": "Smartphone mit Zubehör 6",
+    "price": 320,
+    "creationDate": "15.11.2026",
+    "locationCity": "Musterstadt",
+    "attributes": [
+     {
+      "handy_telekom.condition_s": "Sehr Gut"
+     }
+    ]
+   },
+   {
+    "title": "Smartphone mit Zubehör 7",
+    "price": 330,
+    "creationDate": "23.11.2026",
+    "locationCity": "Beispielhausen",
+    "attributes": [
+     {
+      "handy_telekom.condition_s": "Sehr Gut"
+     }
+    ]
+   },
+   {
+    "title": "Smartphone mit Zubehör 8",
+    "price": 349,
+    "creationDate": "1.11.2026",
+    "locationCity": "Probeburg",
+    "attributes": [
+     {
+      "handy_telekom.condition_s": "Gut"
+     }
+    ]
+   },
+   {
+    "title": "Smartphone mit Zubehör 9",
+    "price": 350,
+    "creationDate": "2.11.2026",
+    "locationCity": "Testdorf",
+    "attributes": [
+     {
+      "handy_telekom.condition_s": "Sehr Gut"
+     }
+    ]
+   },
+   {
+    "title": "Smartphone mit Zubehör 10",
+    "price": 375,
+    "creationDate": "Gestern 19:25",
+    "locationCity": "Demostadt",
+    "attributes": [
+     {
+      "handy_telekom.condition_s": "Gut"
+     }
+    ]
+   }
+  ]
+ }
+}

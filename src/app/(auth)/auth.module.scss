@@ -10,36 +10,50 @@
 
 .authCard {
   width: 100%;
-  max-width: 380px;
-  padding: var(--space-6);
+  max-width: var(--size-420);
+  padding: var(--space-8);
   background: var(--bg-elevated);
   border: 1px solid var(--border-color);
-  border-radius: var(--radius-xl);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card-rest);
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: var(--space-4);
-  animation: cardSlideUp 400ms var(--ease-out) both;
+  gap: var(--space-3);
+  animation: cardSlideUp var(--duration-slower-plus) var(--ease-out) both;
 }
 
-.authLogo {
-  width: 56px;
-  height: 56px;
-  border-radius: var(--radius-lg);
-  background: var(--accent);
-  color: var(--accent-text);
-  display: flex;
+.authEyebrow {
+  display: inline-flex;
   align-items: center;
-  justify-content: center;
-  font-size: var(--font-size-xl);
-  font-weight: var(--font-bold);
-  animation: bounceIn 500ms var(--ease-out) var(--duration-instant) both, logoFloat 3s ease-in-out var(--duration-long) infinite;
+  gap: var(--space-1-5);
+  padding: var(--space-0-5) var(--space-2-5);
+  border-radius: var(--radius-full);
+  background: var(--accent-muted);
+  color: var(--accent);
+  font-size: var(--font-size-2xs);
+  font-weight: var(--font-semibold);
+  letter-spacing: var(--tracking-normal);
+  text-transform: uppercase;
+}
+
+.authEyebrowDot {
+  width: var(--space-1-5);
+  height: var(--space-1-5);
+  border-radius: var(--radius-full);
+  background: var(--accent);
+}
+
+/* Sign-in logo: bounces in, then floats */
+.authLogo {
+  animation: bounceIn var(--duration-intro) var(--ease-out) var(--duration-instant) both, logoFloat var(--duration-float) ease-in-out var(--duration-long) infinite;
 }
 
 .authTitle {
   margin: 0;
-  font-size: var(--font-size-xl);
-  font-weight: var(--font-semibold);
+  font-size: var(--font-size-2xl);
+  font-weight: var(--font-extrabold);
+  letter-spacing: var(--tracking-display);
   color: var(--text-primary);
 }
 
@@ -62,14 +76,15 @@
   margin-top: var(--space-4);
 }
 
+/* Error that belongs to no field (invite link, network): box above the form; field errors sit under their field */
 .authError {
   width: 100%;
-  padding: var(--space-3);
+  padding: var(--space-3) var(--space-3-5);
   background: var(--red-muted);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-xl);
   color: var(--red);
   font-size: var(--font-size-sm);
-  animation: shake 400ms var(--ease-out), errorSlideIn 250ms var(--ease-out);
+  animation: shake var(--duration-slower-plus) var(--ease-out), errorSlideIn var(--duration-base) var(--ease-out);
 }
 
 .authMessage {
@@ -79,30 +94,7 @@
   margin: 0;
 }
 
-.authCheckbox {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  cursor: pointer;
-  font-size: var(--font-size-sm);
-  color: var(--text-secondary);
-  user-select: none;
-  margin-top: calc(var(--space-1) * -1);
-
-  input[type='checkbox'] {
-    width: 16px;
-    height: 16px;
-    accent-color: var(--accent);
-    cursor: pointer;
-    flex-shrink: 0;
-  }
-}
-
-.authLink {
-  color: var(--accent);
-  text-decoration: none;
-
-  &:hover {
-    text-decoration: underline;
-  }
+/* Stay-signed-in checkbox under the password field: the form gap plus 4px, 20px in all */
+.authRemember {
+  margin-top: var(--space-1);
 }

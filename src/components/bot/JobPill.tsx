@@ -2,24 +2,22 @@
 
 import { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import { useJobs, useCancelJob } from '@/hooks/useJobs';
+import { useRefreshOnJobFinish } from '@/hooks/useRefreshOnJobFinish';
 import { useAuth } from '@/hooks/useAuth';
 import { JobOutputModal } from './JobOutputModal';
-import { Badge, showConfirm, useToast } from '@/components/ui';
+import { Badge, Button, CloseButton, IconTile, TextLink, UiIcon, showConfirm, useToast } from '@/components/ui';
+import type { IconTileTone } from '@/components/ui/IconTile/IconTile';
 import { jobStatusShortLabel } from '@/lib/bot/job-status';
-import Link from 'next/link';
+import { formatDayMonthTime } from '@/lib/format-date';
 import styles from './JobPill.module.scss';
 import { useGuiUpdateCheck } from '@/hooks/useGuiUpdateCheck';
 import { useAboutModal } from '@/contexts/AboutModalContext';
-
-function formatTime(iso: string): string {
-  return new Date(iso).toLocaleString('de-DE', {
-    day: '2-digit', month: '2-digit',
-    hour: '2-digit', minute: '2-digit',
-  });
-}
+import { usePillClearance } from '@/hooks/usePillClearance';
 
 export function JobPill() {
   const { data } = useJobs();
+  // JobPill is always mounted in the AppShell — the single place that watches job ends.
+  useRefreshOnJobFinish(data?.jobs);
   const { user } = useAuth();
   const [expanded, setExpanded] = useState(false);
   const [selectedJobId, setSelectedJobId] = useState<string | null>(null);
@@ -28,6 +26,7 @@ export function JobPill() {
     return null;
   });
   const wrapperRef = useRef<HTMLDivElement>(null);
+  const pillRef = useRef<HTMLButtonElement & HTMLDivElement>(null);
   const cancelJob = useCancelJob();
   const { toast } = useToast();
   const isAdmin = user?.role === 'admin';
@@ -41,6 +40,8 @@ export function JobPill() {
       `Soll der Job „${command}“ wirklich abgebrochen werden?`,
       'Abbrechen',
       'Zurück',
+      undefined,
+      'dangerSolid',
     );
     if (confirmed) {
       try {
@@ -97,6 +98,7 @@ export function JobPill() {
 
   // Jobs take priority; the update state fills the same slot when idle.
   const showUpdate = !hasJobs && updateVisible;
+  usePillClearance(pillRef, hasJobs || showUpdate, hasJobs ? 'jobs' : 'update');
 
   if (!hasJobs && !showUpdate) return null;
 
@@ -104,32 +106,32 @@ export function JobPill() {
   if (showUpdate && latestVersion) {
     return (
       <div className={styles.tracker}>
-        <div className={`${styles.pill} ${styles.pillUpdate}`}>
-          <button className={styles.updateBody} onClick={openAbout} title="Details anzeigen">
-            <span className={`${styles.dot} ${styles.dotUpdate}`} />
-            <span>Update verfügbar</span>
-            <span className={styles.updateVersion}>v{latestVersion}</span>
-          </button>
-          <button className={styles.updateClose} aria-label="Ausblenden" onClick={dismissUpdate}>×</button>
+        <div ref={pillRef} className={`${styles.pill} ${styles.pillUpdate}`}>
+          <Button variant="bare" className={styles.updateBody} onClick={openAbout} title="Details anzeigen">
+            <IconTile size="sm" tone="accent" round><span className={styles.dot} /></IconTile>
+            <span className={styles.pillText}>
+              <span className={styles.pillTitle}>Update verfügbar</span>
+              <span className={styles.pillSub}>Version {latestVersion}</span>
+            </span>
+          </Button>
+          <CloseButton size="sm" aria-label="Ausblenden" onClick={dismissUpdate} />
         </div>
       </div>
     );
   }
 
-  // Dot class
-  const dotClass = running > 0
-    ? styles.dot
-    : waitingForUser > 0
-      ? `${styles.dot} ${styles.dotWarning}`
-      : mfaRequired > 0
-      ? `${styles.dot} ${styles.dotWarning}`
-      : loginRequired > 0
-        ? `${styles.dot} ${styles.dotWarning}`
-        : failed > 0
-          ? `${styles.dot} ${styles.dotFailed}`
-          : withErrors > 0
-            ? `${styles.dot} ${styles.dotWarning}`
-            : `${styles.dot} ${styles.dotDone}`;
+  // Status colour of the tile: running orange, user action or partial errors yellow, failed red, done green
+  const tone: IconTileTone = running > 0
+    ? 'accent'
+    : waitingForUser + mfaRequired + loginRequired > 0
+      ? 'warning'
+      : failed > 0
+        ? 'danger'
+        : withErrors > 0
+          ? 'warning'
+          : 'success';
+  // Second line: the command of the job the title is about
+  const subject = recentJobs.find((j) => (running > 0 ? j.status === 'running' : true));
 
   // Pill text
   const pillText = running > 0
@@ -153,9 +155,9 @@ export function JobPill() {
         {expanded && (
           <div className={styles.panel}>
             <div className={styles.panelHeader}>
-              <span className={styles.panelTitle}>Jobs</span>
-              <button
-                className={styles.panelClose}
+              <span className={styles.panelTitle}>Aufträge</span>
+              <CloseButton
+                size="sm"
                 onClick={(e) => {
                   e.stopPropagation();
                   setExpanded(false);
@@ -164,7 +166,7 @@ export function JobPill() {
                     sessionStorage.setItem('job-pill-dismissed', newestJobId);
                   }
                 }}
-              >×</button>
+              />
             </div>
             <div className={styles.panelList}>
               {recentJobs.map((job) => (
@@ -192,33 +194,47 @@ export function JobPill() {
                     <div className={styles.itemCmd}>{job.command}</div>
                     <div className={styles.itemTime}>
                       {isAdmin && job.user_id ? `${job.user_label || job.user_id} · ` : ''}
-                      {formatTime(job.started_at)}
+                      {formatDayMonthTime(job.started_at)}
                     </div>
                   </div>
                   {job.status === 'running' && (
-                    <button
-                      className={styles.cancelBtn}
+                    <Button
+                      variant="danger"
+                      size="iconSm"
+                      aria-label="Abbrechen"
                       onClick={(e) => handleCancel(job.job_id, job.command, e)}
-                    >×</button>
+                    ><UiIcon name="close" size={14} /></Button>
                   )}
                 </div>
               ))}
             </div>
             {isAdmin && (
               <div className={styles.panelFooter}>
-                <Link href="/logs" className={styles.footerLink} onClick={() => setExpanded(false)}>
-                  Alle anzeigen →
-                </Link>
+                <TextLink href="/logs" tone="muted" onClick={() => setExpanded(false)}>Alle Aufträge in den Logs</TextLink>
               </div>
             )}
           </div>
         )}
 
         {/* Pill */}
-        <button className={`${styles.pill}${running > 0 ? ` ${styles.pillRunning}` : ''}`} onClick={() => setExpanded(!expanded)}>
-          <span className={dotClass} />
-          <span>{pillText}</span>
-        </button>
+        <Button
+          variant="bare"
+          ref={pillRef}
+          className={`${styles.pill}${running > 0 ? ` ${styles.pillRunning}` : ''}`}
+          onClick={() => setExpanded(!expanded)}
+          aria-expanded={expanded}
+        >
+          <IconTile size="sm" tone={tone} round>
+            <span className={`${styles.dot}${running > 0 ? ` ${styles.dotPulse}` : ''}`} />
+          </IconTile>
+          <span className={styles.pillText}>
+            <span className={styles.pillTitle}>{pillText}</span>
+            {subject && <span className={styles.pillSub}>{subject.command}</span>}
+          </span>
+          <span className={`${styles.chevron} ${expanded ? styles.chevronOpen : ''}`} aria-hidden="true">
+            <UiIcon name="chevronDown" size={12} />
+          </span>
+        </Button>
       </div>
 
       {selectedJobId && (

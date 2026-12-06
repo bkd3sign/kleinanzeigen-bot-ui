@@ -1,101 +1,40 @@
-/* Log Viewer - terminal-style, matches legacy .logViewer */
+/* Log viewer: head, round-pill toolbar, fullscreen overlay around the shared LogTerminal */
 
 .wrapper {
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
+  gap: var(--space-3);
 }
 
 .toolbar {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   flex-wrap: wrap;
-  gap: var(--space-2) var(--space-3);
-}
-
-.toolbarLeft {
-  flex: 1;
-  min-width: 0;
-
-  // Remove formGroup margin inside toolbar
-  > div {
-    margin-bottom: 0;
-  }
-}
-
-.toolbarRight {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  flex-shrink: 0;
-}
-
-// .toggleBtn + .toggleBtnClose are shared global classes (src/styles/globals.css).
-.toggleBtnActive {
-  background-color: var(--accent-muted);
-  border-color: var(--accent);
-  color: var(--accent);
-}
-
-/* Terminal container */
-.terminal {
-  display: flex;
-  flex-direction: column;
-  background-color: var(--bg-terminal);
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-lg);
-  overflow: hidden;
-  height: calc(100vh - var(--header-height) - var(--space-12) - var(--space-12) - 60px);
-  min-height: 400px;
-}
-
-.terminalBody {
-  flex: 1;
-  overflow-y: auto;
-  padding: var(--space-4);
-  font-family: var(--font-mono);
-  font-size: var(--font-size-xs);
-  line-height: var(--leading-normal);
-  white-space: pre-wrap;
-  word-break: break-word;
-  overflow-wrap: anywhere;
-  color: var(--on-overlay-soft);
-
-  // Terminal always has a dark background — force readable selection regardless of OS theme
-  ::selection {
-    background: var(--text-selection-bg);
-    color: var(--on-overlay);
-  }
-}
-
-.line {
-  display: flex;
   gap: var(--space-3);
-  padding: var(--space-px) 0;
-  border-bottom: 1px solid var(--border-overlay-soft);
 }
 
-.highlight {
-  background: var(--yellow);
-  color: var(--on-bright);
-  border-radius: var(--space-0-5);
-  padding: 0 var(--space-px);
+.searchWrap {
+  flex: 1;
+  max-width: 448px;
+  min-width: var(--size-200);
 }
 
-.empty {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  height: 100%;
-  color: var(--text-muted);
-  font-family: var(--font-mono);
-  font-size: var(--font-size-sm);
-  padding: var(--space-4);
-  text-align: center;
+/* Live indicator dot inside the „Live / Angehalten“ segment (green and pulsing while live) */
+.liveDot {
+  width: var(--space-1-5);
+  height: var(--space-1-5);
+  border-radius: var(--radius-circle);
+  background-color: var(--text-muted);
 }
 
-.error {
-  color: var(--text-danger);
+.liveDotOn {
+  background-color: var(--green);
+  animation: livePulse var(--duration-pulse-fast) ease-in-out infinite;
+}
+
+@keyframes livePulse {
+  50% { opacity: 0.35; }
 }
 
 /* Fullscreen overlay */
@@ -118,7 +57,7 @@
   flex: 1;
   display: flex;
   flex-direction: column;
-  background: var(--bg-terminal);
+  background: var(--bg-elevated);
   border: 1px solid var(--border-color);
   overflow: hidden;
 }
@@ -131,11 +70,11 @@
 
 .overlayBody {
   flex: 1;
-  overflow: hidden;
+  min-height: 0;
   display: flex;
   flex-direction: column;
+  padding: var(--space-4);
 }
-
 
 .overlayEsc {
   text-align: center;
@@ -146,39 +85,18 @@
   opacity: .6;
 }
 
-@media (max-width: 767px) {
+@media (max-width: 560px) {
   .wrapper {
     overflow-x: hidden;
   }
 
   .toolbar {
-    flex-wrap: wrap;
-    gap: var(--space-2);
-  }
-
-  .toolbarLeft {
     width: 100%;
-    flex: none;
+    align-items: stretch;
   }
 
-  .toolbarRight {
+  .searchWrap {
+    max-width: none;
     width: 100%;
-    justify-content: flex-start;
-  }
-
-  .terminal {
-    height: calc(100vh - var(--header-height) - 200px);
-    min-height: 250px;
-    border-radius: var(--radius-md);
-  }
-
-  .terminalBody {
-    padding: var(--space-2);
-    font-size: var(--font-size-2xs);
-    line-height: var(--leading-snug);
-  }
-
-  .line {
-    gap: var(--space-1);
   }
 }

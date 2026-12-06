@@ -1,0 +1,173 @@
+/* Always-dark terminal window for bot output: traffic-light bar, numbered and coloured log lines */
+
+.terminal {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  background-color: var(--terminal-bg);
+  border: 1px solid var(--terminal-border);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--terminal-shadow);
+  color: var(--terminal-text);
+  overflow: hidden;
+}
+
+.terminalBar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-4);
+  background-color: var(--terminal-bar-bg);
+  border-bottom: 1px solid var(--terminal-bar-border);
+}
+
+.dots {
+  display: flex;
+  gap: var(--space-1-5);
+}
+
+.dot {
+  width: var(--space-2-5);
+  height: var(--space-2-5);
+  border-radius: var(--radius-circle);
+}
+
+.dotRed { background-color: var(--terminal-dot-red); }
+.dotAmber { background-color: var(--terminal-dot-amber); }
+.dotGreen { background-color: var(--terminal-dot-green); }
+
+.terminalLabel {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--font-size-xs-plus);
+  color: var(--terminal-muted);
+}
+
+/* Exactly 30 text lines tall (font size × line height × 30) plus the vertical padding; scrolls beyond */
+.terminalBody {
+  flex: 0 0 auto;
+  box-sizing: border-box;
+  height: calc(30 * var(--font-size-xs) * var(--leading-relaxed) + 2 * var(--space-4));
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--space-4);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+  line-height: var(--leading-relaxed);
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+
+/* Grows with the output up to 20 lines (dialogs) */
+.bodyCompact {
+  height: auto;
+  max-height: calc(20 * var(--font-size-xs) * var(--leading-relaxed) + 2 * var(--space-4));
+}
+
+/* Takes the remaining height of a flex column (fullscreen) */
+.bodyFill {
+  flex: 1 1 auto;
+  height: auto;
+}
+
+.line {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  border-radius: var(--radius-sm);
+
+  &:hover {
+    background-color: var(--terminal-row-hover);
+  }
+}
+
+.lineNo {
+  flex-shrink: 0;
+  width: var(--space-6);
+  text-align: right;
+  font-size: var(--font-size-xs-plus);
+  color: var(--terminal-line-no);
+  user-select: none;
+}
+
+.lineText {
+  flex: 1;
+  min-width: 0;
+  white-space: pre-wrap;
+}
+
+/* Colourful terminal: dim source, violet time, level by severity, syntax colours inside the message.
+   The source (workspace or job) is dim like the [job:…] prefix. */
+.source {
+  margin-right: var(--space-2);
+  color: var(--terminal-dim);
+}
+
+.time {
+  margin-right: var(--space-2);
+  color: var(--terminal-time);
+}
+
+.level {
+  margin-right: var(--space-2);
+  font-weight: var(--font-semibold);
+}
+
+.levelInfo { color: var(--terminal-info); }
+.levelWarn { color: var(--terminal-warn); }
+.levelError { color: var(--terminal-error); }
+
+.message {
+  color: var(--terminal-text);
+}
+
+.tokUrl {
+  color: var(--terminal-url);
+  text-decoration: underline;
+  text-decoration-color: var(--terminal-url-line);
+}
+
+.tokPath { color: var(--terminal-path); }
+.tokQuote { color: var(--terminal-quote); }
+.tokTag { color: var(--terminal-tag); }
+.tokNumber { color: var(--terminal-number); }
+
+.highlight {
+  background: var(--yellow);
+  color: var(--on-bright);
+  border-radius: var(--space-0-5);
+  padding: 0 var(--space-px);
+}
+
+.empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  color: var(--terminal-dim);
+  font-size: var(--font-size-sm);
+  padding: var(--space-4);
+  text-align: center;
+}
+
+@media (max-width: 560px) {
+  .terminalBar {
+    padding: var(--space-2) var(--space-3);
+  }
+
+  .terminalBody {
+    padding: var(--space-3);
+  }
+
+  .line {
+    gap: var(--space-2);
+  }
+
+  .lineNo {
+    display: none;
+  }
+}

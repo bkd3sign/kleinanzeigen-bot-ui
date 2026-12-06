@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
+import styles from './Confetti.module.scss';
 
 const COLORS = ['#ff6b6b', '#ffd93d', '#6bcb77', '#4d96ff', '#c77dff', '#ff9f1c'];
 const COUNT = 90;
@@ -90,10 +91,5 @@ export function Confetti() {
     return () => cancelAnimationFrame(raf);
   }, []);
 
-  return (
-    <canvas
-      ref={canvasRef}
-      style={{ position: 'fixed', inset: 0, pointerEvents: 'none', zIndex: 9999 }}
-    />
-  );
+  return <canvas ref={canvasRef} className={styles.canvas} />;
 }

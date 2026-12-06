@@ -3,10 +3,13 @@
 import { useEffect } from 'react';
 import { AiGenerator } from '@/components/ads/AiGenerator/AiGenerator';
 import { useAiAvailable } from '@/hooks/useAiAvailable';
-import { EmptyState, PageLoader } from '@/components/ui';
+import { useAuth } from '@/hooks/useAuth';
+import { aiKeyHint } from '@/lib/ai/key-hint';
+import { EmptyState, PageLoader, UiIcon } from '@/components/ui';
 
 export default function AiGeneratorPage() {
   const { isAiAvailable, isLoading } = useAiAvailable();
+  const { user } = useAuth();
 
   // Set data attribute on mainWrapper to enable full-height layout (only when AI is available)
   useEffect(() => {
@@ -24,17 +27,11 @@ export default function AiGeneratorPage() {
 
   if (!isAiAvailable) {
     return (
-      <div style={{ display: 'flex', justifyContent: 'center', padding: 'var(--space-10)' }}>
-        <EmptyState
-          icon={
-            <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-              <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
-            </svg>
-          }
-          title="KI-Funktion nicht verfügbar"
-          message="Trage einen OpenRouter API-Key in der config.yaml unter ai.api_key ein, um die KI-Anzeigenerstellung zu nutzen. Kostenlose Modelle verfügbar auf openrouter.ai."
-        />
-      </div>
+      <EmptyState
+        icon={<UiIcon name="bolt" size={48} strokeWidth={1.5} />}
+        title="KI-Funktion nicht verfügbar"
+        message={`Für die KI-Anzeigenerstellung fehlt ein OpenRouter API-Key. ${aiKeyHint(user?.role === 'admin')} Kostenlose Modelle gibt es auf openrouter.ai.`}
+      />
     );
   }
 

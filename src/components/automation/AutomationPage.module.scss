@@ -1,41 +1,20 @@
-.automationPage {
-  max-width: 680px;
-  margin: 0 auto;
+.cardStack {
   display: flex;
   flex-direction: column;
-  gap: var(--space-6);
-}
-
-.header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
   gap: var(--space-4);
-}
-
-.title {
-  font-size: var(--font-size-2xl);
-  font-weight: var(--font-semibold);
-  color: var(--text-primary);
-  margin: 0;
-}
-
-.subtitle {
-  font-size: var(--font-size-sm);
-  color: var(--text-muted);
-  margin: var(--space-1) 0 0;
 }
 
 /* Schedule card */
 .scheduleCard {
   border: 1px solid var(--border-color);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-card);
   background: var(--bg-elevated);
+  box-shadow: var(--shadow-card-rest);
   overflow: hidden;
-  transition: border-color var(--transition-fast), opacity var(--transition-fast);
+  transition: box-shadow var(--transition-fast), border-color var(--transition-fast), opacity var(--transition-fast);
 
   &:hover {
-    border-color: var(--accent);
+    box-shadow: var(--shadow-card-hover);
   }
 }
 
@@ -44,15 +23,14 @@
 }
 
 .scheduleCardDisabled {
-  opacity: 0.75;
+  opacity: var(--opacity-subtle);
 }
 
 .scheduleHeader {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  padding: var(--space-4);
-  gap: var(--space-3);
+  padding: var(--space-6) var(--space-6) var(--space-3);
+  gap: var(--space-4);
 }
 
 .scheduleInfo {
@@ -63,16 +41,32 @@
   min-width: 0;
 }
 
+.titleRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
 .scheduleName {
-  font-size: var(--font-size-base);
+  font-size: var(--font-size-lg);
+  line-height: var(--leading-heading);
   font-weight: var(--font-semibold);
+  letter-spacing: var(--tracking-tight-display);
   color: var(--text-primary);
 }
 
 .scheduleCommand {
-  font-size: var(--font-size-xs);
+  align-self: flex-start;
+  padding: var(--space-0-5) var(--space-2);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-full);
+  background: var(--bg-field);
+  font-size: var(--font-size-xs-plus);
   font-family: var(--font-mono);
-  color: var(--text-muted);
+  color: var(--text-secondary);
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 
 .scheduleActions {
@@ -82,54 +76,37 @@
   flex-shrink: 0;
 }
 
-.iconBtn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  border-radius: var(--radius-md);
-  border: none;
-  background: transparent;
-  color: var(--text-muted);
-  cursor: pointer;
-  transition: all var(--transition-fast) ease;
-  padding: 0;
-  font-family: inherit;
-
-  &:hover {
-    background: var(--bg-hover);
-    color: var(--text-primary);
-  }
-
-  &:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-  }
-}
-
 .toggleWrap {
   margin-left: var(--space-2);
+  display: flex;
 }
 
-/* Schedule details row */
+/* Starts under the title: header padding + md IconTile (40px) + header gap */
 .scheduleDetails {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-4);
-  padding: 0 var(--space-4) var(--space-4);
-  font-size: var(--font-size-xs);
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-6) var(--space-6) calc(var(--space-6) + var(--space-10) + var(--space-4));
+  font-size: var(--font-size-sm-minus);
   color: var(--text-secondary);
 }
 
+/* Items separated by a muted „•“ („Intervall: Täglich 06:00 • Nächster Lauf: …“) */
 .detailItem {
   display: flex;
   align-items: center;
   gap: var(--space-1);
 }
 
-.detailLabel {
+.detailItem + .detailItem::before {
+  content: '•';
+  margin-right: var(--space-1);
+  font-size: var(--font-size-3xs);
   color: var(--text-muted);
+}
+
+.detailLabel {
+  color: var(--text-secondary);
 }
 
 .detailValue {
@@ -137,119 +114,120 @@
   font-weight: var(--font-medium);
 }
 
-.statusDot {
-  width: 6px;
-  height: 6px;
-  border-radius: var(--radius-circle);
-  display: inline-block;
+/* Dates and times in the mono metric face */
+.detailValueMono {
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
 }
 
-.statusSuccess {
-  background: var(--green);
-}
-
-.statusFailed {
-  background: var(--red);
+/* Phones: items wrap onto their own lines, so the separator goes */
+@media (max-width: 560px) {
+  .detailItem + .detailItem::before {
+    display: none;
+  }
 }
 
 /* Expandable edit area */
 .newScheduleForm {
-  padding: var(--space-4);
+  padding: var(--space-6);
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: var(--space-4);
 }
 
+/* Same surface as the card (no orange tint, which read as red in dark mode); a hairline separates it */
 .scheduleEdit {
   border-top: 1px solid var(--border-color);
-  padding: var(--space-4);
-  background: var(--bg-tertiary);
+  padding: var(--space-6);
+  background: var(--bg-elevated);
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: var(--space-4);
+}
+
+/* Prominent actions: round field-height pills with 14px labels (like the docks), same variants as the app */
+.formActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2-5);
+
 }
 
 .editRow {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: var(--space-3);
+  gap: var(--space-4);
 
   @media (max-width: 767px) {
     grid-template-columns: 1fr;
   }
 }
 
-.fieldLabel {
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-medium);
-  color: var(--text-primary);
-  display: block;
-  margin-bottom: var(--space-1);
+/* Rhythm details: a single field (cron expression, daily time) spans the full width, two share it */
+.detailRow {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(var(--size-200), 1fr));
+  gap: var(--space-4);
 }
 
-.selectField {
-  width: 100%;
-  height: 36px;
-  padding: var(--space-1) var(--space-3);
-  padding-right: var(--space-8);
-  background-color: transparent;
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-md);
-  color: var(--text-primary);
-  font-size: var(--font-size-sm);
-  line-height: var(--leading-input);
-  font-family: inherit;
-  cursor: pointer;
-  appearance: none;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2371717a' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
-  background-repeat: no-repeat;
-  background-position: right var(--space-3) center;
-  transition: all var(--transition-fast);
-
-  &:hover {
-    border-color: var(--border-color-hover);
-  }
-
-  &:focus {
-    border-color: var(--accent);
-    box-shadow: var(--shadow-accent);
-    outline: none;
-  }
-}
-
-.cronHelp {
-  font-size: var(--font-size-xs);
-  color: var(--text-muted);
-  margin-top: var(--space-1);
-}
-
-/* Queue status */
-.queueStatus {
+/* Time picker: hour and minute selects share the full field width */
+.timeRow {
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  padding: var(--space-3) var(--space-4);
-  border-radius: var(--radius-lg);
-  background: var(--bg-tertiary);
-  font-size: var(--font-size-sm);
+}
+
+.timePart {
+  flex: 1;
+  min-width: 0;
+}
+
+.timeSeparator {
+  color: var(--text-muted);
+  font-weight: var(--font-semibold);
+  /* Select wrappers carry a bottom margin; matching it centers the colon on the select boxes */
+  margin-bottom: var(--space-3);
+}
+
+/* Schedule list with its note below: the card gap, not the page-section gap */
+.listBlock {
+  display: flex;
+  flex-direction: column;
+  gap: var(--card-gap);
+}
+
+/* Guidance callout: soft panel, 32px info tile, 14px relaxed text, smaller second line */
+.infoBox {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-4);
+  padding: var(--space-4) var(--space-5);
+  background: var(--bg-field);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-2xl);
   color: var(--text-secondary);
 }
 
-.queueBusy {
-  background: var(--yellow-muted);
-  color: var(--text-warning);
-}
-
-/* Empty state */
-.infoBox {
-  padding: var(--space-3) var(--space-4);
-  background: var(--bg-tertiary);
-  border-radius: var(--radius-lg);
-  font-size: var(--font-size-xs);
-  color: var(--text-muted);
+.infoText {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
+  min-width: 0;
+  padding-top: var(--space-1);
+}
+
+.infoMain {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  line-height: var(--leading-relaxed);
+}
+
+.infoSub {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--font-size-xs);
+  line-height: var(--leading-relaxed);
 }
 
 .emptyHint {
@@ -259,12 +237,26 @@
   padding: var(--space-8) 0;
 }
 
-@media (max-width: 767px) {
-  .header {
-    flex-direction: column;
-    align-items: flex-start;
-  }
+/* Phones: toggle top right in the title row, ▷ and ✎ stacked under it at the right edge */
+@media (max-width: 560px) {
   .scheduleHeader {
-    flex-wrap: wrap;
+    align-items: flex-start;
+    padding: var(--space-4) var(--space-4) var(--space-2);
+  }
+  .scheduleActions {
+    flex-direction: column;
+    align-items: center;
+    gap: var(--space-2);
+  }
+  .toggleWrap {
+    order: -1;
+    margin-left: 0;
+  }
+  .scheduleDetails {
+    padding: var(--space-2) var(--space-4) var(--space-4) calc(var(--space-4) + var(--space-10) + var(--space-4));
+  }
+  .newScheduleForm,
+  .scheduleEdit {
+    padding: var(--space-4);
   }
 }

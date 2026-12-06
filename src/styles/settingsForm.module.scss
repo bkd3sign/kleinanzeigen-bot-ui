@@ -1,33 +1,3 @@
-/* Shared shell for the Account + Settings form pages */
-.settingsPage {
-  max-width: 680px;
-  margin: 0 auto;
-  display: flex;
-  flex-direction: column;
-  gap: 0;
-}
-
-.stickyHeader {
-  position: sticky;
-  top: 0;
-  z-index: var(--z-elevated);
-  background: var(--bg-primary);
-  padding-bottom: var(--space-4);
-}
-
-.title {
-  font-size: var(--font-size-2xl);
-  font-weight: var(--font-semibold);
-  color: var(--text-primary);
-  margin: 0;
-}
-
-.subtitle {
-  font-size: var(--font-size-sm);
-  color: var(--text-muted);
-  margin: var(--space-1) 0 0;
-}
-
 /* Grouped option list (e.g. shipping carriers by size) */
 .optionGroup {
   display: flex;
@@ -36,25 +6,31 @@
   margin-top: var(--space-3);
 }
 
-/* Summary of excluded shipping options across all size groups (sits above the cards) */
+/* Summary of excluded shipping options (a FieldHint): one line per size group above the cards */
+.exclSizes {
+  margin-top: var(--space-2);
+}
+
 .exclSummary {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
-  margin: var(--space-2) 0 0;
-  font-size: var(--font-size-sm);
-  color: var(--text-secondary);
-
-  strong {
-    color: var(--text-primary);
-    font-weight: var(--font-semibold);
-  }
+  margin-top: var(--space-2);
 }
 
+/* A button with a footnote below it (e.g. „Kleinanzeigen-Login zurücksetzen“) */
+.actionWithHint {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+/* Accordion stack: 18px between the section cards */
 .form {
   display: flex;
   flex-direction: column;
-  gap: 0;
+  gap: var(--space-4-5);
 }
 
 /* Row for side-by-side fields */
@@ -68,19 +44,34 @@
 .infoBox {
   margin-bottom: var(--space-4);
   padding: var(--space-3) var(--space-4);
-  background: var(--bg-tertiary);
+  background: var(--bg-field);
   border: 1px solid var(--border-color);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-xl);
   font-size: var(--font-size-sm);
   color: var(--text-muted);
+}
+
+/* One-line live status under a field (e.g. responder paused) */
+.statusLine {
+  margin-bottom: var(--space-4);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-xl);
+  font-size: var(--font-size-xs);
+}
+
+.statusLineDanger {
+  background: var(--red-muted);
+  color: var(--text-danger);
+
+  a { color: inherit; text-decoration: underline; }
 }
 
 /* Availability schedule builder: days | from | to | remove-button */
 .availabilityRow {
   display: grid;
-  grid-template-columns: 2fr 1fr 1fr var(--space-5);
+  grid-template-columns: 2fr 1fr 1fr var(--control-height);
   gap: var(--space-2);
-  align-items: center;
+  align-items: start;
   margin-bottom: var(--space-2);
 }
 
@@ -90,27 +81,37 @@
 }
 
 .availabilityRemove {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: var(--space-5);
-  height: var(--space-9);
-  padding: 0;
-  background: none;
-  border: none;
-  color: var(--text-muted);
-  font-size: var(--font-size-sm);
-  cursor: pointer;
+  align-self: center;
+  justify-self: center;
 }
 
-/* Save button */
-.saveBtn {
-  width: 100%;
-  margin-top: var(--space-6);
-  padding: var(--space-3) var(--space-4);
+.availabilityField {
+  min-width: 0;
+}
+
+/* Per-field label: only on phones, where the header row is hidden */
+.availabilityFieldLabel {
+  display: none;
 }
 
 @media (max-width: 767px) {
+  .availabilityHeader {
+    display: none;
+  }
+  .availabilityFieldLabel {
+    display: block;
+    margin-bottom: var(--space-1-5);
+  }
+  .availabilityRow {
+    grid-template-columns: 1fr 1fr var(--control-height);
+    align-items: end;
+  }
+  .availabilityRow > :first-child {
+    grid-column: 1 / -1;
+  }
+  .availabilityRemove {
+    margin-bottom: var(--space-3);
+  }
   .row {
     grid-template-columns: 1fr;
   }

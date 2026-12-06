@@ -2,40 +2,43 @@ import { handleApiError } from '@/lib/api/error-handler';
 import { NextRequest, NextResponse } from 'next/server';
 import { loginSchema } from '@/validation/schemas';
 import { loadUsers, ensureJwtSecret } from '@/lib/yaml/users';
-import { verifyPassword } from '@/lib/auth/password';
+import { verifyPassword, getDummyHash } from '@/lib/auth/password';
 import { createJwt, createRefreshToken } from '@/lib/auth/jwt';
 import { REFRESH_COOKIE, REFRESH_COOKIE_OPTIONS, REFRESH_MAX_AGE_SECONDS, ACCESS_COOKIE, ACCESS_COOKIE_OPTIONS } from '@/lib/auth/cookies';
-import { loginLimiter } from '@/lib/auth/rate-limiter';
+import { loginLimiter, getClientIp } from '@/lib/auth/rate-limiter';
+import { readJsonBody } from '@/lib/api/request-body';
 
 export async function POST(request: NextRequest) {
   try {
-    const body = await request.json();
+    const body = await readJsonBody(request);
     const parsed = loginSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(
-        { detail: parsed.error.issues[0]?.message ?? 'Invalid input' },
+        { detail: parsed.error.issues[0]?.message ?? 'Ungültige Eingabe' },
         { status: 400 },
       );
     }
 
     const { email, password, rememberMe } = parsed.data;
 
-    const clientIp = request.headers.get('x-forwarded-for')?.split(',')[0] ?? 'unknown';
+    const clientIp = getClientIp(request);
     loginLimiter.check(`${clientIp}:${email}`);
 
     const data = loadUsers();
     if (!data || !data.users?.length) {
       return NextResponse.json(
-        { detail: 'Multi-user mode not enabled' },
+        { detail: 'Mehrbenutzermodus nicht aktiviert' },
         { status: 400 },
       );
     }
 
     const secret = ensureJwtSecret(data);
     const user = data.users.find((u) => u.email === email);
-    if (!user || !(await verifyPassword(password, user.password_hash))) {
+    // Compare even for an unknown e-mail (against a dummy hash): same work, same answer
+    const passwordOk = await verifyPassword(password, user?.password_hash ?? await getDummyHash());
+    if (!user || !passwordOk) {
       return NextResponse.json(
-        { detail: 'Invalid email or password' },
+        { detail: 'E-Mail oder Passwort ist falsch' },
         { status: 401 },
       );
     }

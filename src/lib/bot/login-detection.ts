@@ -1,7 +1,5 @@
-// Match ONLY the success phrases, never the "Checking if already logged in…"
-// (DE: "Überprüfe, ob bereits eingeloggt…") probe line — that probe contains
-// "already logged in" / "bereits eingeloggt" and runs on EVERY login, so a loose
-// match there would mask every login failure (and hide the VNC-login button).
+// Match ONLY the success phrases, never the "Checking if already logged in…" probe line (DE: "Überprüfe, ob bereits eingeloggt…"):
+// it runs on every login and a loose match would mask every login failure (and hide the VNC-login button).
 const LOGGED_IN = [
   /Überspringe Anmeldung/i,   // "Already logged in. Skipping login." (DE)
   /Skipping login/i,          // EN
@@ -9,11 +7,8 @@ const LOGGED_IN = [
   /Anmeldung bestätigt/i,
 ];
 
-// Language-independent diagnostic markers the bot writes on a failed login
-// attempt (kleinanzeigen-bot login_flow.py: base_prefix = "login_detection_*").
-// These cover every translated Auth0 failure message in one match. Detection-
-// ambiguity markers (login_detection_selector_timeout / _inconclusive) are
-// intentionally excluded — they are not login-attempt failures.
+// Language-independent diagnostic markers the bot writes on a failed login attempt (`login_detection_*`), covering every translated
+// Auth0 failure message in one match. The ambiguity markers (login_detection_selector_timeout / _inconclusive) are excluded.
 const LOGIN_FAILED = [
   /login_detection_auth0_flow_failure/,
   /login_detection_sso_navigation_timeout/,

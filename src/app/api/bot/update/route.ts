@@ -10,14 +10,14 @@ export async function POST(request: NextRequest) {
   try {
     const user = await getCurrentUser(request);
     if (!user) {
-      return NextResponse.json({ detail: 'Authentication required' }, { status: 401 });
+      return NextResponse.json({ detail: 'Anmeldung erforderlich' }, { status: 401 });
     }
 
     const body = await request.json().catch(() => ({}));
     const parsed = updateOptionsSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(
-        { detail: parsed.error.issues[0]?.message ?? 'Invalid input' },
+        { detail: parsed.error.issues[0]?.message ?? 'Ungültige Eingabe' },
         { status: 400 },
       );
     }

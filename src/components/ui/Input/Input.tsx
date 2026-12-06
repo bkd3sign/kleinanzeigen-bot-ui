@@ -1,48 +1,77 @@
 import { forwardRef, useId, type InputHTMLAttributes, type ReactNode } from 'react';
+import { FieldLabelRow, type FieldCount } from '../FieldCounter/FieldCounter';
 import styles from './Input.module.scss';
 
 interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
   label?: ReactNode;
   error?: string;
+  /** Red border and `aria-invalid` without a message (the message sits under another field). */
+  invalid?: boolean;
   hint?: string;
+  /** Plausibility hint in warning color; saving is not blocked. Shown instead of `hint`, never with `error`. */
+  warning?: string;
   required?: boolean;
+  /** Star and `aria-required` like `required`, but no native attribute: only the app's own validation decides (no browser bubble). */
+  softRequired?: boolean;
+  /** Unit shown inside the field at the right edge (e.g. "m²"). */
+  suffix?: string;
+  /** Character count in the label row („51 / 65 Zeichen“). */
+  count?: FieldCount;
+  /** Tight field for toolbars and popovers: 36px (touch screens keep the full height), 13px text, no bottom margin. */
+  compact?: boolean;
+  /** No bottom margin: the field sits in a row or grid that sets its own spacing. */
+  flush?: boolean;
 }
 
 export const Input = forwardRef<HTMLInputElement, InputProps>(
-  ({ label, error, hint, required, className, id: externalId, ...rest }, ref) => {
+  ({ label, error, invalid, hint, warning, required, softRequired, suffix, count, compact, flush, className, id: externalId, ...rest }, ref) => {
     const internalId = useId();
     const inputId = externalId ?? internalId;
 
-    const labelClasses = [styles.formLabel, required && styles.formLabelRequired]
+    const labelClasses = [styles.formLabel, (required || softRequired) && styles.formLabelRequired]
       .filter(Boolean)
       .join(' ');
 
-    const inputClasses = [styles.formInput, error && styles.formInputError, className]
+    const inputClasses = [styles.formInput, compact && styles.formInputCompact, (error || invalid) && styles.formInputError, suffix && styles.formInputWithSuffix, className]
       .filter(Boolean)
       .join(' ');
+
+    const field = (
+      <input
+        ref={ref}
+        id={inputId}
+        className={inputClasses}
+        aria-invalid={!!error || !!invalid}
+        aria-describedby={[error ? `${inputId}-error` : warning ? `${inputId}-warning` : hint ? `${inputId}-hint` : null, suffix ? `${inputId}-unit` : null].filter(Boolean).join(' ') || undefined}
+        required={required}
+        aria-required={softRequired || undefined}
+        {...rest}
+      />
+    );
 
     return (
-      <div className={styles.formGroup}>
+      <div className={compact || flush ? `${styles.formGroup} ${styles.formGroupFlush}` : styles.formGroup}>
         {label && (
-          <label htmlFor={inputId} className={labelClasses}>
-            {label}
-          </label>
+          <FieldLabelRow label={label} labelClassName={labelClasses} htmlFor={inputId} count={count} />
         )}
-        <input
-          ref={ref}
-          id={inputId}
-          className={inputClasses}
-          aria-invalid={!!error}
-          aria-describedby={error ? `${inputId}-error` : hint ? `${inputId}-hint` : undefined}
-          required={required}
-          {...rest}
-        />
+        {suffix ? (
+          <div className={styles.inputWrap}>
+            {field}
+            <span id={`${inputId}-unit`} className="srOnly">Einheit: {suffix}</span>
+            <span className={styles.inputSuffix} aria-hidden="true">{suffix}</span>
+          </div>
+        ) : field}
         {error && (
           <span id={`${inputId}-error`} className={styles.formError} role="alert">
             {error}
           </span>
         )}
-        {hint && !error && (
+        {warning && !error && (
+          <span id={`${inputId}-warning`} className={styles.formWarning}>
+            {warning}
+          </span>
+        )}
+        {hint && !error && !warning && (
           <span id={`${inputId}-hint`} className={styles.formHint}>
             {hint}
           </span>

@@ -1,25 +1,33 @@
 'use client';
 
 import { useState, useCallback, useRef, useEffect } from 'react';
-import { useRouter } from 'next/navigation';
-import { useGenerateAd, useCreateAd } from '@/hooks/useAds';
-import { useCategoryName } from '@/hooks/useCategories';
+import { useSearchParams } from 'next/navigation';
+import { useGenerateAd, useCreateAd, type GenerateAdResponse } from '@/hooks/useAds';
+import { useAiAdHandOff } from '@/hooks/useAiAdHandOff';
+import { useAuth } from '@/hooks/useAuth';
+import { useLeaveGuard } from '@/hooks/useLeaveGuard';
 import { Button } from '@/components/ui/Button/Button';
 import { useToast } from '@/components/ui/Toast/ToastProvider';
 import { Spinner } from '@/components/ui/Spinner/Spinner';
-import { ImagePreview } from '@/components/ui';
+import { DropOverlay, IconTile, ImagePreview, Chip, ChipRow, TileRemoveButton, UiIcon } from '@/components/ui';
 import { api } from '@/lib/api/client';
 import { useStagedImages, type StagedImage } from '@/hooks/useStagedImages';
-import { AttributeChips } from '@/components/ads/AttributeChips';
-import { buildEnumChipLabels } from '@/lib/ads/chip-attrs';
+import { useSharedContent } from '@/hooks/useSharedContent';
+import { preparingLabel, SHARED_PREPARING_LABEL } from '@/lib/images/prepare';
+import { CATEGORY_SPINNER_TEXT } from '@/lib/ads/category-source';
+import { showGenerationNotices } from '@/lib/ads/generation-notices';
+import { AiDraftCard, AiDraftVersionLine } from './AiDraftCard';
 import styles from './AiGenerator.module.scss';
 
+const AI_PROMPT_MAX = 500;
+
+/** Example prompts: a short chip label, the full description goes into the input field. */
 const EXAMPLE_PROMPTS = [
-  'iPhone 14 Pro, 128GB, Space Black, sehr guter Zustand, 650€',
-  'IKEA KALLAX Regal 4x4, weiß, leichte Gebrauchsspuren',
-  'Nintendo Switch OLED mit 3 Spielen und Hülle, kaum benutzt',
-  'Sony WH-1000XM5 Kopfhörer, ANC, schwarz, OVP',
-  'Dyson V15 Detect Akkusauger, neuwertig, alle Aufsätze dabei',
+  { label: 'iPhone 14 Pro 128 GB', prompt: 'iPhone 14 Pro, 128GB, Space Black, sehr guter Zustand, 650€' },
+  { label: 'IKEA KALLAX Regal 4×4', prompt: 'IKEA KALLAX Regal 4x4, weiß, leichte Gebrauchsspuren' },
+  { label: 'Nintendo Switch OLED', prompt: 'Nintendo Switch OLED mit 3 Spielen und Hülle, kaum benutzt' },
+  { label: 'Sony WH-1000XM5', prompt: 'Sony WH-1000XM5 Kopfhörer, ANC, schwarz, OVP' },
+  { label: 'Dyson V15 Detect', prompt: 'Dyson V15 Detect Akkusauger, neuwertig, alle Aufsätze dabei' },
 ];
 
 interface GeneratedAd {
@@ -41,16 +49,18 @@ interface ChatMessage {
 }
 
 export function AiGenerator() {
-  const router = useRouter();
   const generateAd = useGenerateAd();
+  const { user } = useAuth();
   const createAd = useCreateAd();
-  const resolveCategoryName = useCategoryName('full');
   const { toast } = useToast();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const chatRef = useRef<HTMLDivElement>(null);
+  // Latest generator answer: its category hints go to the editor with the ad.
+  const lastResult = useRef<GenerateAdResponse | null>(null);
 
-  const { staged, stagedFiles, sentFiles, fileInputKey, addFiles, removeAt, clearStaged, markSent, reset, resizeForAi } = useStagedImages();
+  const { staged, stagedFiles, sentFiles, fileInputKey, preparing, addFiles, removeAt, clearStaged, markSent, reset, resizeForAi } = useStagedImages();
+  const { openInForm, handOffIfIncomplete } = useAiAdHandOff(lastResult, sentFiles);
   const [prompt, setPrompt] = useState('');
   const [currentAd, setCurrentAd] = useState<GeneratedAd | null>(null);
   const [isGenerating, setIsGenerating] = useState(false);
@@ -59,6 +69,15 @@ export function AiGenerator() {
   const [isDragOver, setIsDragOver] = useState(false);
   const [previewSrc, setPreviewSrc] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+
+  // Photos shared to the app (?shared=<id>) are read and converted before they reach the staging strip: that counts as
+  // „photos being prepared“ too, or a paid generation could start without them.
+  const sharedId = useSearchParams().get('shared');
+  const shared = useSharedContent(sharedId);
+  const busyPreparing = !!preparing || (!!sharedId && shared.loading);
+
+  // A typed prompt, staged photos, the conversation and the generated ad exist only on this page.
+  useLeaveGuard(prompt.trim() !== '' || stagedFiles.length > 0 || messages.length > 0 || currentAd !== null || busyPreparing);
 
   // Object URLs for images shown in the chat history — revoked on reset/unmount.
   const chatImageUrls = useRef<string[]>([]);
@@ -77,6 +96,20 @@ export function AiGenerator() {
       delete win.__aiStagedFiles;
     }
   }, [addFiles]);
+
+  // Photos and text shared to the app (?shared=<id>, chosen „Mit KI erstellen“ on /ads/new): staged and put into the
+  // prompt field only. Nothing is sent: the user starts the generation (it costs OpenRouter credit).
+  const appliedShare = useRef<string | null>(null);
+  useEffect(() => {
+    if (!sharedId || shared.loading || appliedShare.current === sharedId) return;
+    appliedShare.current = sharedId;
+    if (shared.files.length > 0) void addFiles(shared.files);
+    const sharedPrompt = [shared.title, shared.text].filter(Boolean).join('\n');
+    // The field's own limit: programmatic values bypass `maxLength`, and a longer prompt would end in a 400 on „Generieren“.
+    if (sharedPrompt.length > AI_PROMPT_MAX) toast('info', `Der geteilte Text war länger als ${AI_PROMPT_MAX} Zeichen und wurde gekürzt.`);
+    if (sharedPrompt) setPrompt((prev) => prev || sharedPrompt.slice(0, AI_PROMPT_MAX));
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sharedId, shared, addFiles]);
 
   // Auto-scroll chat to bottom on new messages
   useEffect(() => {
@@ -98,7 +131,7 @@ export function AiGenerator() {
     const isRefining = !!currentAd;
     // Only send files that haven't been sent before
     const toSend = stagedFiles.filter((f) => !sentFiles.includes(f));
-    if (!text && toSend.length === 0) return;
+    if (busyPreparing || (!text && toSend.length === 0)) return;
 
     // Create persistent preview URLs for the chat history, then clear the staging strip
     const previewUrls = toSend.map((f) => URL.createObjectURL(f));
@@ -110,7 +143,7 @@ export function AiGenerator() {
     setPrompt('');
     setShowExamples(false);
     if (textareaRef.current) {
-      textareaRef.current.style.height = '40px';
+      textareaRef.current.style.height = '';
     }
     setIsGenerating(true);
 
@@ -138,6 +171,8 @@ export function AiGenerator() {
         images,
       });
 
+      showGenerationNotices(result, toast);
+      lastResult.current = result;
       const ad = result.ad as GeneratedAd;
       if (toSend.length > 0) markSent(toSend);
       setCurrentAd(ad);
@@ -160,20 +195,11 @@ export function AiGenerator() {
     } finally {
       setIsGenerating(false);
     }
-  }, [prompt, stagedFiles, sentFiles, currentAd, generateAd, toast, clearStaged, markSent, resizeForAi]);
-
-  const handleEditAndSave = useCallback(() => {
-    if (!currentAd) return;
-    const { images: _imgs, ...rest } = currentAd;
-    sessionStorage.setItem('ai_ad_data', JSON.stringify(rest));
-    if (sentFiles.length) {
-      (window as unknown as Record<string, unknown>).__aiStagedFiles = [...sentFiles];
-    }
-    router.push('/ads/new?from=ai');
-  }, [currentAd, sentFiles, router]);
+  }, [prompt, busyPreparing, stagedFiles, sentFiles, currentAd, generateAd, toast, clearStaged, markSent, resizeForAi]);
 
   const handleQuickSave = useCallback(async () => {
     if (!currentAd) return;
+    if (await handOffIfIncomplete(currentAd)) return;
     setIsSaving(true);
     try {
       const { price_hint: _, ...adFields } = currentAd;
@@ -207,7 +233,7 @@ export function AiGenerator() {
     } finally {
       setIsSaving(false);
     }
-  }, [currentAd, createAd, toast, sentFiles, reset, revokeChatImageUrls]);
+  }, [currentAd, createAd, toast, sentFiles, reset, revokeChatImageUrls, handOffIfIncomplete]);
 
   const handleReset = useCallback(() => {
     setCurrentAd(null);
@@ -270,6 +296,14 @@ export function AiGenerator() {
     }
   }, []);
 
+  // Own avatar: initials of the signed-in user (same rule as the profile menu)
+  const initials = (user?.display_name || user?.email || '')
+    .split(/[\s@.]+/).filter(Boolean).slice(0, 2).map((part) => part[0]?.toUpperCase()).join('') || '?';
+
+  // The newest draft (the editable card) and every photo sent so far (its gallery, cover first)
+  const lastPreviewIndex = messages.map((m) => m.type).lastIndexOf('preview');
+  const sentImages = messages.flatMap((m) => (m.type === 'user' ? m.images ?? [] : []));
+
   return (
     <div
       className={styles.wrapper}
@@ -278,157 +312,137 @@ export function AiGenerator() {
       onDragEnter={handleDragEnter}
       onDragLeave={handleDragLeave}
     >
-      {/* Global drop overlay */}
-      {isDragOver && (
-        <div className={styles.dropOverlay}>
-          <div className={styles.dropOverlayContent}>
-            <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-              <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
-              <circle cx="8.5" cy="8.5" r="1.5" />
-              <polyline points="21 15 16 10 5 21" />
-            </svg>
-            <span>Bilder hier ablegen</span>
-          </div>
-        </div>
-      )}
+      {isDragOver && <DropOverlay />}
 
       {/* Scrollable chat area */}
       <div className={styles.chatArea} ref={chatRef}>
-        {/* Welcome message */}
+        {/* Welcome card with example prompts */}
         {messages.length === 0 && !currentAd && (
-          <div className={styles.messageBot}>
-            <strong>Beschreibe oder fotografiere, was du verkaufen möchtest.</strong>
-            <br />
-            Lade Fotos hoch oder beschreibe deinen Artikel – ich analysiere Zustand, Marke
-            und Details und erstelle daraus automatisch eine Anzeige.
-          </div>
-        )}
-
-        {/* Example chips */}
-        {showExamples && messages.length === 0 && (
-          <div className={styles.examples}>
-            {EXAMPLE_PROMPTS.map((text) => (
-              <button
-                key={text}
-                type="button"
-                className={styles.exampleChip}
-                onClick={() => {
-                  setPrompt(text);
-                  textareaRef.current?.focus();
-                }}
-              >
-                {text}
-              </button>
-            ))}
+          <div className={styles.welcome}>
+            <IconTile size="sm"><UiIcon name="sparkle" size={16} /></IconTile>
+            <div className={styles.welcomeText}>
+              <strong className={styles.welcomeTitle}>Beschreibe oder fotografiere, was du verkaufen möchtest.</strong>
+              <span className={styles.welcomeDesc}>
+                Lade Fotos hoch oder beschreibe deinen Artikel – die KI erkennt Zustand, Marke und Details und erstellt
+                daraus einen Inserat-Entwurf. Jede Änderung kannst du danach im Chat nachjustieren.
+              </span>
+              {showExamples && (
+                <div className={styles.examples}>
+                  <span className={styles.examplesLabel}>Beispiele:</span>
+                  <ChipRow>
+                    {EXAMPLE_PROMPTS.map(({ label, prompt: example }) => (
+                      <Chip
+                        key={label}
+                        title={example}
+                        onClick={() => {
+                          setPrompt(example);
+                          textareaRef.current?.focus();
+                        }}
+                      >
+                        {label}
+                      </Chip>
+                    ))}
+                  </ChipRow>
+                </div>
+              )}
+            </div>
           </div>
         )}
 
         {/* Messages */}
         {messages.map((msg, i) => {
           if (msg.type === 'user') {
+            const photos = msg.images?.length ?? 0;
             return (
-              <div key={i} className={styles.messageUser}>
-                {msg.images && msg.images.length > 0 && (
-                  <div className={styles.messageImages}>
-                    {msg.images.map((src, j) => (
-                      <img key={j} src={src} alt="" className={styles.messageImage} onClick={() => setPreviewSrc(src)} />
-                    ))}
-                  </div>
-                )}
-                {msg.content && <span>{msg.content}</span>}
+              <div key={i} className={styles.rowUser}>
+                <div className={styles.messageUser}>
+                  {photos > 0 && (
+                    <>
+                      <span className={styles.bubbleHead}>{photos === 1 ? '1 Foto angehängt' : `${photos} Fotos angehängt`}</span>
+                      <div className={styles.messageImages}>
+                        {msg.images!.map((src, j) => (
+                          <img key={j} src={src} alt="" className={styles.messageImage} draggable={false} onClick={() => setPreviewSrc(src)} />
+                        ))}
+                      </div>
+                    </>
+                  )}
+                  {msg.content && <span>{msg.content}</span>}
+                </div>
+                <span className={styles.avatarUser} aria-hidden="true">{initials}</span>
               </div>
             );
           }
           if (msg.type === 'error') {
             return (
-              <div key={i} className={styles.messageBot} style={{ borderColor: 'var(--red)' }}>
-                Fehler: {msg.content}
+              <div key={i} className={styles.rowBot}>
+                <BotAvatar />
+                <div className={`${styles.messageBot} ${styles.messageError}`}>Fehler: {msg.content}</div>
               </div>
             );
           }
           if (msg.type === 'preview' && msg.ad) {
-            const ad = msg.ad;
+            const version = messages.slice(0, i + 1).filter((m) => m.type === 'preview').length;
+            // Only the newest draft is editable; earlier ones fold to one line
+            if (i !== lastPreviewIndex || !currentAd) {
+              return (
+                <div key={i} className={styles.rowBot}>
+                  <BotAvatar />
+                  <AiDraftVersionLine ad={msg.ad} version={version} />
+                </div>
+              );
+            }
             return (
-              <div key={i} className={styles.messageBot}>
-                <div style={{ fontWeight: 'var(--font-semibold)', marginBottom: 'var(--space-2)', color: 'var(--text-primary)' }}>
-                  {msg.content}
-                </div>
-
-                {/* Preview card */}
-                <div className={styles.previewCard}>
-                  {[
-                    ['Titel', ad.title],
-                    ['Preis', ad.price != null
-                      ? `${ad.price} €${ad.price_type === 'NEGOTIABLE' ? ' VB' : ''}`
-                      : ad.price_type === 'GIVE_AWAY' ? 'Zu verschenken' : '–'],
-                    ['Kategorie', resolveCategoryName(ad.category as string) || '–'],
-                  ].map(([label, value]) => (
-                    <div key={label} className={styles.previewRow}>
-                      <span className={styles.previewLabel}>{label}</span>
-                      <span className={styles.previewValue}>{value}</span>
-                    </div>
-                  ))}
-
-                  <AttributeChips
-                    attrs={(ad.special_attributes as Record<string, unknown>) ?? {}}
-                    categoryId={ad.category}
-                    plainAttrs={buildEnumChipLabels(ad)}
+              <div key={i} className={styles.rowBot}>
+                <BotAvatar />
+                <div className={styles.messageDraft}>
+                  <span className={styles.draftLead}>
+                    {version === 1
+                      ? 'Ich habe dein Inserat zusammengestellt – mit denselben Feldern wie im Formular. Du kannst alles direkt hier anpassen:'
+                      : 'Ich habe den Entwurf angepasst:'}
+                  </span>
+                  <AiDraftCard
+                    ad={currentAd}
+                    version={version}
+                    images={sentImages}
+                    onChange={(patch) => setCurrentAd((prev) => (prev ? { ...prev, ...patch } : prev))}
+                    onPreview={setPreviewSrc}
+                    onAddPhotos={() => fileInputRef.current?.click()}
+                    onSuggestion={(text) => { setPrompt(text); textareaRef.current?.focus(); }}
+                    onSave={handleQuickSave}
+                    saving={isSaving}
+                    onOpenInForm={() => currentAd && openInForm(currentAd)}
+                    onDiscard={handleReset}
                   />
-
-                  {ad.description && (
-                    <div className={styles.previewDesc}>{String(ad.description)}</div>
-                  )}
-                </div>
-
-                {/* Actions */}
-                <div className={styles.previewActions}>
-                  <Button variant="warning" onClick={handleQuickSave} loading={isSaving} disabled={isSaving}>
-                    {isSaving ? 'Wird gespeichert…' : 'Speichern'}
-                  </Button>
-                  <Button variant="outline" size="sm" onClick={handleEditAndSave}>
-                    Im Formular bearbeiten
-                  </Button>
-                  <Button variant="ghost" size="sm" onClick={handleReset}>
-                    Verwerfen
-                  </Button>
-                </div>
-
-                <div style={{ fontSize: 'var(--font-size-xs)', color: 'var(--text-muted)', marginTop: 'var(--space-2)' }}>
-                  {'Tipp: Schreibe eine Anpassung, z.B. „Preis auf 500€“ oder „Beschreibung kürzer“'}
                 </div>
               </div>
             );
           }
           return (
-            <div key={i} className={styles.messageBot}>
-              {msg.content}
+            <div key={i} className={styles.rowBot}>
+              <BotAvatar />
+              <div className={styles.messageBot}>{msg.content}</div>
             </div>
           );
         })}
 
         {/* Loading indicator */}
         {isGenerating && (
-          <div className={styles.messageBot} style={{ display: 'flex', alignItems: 'center' }}>
-            <Spinner size="sm" />
-            <span style={{ marginLeft: 'var(--space-2)', color: 'var(--text-muted)' }}>
-              {currentAd
-                ? 'Anzeige wird verbessert…'
-                : stagedFiles.length > 0
-                  ? 'Bilder werden analysiert und Anzeige generiert…'
-                  : 'Anzeige wird generiert…'}
-            </span>
+          <div className={styles.rowBot}>
+            <BotAvatar />
+            <div className={`${styles.messageBot} ${styles.messageLoading}`}>
+              <Spinner size="sm" />
+              <span className={styles.loadingText}>
+                {`${currentAd
+                  ? 'Anzeige wird verbessert…'
+                  : stagedFiles.length > 0
+                    ? 'Bilder werden analysiert und Anzeige generiert…'
+                    : 'Anzeige wird generiert…'} ${CATEGORY_SPINNER_TEXT}`}
+              </span>
+            </div>
           </div>
         )}
       </div>
 
-      {/* Staging strip (above input) */}
-      {staged.length > 0 && (
-        <StagingStrip
-          images={staged}
-          onRemove={removeAt}
-          onPreview={setPreviewSrc}
-        />
-      )}
 
       {/* Fullscreen image preview */}
       {previewSrc && <ImagePreview src={previewSrc} onClose={() => setPreviewSrc(null)} />}
@@ -440,57 +454,81 @@ export function AiGenerator() {
         type="file"
         accept="image/*"
         multiple
-        style={{ position: 'absolute', width: 1, height: 1, opacity: 0, pointerEvents: 'none', overflow: 'hidden' }}
+        className={styles.hiddenInput}
         onChange={handleFileSelect}
         tabIndex={-1}
       />
 
-      {/* Sticky input area */}
+      {/* Sticky composer: one white box (attached photos on top, then photos button, text, send) and a hint line */}
       <div className={styles.inputArea}>
-        <button
-          type="button"
-          className={styles.imageBtn}
-          onClick={() => fileInputRef.current?.click()}
-          title="Bilder hinzufügen"
-        >
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
-            <circle cx="8.5" cy="8.5" r="1.5" />
-            <polyline points="21 15 16 10 5 21" />
-          </svg>
-        </button>
+        <div className={styles.composer}>
+          {busyPreparing && (
+            <div className={`imagesPreparing ${styles.composerAttachments}`} role="status">
+              <Spinner size="sm" />
+              {preparing ? preparingLabel(preparing) : SHARED_PREPARING_LABEL}
+            </div>
+          )}
+          {staged.length > 0 && (
+            <StagingStrip
+              images={staged}
+              onRemove={removeAt}
+              onPreview={setPreviewSrc}
+            />
+          )}
+          <div className={styles.composerRow}>
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={() => fileInputRef.current?.click()}
+            title="Bilder hinzufügen"
+            aria-label="Bilder hinzufügen"
+          >
+            <UiIcon name="image" size={18} />
+          </Button>
 
-        <textarea
-          ref={textareaRef}
-          className={styles.textInput}
-          value={prompt}
-          maxLength={500}
-          onChange={(e) => { setPrompt(e.target.value); handleInput(); }}
-          onKeyDown={handleKeyDown}
-          onPaste={handlePaste}
-          placeholder={
-            currentAd
-              ? 'Anzeige verbessern, z.B. „Preis auf 500€" oder „Beschreibung kürzer" …'
-              : 'Beschreibe deinen Artikel oder lade Fotos hoch …'
-          }
-          rows={1}
-        />
+          <textarea
+            ref={textareaRef}
+            className={styles.textInput}
+            value={prompt}
+            maxLength={AI_PROMPT_MAX}
+            onChange={(e) => { setPrompt(e.target.value); handleInput(); }}
+            onKeyDown={handleKeyDown}
+            onPaste={handlePaste}
+            placeholder={
+              currentAd
+                ? 'Entwurf verbessern, z. B. „Preis auf 500 €“ oder „Beschreibung kürzer“ …'
+                : 'Beschreibe deinen Artikel oder lade Fotos hoch …'
+            }
+            rows={1}
+          />
 
-        <Button
-          variant="primary"
-          className={styles.sendBtn}
-          onClick={handleGenerate}
-          loading={isGenerating}
-          disabled={!prompt.trim() && stagedFiles.length === 0}
-        >
-          {currentAd ? 'Verbessern' : 'Generieren'}
-        </Button>
+          <Button
+            variant="primary"
+            size="md"
+            onClick={handleGenerate}
+            loading={isGenerating}
+            disabled={busyPreparing || (!prompt.trim() && stagedFiles.length === 0)}
+          >
+            {currentAd ? 'Verbessern' : 'Generieren'}
+          </Button>
+          </div>
+        </div>
+        <div className={styles.composerHint}>
+          <span>Fotos hineinziehen oder Stichworte eingeben</span>
+          <span className={styles.composerKeys}>Senden mit <kbd className={styles.kbd}>Enter ↵</kbd></span>
+        </div>
       </div>
     </div>
   );
 }
 
-// Staging strip with click-to-preview. Object-URL lifecycle is owned by useStagedImages.
+/** The KI's avatar beside its messages. */
+function BotAvatar() {
+  return <span className={styles.avatarBot} aria-hidden="true"><UiIcon name="sparkle" size={14} /></span>;
+}
+
+// Photos waiting to be sent, inside the composer: count, then small tiles (tap to preview, × to remove).
+// Object-URL lifecycle is owned by useStagedImages.
 function StagingStrip({
   images,
   onRemove,
@@ -501,24 +539,21 @@ function StagingStrip({
   onPreview: (src: string) => void;
 }) {
   return (
-    <div className={styles.stagingStrip}>
-      {images.map(({ file, url }, i) => (
-        <div key={`${file.name}-${i}`} className={styles.stagedThumb}>
-          <img
-            src={url}
-            alt={file.name}
-            onClick={() => onPreview(url)}
-            style={{ cursor: 'pointer' }}
-          />
-          <button
-            type="button"
-            className={styles.stagedRemove}
-            onClick={() => onRemove(i)}
-          >
-            ×
-          </button>
-        </div>
-      ))}
+    <div className={styles.composerAttachments}>
+      <span className={styles.attachmentsLabel}>{images.length === 1 ? '1 Foto bereit' : `${images.length} Fotos bereit`}</span>
+      <div className={styles.stagingStrip}>
+        {images.map(({ file, url }, i) => (
+          <div key={`${file.name}-${i}`} className={styles.stagedThumb}>
+            <img
+              src={url}
+              alt={file.name}
+              draggable={false}
+              onClick={() => onPreview(url)}
+            />
+            <TileRemoveButton size="sm" onClick={() => onRemove(i)} aria-label={`${file.name} entfernen`} />
+          </div>
+        ))}
+      </div>
     </div>
   );
 }

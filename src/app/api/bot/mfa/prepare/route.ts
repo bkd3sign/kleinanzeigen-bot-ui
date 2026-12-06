@@ -4,6 +4,7 @@ import { getCurrentUser } from '@/lib/auth/middleware';
 import { jobs } from '@/lib/bot/jobs';
 import { prepareMfaSession } from '@/lib/bot/mfa-resolver';
 import { z } from 'zod';
+import { readJsonBody } from '@/lib/api/request-body';
 
 const schema = z.object({ job_id: z.string().min(1) });
 
@@ -11,10 +12,10 @@ export async function POST(request: NextRequest) {
   try {
     const user = await getCurrentUser(request);
     if (!user) {
-      return NextResponse.json({ detail: 'Authentication required' }, { status: 401 });
+      return NextResponse.json({ detail: 'Anmeldung erforderlich' }, { status: 401 });
     }
 
-    const { job_id } = schema.parse(await request.json());
+    const { job_id } = schema.parse(await readJsonBody(request));
 
     const job = jobs.get(job_id);
     if (!job) return NextResponse.json({ detail: 'Job nicht gefunden' }, { status: 404 });

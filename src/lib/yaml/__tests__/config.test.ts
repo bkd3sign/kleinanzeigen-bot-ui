@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import fs from 'fs';
 import path from 'path';
 import os from 'os';
-import { readConfig, writeConfig, buildConfig, buildServerConfig, BROWSER_DEFAULTS, applyProductDefaults, isEnvPlaceholder } from '../config';
+import { readConfig, writeConfig, writeUserConfig, buildConfig, buildServerConfig, BROWSER_DEFAULTS, applyProductDefaults, isEnvPlaceholder } from '../config';
 
 let tmpDir: string;
 
@@ -182,6 +182,32 @@ describe('applyProductDefaults', () => {
     expect(result.ad_defaults).toEqual({ active: true });
     // input untouched
     expect((input.publishing.local_path_renaming).mode).toBe('OFF');
+  });
+});
+
+describe('writeUserConfig', () => {
+  afterEach(() => { delete process.env.BOT_DIR; });
+
+  it('single-user: a password-only login update keeps username and entry_mode (reset-password path)', () => {
+    process.env.BOT_DIR = tmpDir;
+    writeConfig(tmpDir, { login: { username: 'a@b.de', password: 'old', entry_mode: 'NAVIGATION' } });
+
+    writeUserConfig(tmpDir, { login: { password: 'new' } });
+
+    expect(readConfig(tmpDir).login).toEqual({ username: 'a@b.de', password: 'new', entry_mode: 'NAVIGATION' });
+  });
+
+  it('multi-user: user sections merge, server sections are replaced (removed sub-keys stay removed)', () => {
+    process.env.BOT_DIR = tmpDir;
+    const ws = path.join(tmpDir, 'users', 'u1');
+    fs.mkdirSync(ws, { recursive: true });
+    writeConfig(ws, { login: { username: 'a@b.de', password: 'old', entry_mode: 'NAVIGATION' } });
+    writeConfig(tmpDir, { publishing: { delete_old_ads: 'NEVER', package_selection: 'BASIS' } });
+
+    writeUserConfig(ws, { login: { password: 'new' }, publishing: { delete_old_ads: 'AFTER_PUBLISH' } });
+
+    expect(readConfig(ws).login).toEqual({ username: 'a@b.de', password: 'new', entry_mode: 'NAVIGATION' });
+    expect(readConfig(tmpDir).publishing).toEqual({ delete_old_ads: 'AFTER_PUBLISH' });
   });
 });
 

@@ -1,8 +1,14 @@
 name: Release · Docker Build & Push
 
+# Releases build the version tag + latest. The weekly run rebuilds only :latest from main (the last
+# released code) with today's Debian packages, so users pulling :latest get security fixes between
+# releases; both pass the same gate before anything is pushed.
 on:
   release:
     types: [published]
+  schedule:
+    - cron: '17 5 * * 1'
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -10,17 +16,10 @@ permissions:
 
 jobs:
   docker-build:
-    name: Build & Push Docker Image
+    name: Gate, Build & Push Docker Image
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-
-      - name: Log in to GitHub Container Registry
-        uses: docker/login-action@v3
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Set up QEMU
         uses: docker/setup-qemu-action@v3
@@ -29,7 +28,73 @@ jobs:
         uses: docker/setup-buildx-action@v3
 
       - name: Prepare Docker context
-        run: cp docker/entrypoint.sh entrypoint.sh
+        run: |
+          cp docker/entrypoint.sh entrypoint.sh
+          cp docker/nginx.conf   nginx.conf
+
+      # The bot is downloaded from the rolling 'latest' release; its digests key the cached layer,
+      # so a new bot release is not served from the build cache.
+      - name: Resolve bundled bot release
+        id: bot
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          DIGESTS=$(gh api repos/Second-Hand-Friends/kleinanzeigen-bot/releases/tags/latest \
+            --jq '[.assets[] | select(.name | test("^kleinanzeigen-bot-linux-(amd64|arm64)$")) | .digest] | sort | join(",")')
+          [ -n "$DIGESTS" ] || { echo "::error::Could not resolve the bot release digests"; exit 1; }
+          echo "digests=$DIGESTS" >> "$GITHUB_OUTPUT"
+
+      # Rebuilds the Debian package layer once a day so security fixes reach the image; one value for
+      # the gate and the push build, so both share the cache (docker/Dockerfile).
+      - name: Daily package refresh key
+        id: apt
+        run: echo "bust=$(date -u +%F)" >> "$GITHUB_OUTPUT"
+
+      - name: Image tags
+        id: tags
+        env:
+          IMAGE: ghcr.io/${{ github.repository }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          if [ -n "$RELEASE_TAG" ]; then
+            printf 'list<<EOF\n%s:%s\n%s:latest\nEOF\n' "$IMAGE" "$RELEASE_TAG" "$IMAGE" >> "$GITHUB_OUTPUT"
+          else
+            echo "list=$IMAGE:latest" >> "$GITHUB_OUTPUT"
+          fi
+
+      # Gate: the image must start, pass the smoke test and carry no fixable HIGH/CRITICAL vulnerability
+      # before anything is pushed to the registry users pull from.
+      - name: Build image for the gate (amd64, not pushed)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: docker/Dockerfile
+          load: true
+          push: false
+          platforms: linux/amd64
+          tags: kleinanzeigen-bot-ui:gate
+          cache-from: type=gha,scope=public-release
+          build-args: |
+            BOT_RELEASE_DIGESTS=${{ steps.bot.outputs.digests }}
+            APT_CACHE_BUST=${{ steps.apt.outputs.bust }}
+            BUILD_ID=${{ github.sha }}
+          secrets: |
+            github_token=${{ secrets.GITHUB_TOKEN }}
+
+      - name: Gate · smoke test
+        run: bash docker/ci-smoke.sh kleinanzeigen-bot-ui:gate
+
+      - name: Gate · image vulnerabilities (Trivy, fixable HIGH/CRITICAL)
+        run: >-
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb
+          image --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 --no-progress kleinanzeigen-bot-ui:gate
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Build and push
         uses: docker/build-push-action@v6
@@ -37,10 +102,14 @@ jobs:
           context: .
           file: docker/Dockerfile
           push: true
-          tags: |
-            ghcr.io/${{ github.repository }}:${{ github.event.release.tag_name }}
-            ghcr.io/${{ github.repository }}:latest
+          tags: ${{ steps.tags.outputs.list }}
           platforms: linux/amd64,linux/arm64
           provenance: false
           cache-from: type=gha,scope=public-release
           cache-to: type=gha,mode=max,scope=public-release
+          build-args: |
+            BOT_RELEASE_DIGESTS=${{ steps.bot.outputs.digests }}
+            APT_CACHE_BUST=${{ steps.apt.outputs.bust }}
+            BUILD_ID=${{ github.sha }}
+          secrets: |
+            github_token=${{ secrets.GITHUB_TOKEN }}

@@ -1,0 +1,40 @@
+.days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+// Busier weekdays get a darker, stronger orange (tokens --heat-1…5); text switches to light on the two dark steps.
+// No data (level 0) stays on the field colour. Every pair is AAA (≥ 7:1).
+.day {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-0-5);
+  min-width: 0;
+  padding: var(--space-3) var(--space-1);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-xl);
+  background: var(--bg-field);
+  color: var(--text-primary);
+
+  &[data-level='1'] { border-color: transparent; background: var(--heat-1); color: var(--heat-ink); }
+  &[data-level='2'] { border-color: transparent; background: var(--heat-2); color: var(--heat-ink); }
+  &[data-level='3'] { border-color: transparent; background: var(--heat-3); color: var(--heat-ink); }
+  &[data-level='4'] { border-color: transparent; background: var(--heat-4); color: var(--on-overlay); }
+  &[data-level='5'] { border-color: transparent; background: var(--heat-5); color: var(--on-overlay); }
+}
+
+.value {
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-bold);
+  font-variant-numeric: tabular-nums;
+}
+
+.name {
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-semibold);
+}

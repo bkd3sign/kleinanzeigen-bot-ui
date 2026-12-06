@@ -1,0 +1,6 @@
+/* Show-all control below a list or chart: clear room above, so it reads as a control, not as the last row */
+.footer {
+  display: flex;
+  justify-content: center;
+  margin-top: var(--space-5);
+}

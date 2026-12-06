@@ -8,6 +8,7 @@ import { jobs } from '@/lib/bot/jobs';
 import fs from 'fs';
 import path from 'path';
 import yaml from 'js-yaml';
+import { writePrivateFileSync } from '@/lib/security/private-file';
 
 const BOT_DIR = process.env.BOT_DIR || process.cwd();
 
@@ -51,34 +52,37 @@ export async function GET(request: NextRequest) {
           };
           saveUsers(usersData);
 
-          // Create user workspace
+          // The workspace is the server root while the owner is the only user (and has no
+          // users/<id> folder yet): login, ad_defaults and ads already live there.
           const ws = createUserWorkspace(userId);
-          const userCfg: Record<string, unknown> = {};
-          for (const [k, v] of Object.entries(cfg)) {
-            if (USER_CONFIG_KEYS.has(k)) userCfg[k] = v;
-          }
-          fs.writeFileSync(
-            path.join(ws, 'config.yaml'),
-            yaml.dump(userCfg, { flowLevel: -1 }),
-          );
+          if (path.resolve(ws) !== path.resolve(BOT_DIR)) {
+            const userCfg: Record<string, unknown> = {};
+            for (const [k, v] of Object.entries(cfg)) {
+              if (USER_CONFIG_KEYS.has(k)) userCfg[k] = v;
+            }
+            writePrivateFileSync(
+              path.join(ws, 'config.yaml'),
+              yaml.dump(userCfg, { flowLevel: -1 }),
+            );
 
-          // Strip user-specific data from root config
-          for (const key of USER_CONFIG_KEYS) {
-            delete cfg[key];
-          }
-          fs.writeFileSync(rootConfigPath, yaml.dump(cfg, { flowLevel: -1 }));
+            // Strip user-specific data from root config
+            for (const key of USER_CONFIG_KEYS) {
+              delete cfg[key];
+            }
+            writePrivateFileSync(rootConfigPath, yaml.dump(cfg, { flowLevel: -1 }));
 
-          // Move ads/ and downloaded-ads/ to user workspace
-          for (const dir of ['ads', 'downloaded-ads']) {
-            const src = path.join(BOT_DIR, dir);
-            const dest = path.join(ws, dir);
-            if (fs.existsSync(src)) {
-              try {
-                fs.renameSync(src, dest);
-              } catch {
-                // Cross-filesystem: copy then delete
-                fs.cpSync(src, dest, { recursive: true });
-                fs.rmSync(src, { recursive: true, force: true });
+            // Move ads/ and downloaded-ads/ to user workspace
+            for (const dir of ['ads', 'downloaded-ads']) {
+              const src = path.join(BOT_DIR, dir);
+              const dest = path.join(ws, dir);
+              if (fs.existsSync(src)) {
+                try {
+                  fs.renameSync(src, dest);
+                } catch {
+                  // Cross-filesystem: copy then delete
+                  fs.cpSync(src, dest, { recursive: true });
+                  fs.rmSync(src, { recursive: true, force: true });
+                }
               }
             }
           }

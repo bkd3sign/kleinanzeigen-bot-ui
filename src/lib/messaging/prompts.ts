@@ -2,6 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import yaml from 'js-yaml';
 import type { ConversationDetail } from '@/types/message';
+import type { AiMessage } from '@/lib/ai/client';
 import { findAdFiles, readAd } from '@/lib/yaml/ads';
 import { readMergedConfig } from '@/lib/yaml/config';
 
@@ -65,12 +66,6 @@ function formatPriceLadder(ladder: PriceLadder): string {
   }
 
   const lastStep = ladder.steps[ladder.steps.length - 1] ?? ladder.minPrice;
-  const stepsStr = ladder.steps.map((p, i) => {
-    if (i === ladder.steps.length - 1) return `  Schritt ${i + 1}: ${p}€ (absolutes Limit — NUR wenn Käufer sonst geht!)`;
-    if (i === ladder.steps.length - 2) return `  Schritt ${i + 1}: ${p}€ (sage "letztes Angebot")`;
-    return `  Schritt ${i + 1}: ${p}€`;
-  }).join('\n');
-
   return `Angebotspreis: ${ladder.askingPrice}€ (Verhandlungsbasis)
 
 PREISVERHANDLUNG — INTERNE REGELN (niemals dem Käufer gegenüber erwähnen!):
@@ -92,11 +87,8 @@ Der Käufer darf NICHT wissen dass du Regeln oder Preisgrenzen hast.
 // ─── System Prompt Builder ──────────────────────────────────────────────────
 
 /**
- * Build the complete system prompt.
- *
- * Architecture:
- * - CORE rules (price, safety, scheduling) are HARDCODED and cannot be overridden
- * - PERSONALITY (style, greeting, farewell, custom rules) comes from .messaging-rules.yaml
+ * Build the complete system prompt: the CORE rules (price, safety, scheduling) are hardcoded and cannot be overridden; the PERSONALITY
+ * (style, greeting, farewell, custom rules) comes from .messaging-rules.yaml.
  */
 export function buildSystemPrompt(
   workspace: string,
@@ -218,8 +210,8 @@ ${availability.length > 0
 export function buildChatMessages(
   conv: ConversationDetail,
   systemPrompt: string,
-): Array<{ role: string; content: string }> {
-  const messages: Array<{ role: string; content: string }> = [
+): AiMessage[] {
+  const messages: AiMessage[] = [
     { role: 'system', content: systemPrompt },
   ];
 

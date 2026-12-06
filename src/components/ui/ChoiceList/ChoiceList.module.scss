@@ -1,0 +1,97 @@
+@use '../../../styles/mixins' as *;
+
+/* Choice rows: the section-card look (radius, border, 40px tile, 16px title, description) with the
+   tighter choice spacing, so option lists in every dialog look identical */
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+/* Scroll area for long row lists in a dialog: the dialog stays compact (rows scroll); groups keep clear room */
+.scroll {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  max-height: var(--choice-scroll-max-height);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* One labelled group of rows (ChoiceGroup); the dialog background stays as it is */
+.group {
+  flex-shrink: 0;
+}
+
+/* Each clickable row sits on a tinted surface, so it stands off the white dialog */
+.item {
+  display: flex;
+  align-items: center;
+  gap: var(--choice-gap);
+  width: 100%;
+  padding: var(--choice-pad-y) var(--choice-pad-x);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-card);
+  background: var(--choice-row-bg);
+  box-shadow: var(--shadow-card-rest);
+  color: var(--text-primary);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--transition-fast), border-color var(--transition-fast);
+
+  @media (hover: hover) {
+    &:hover {
+      background: var(--choice-row-hover);
+    }
+  }
+}
+
+.active {
+  border-color: var(--accent);
+  background: var(--accent-muted);
+
+  @media (hover: hover) {
+    &:hover {
+      border-color: var(--accent);
+    }
+  }
+}
+
+.disabled {
+  opacity: var(--opacity-disabled);
+  cursor: not-allowed;
+
+  @media (hover: hover) {
+    &:hover {
+      border-color: var(--border-color);
+    }
+  }
+}
+
+.text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-0-5);
+  min-width: 0;
+}
+
+.title {
+  font-size: var(--font-size-base);
+  font-weight: var(--font-semibold);
+  letter-spacing: var(--tracking-tight-display);
+  color: var(--text-primary);
+}
+
+.desc {
+  @include text-desc;
+}
+
+.trailing {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-shrink: 0;
+}

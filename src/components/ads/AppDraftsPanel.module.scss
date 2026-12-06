@@ -1,0 +1,127 @@
+@use '../../styles/mixins' as *;
+
+/* Drafts to take over, above the ad list: a compact strip that opens into rows — layout only */
+
+.panel {
+  @include card-surface;
+  margin-bottom: var(--space-4);
+}
+
+.strip {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2-5) var(--space-4);
+}
+
+/* Up to two thumbs overlapping like a stack */
+.stack {
+  display: flex;
+  flex-shrink: 0;
+}
+
+.title {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-semibold);
+  color: var(--text-primary);
+}
+
+.toggle {
+  flex-shrink: 0;
+}
+
+.chevron {
+  display: inline-flex;
+  transition: transform var(--transition-fast);
+}
+
+.chevronOpen {
+  display: inline-flex;
+  transform: rotate(180deg);
+  transition: transform var(--transition-fast);
+}
+
+.local {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-2-5) var(--space-4);
+  border-top: 1px solid var(--border-color);
+  background: var(--bg-field);
+}
+
+.localText {
+  font-size: var(--font-size-sm);
+  color: var(--text-primary);
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--border-color);
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+
+  & + & {
+    border-top: 1px solid var(--border-color);
+  }
+
+  @media (max-width: 560px) {
+    flex-wrap: wrap;
+  }
+}
+
+.text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-0-5);
+  min-width: 0;
+}
+
+.itemTitle {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-semibold);
+  color: var(--text-primary);
+}
+
+.itemTitleText {
+  @include truncate;
+}
+
+.meta {
+  font-size: var(--font-size-xs);
+  color: var(--text-secondary);
+}
+
+.actions {
+  display: flex;
+  flex-shrink: 0;
+  gap: var(--space-2);
+
+  /* Phones: small buttons in their own row, under the text (indented past the thumb) */
+  @media (max-width: 560px) {
+    flex-basis: 100%;
+    padding-left: calc(var(--space-10) + var(--space-3));
+  }
+}
+
+/* Small on every viewport; phones get the 44 px tap area without a bigger box */
+.actionBtn {
+  @include phone-hit-area;
+}

@@ -11,8 +11,20 @@ import React, {
   type ReactElement,
 } from 'react';
 import styles from './Toast.module.scss';
+import { Button } from '../Button/Button';
+import { CloseButton } from '../CloseButton/CloseButton';
+import { haptic } from '@/lib/pwa/haptics';
+import { IconTile, type IconTileTone } from '../IconTile/IconTile';
+import { UiIcon } from '../UiIcon/UiIcon';
 
 type ToastType = 'success' | 'error' | 'info';
+
+export interface ToastOptions {
+  /** A button inside the toast; clicking it does not dismiss the toast (the caller decides). */
+  action?: { label: string; onClick: () => void };
+  /** No auto-dismiss and no countdown bar: stays until the action ran the page away or the user closes it. */
+  sticky?: boolean;
+}
 
 interface ToastItem {
   id: number;
@@ -21,10 +33,12 @@ interface ToastItem {
   duration: number;
   visible: boolean;
   exiting: boolean;
+  action?: ToastOptions['action'];
+  sticky: boolean;
 }
 
 interface ToastContextValue {
-  toast: (type: ToastType, message: string, duration?: number) => void;
+  toast: (type: ToastType, message: string, duration?: number, options?: ToastOptions) => void;
 }
 
 const ToastContext = createContext<ToastContextValue | null>(null);
@@ -35,37 +49,15 @@ const DEFAULT_DURATION = 4000;
 let nextId = 0;
 
 function getIcon(type: ToastType): ReactElement {
-  if (type === 'success') {
-    return (
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-        <polyline points="20 6 9 17 4 12" />
-      </svg>
-    );
-  }
-  if (type === 'error') {
-    return (
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-        <line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" />
-      </svg>
-    );
-  }
-  return (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-      <circle cx="12" cy="12" r="10" /><line x1="12" y1="8" x2="12" y2="12" /><line x1="12" y1="16" x2="12.01" y2="16" />
-    </svg>
-  );
+  if (type === 'success') return <UiIcon name="tick" strokeWidth={2.5} />;
+  if (type === 'error') return <UiIcon name="closeLines" strokeWidth={2.5} />;
+  return <UiIcon name="alertCircle" strokeWidth={2.5} />;
 }
 
-const typeClassMap: Record<ToastType, string> = {
-  success: styles.toastSuccess,
-  error: styles.toastError,
-  info: styles.toastInfo,
-};
-
-const iconBadgeClassMap: Record<ToastType, string> = {
-  success: styles.iconBadgeSuccess,
-  error: styles.iconBadgeError,
-  info: styles.iconBadgeInfo,
+const iconToneMap: Record<ToastType, IconTileTone> = {
+  success: 'success',
+  error: 'danger',
+  info: 'accent',
 };
 
 const progressClassMap: Record<ToastType, string> = {
@@ -95,9 +87,10 @@ export function ToastProvider({ children }: ToastProviderProps): ReactElement {
 
   // Show a toast
   const showToast = useCallback(
-    (type: ToastType, message: string, duration = DEFAULT_DURATION) => {
+    (type: ToastType, message: string, duration = DEFAULT_DURATION, options?: ToastOptions) => {
       const id = ++nextId;
-      const item: ToastItem = { id, type, message, duration, visible: false, exiting: false };
+      if (type !== 'info') haptic(type);
+      const item: ToastItem = { id, type, message, duration, visible: false, exiting: false, action: options?.action, sticky: options?.sticky === true };
 
       setToasts((prev) => [...prev, item]);
 
@@ -108,7 +101,8 @@ export function ToastProvider({ children }: ToastProviderProps): ReactElement {
         );
       });
 
-      // Auto-dismiss
+      // Auto-dismiss (a sticky toast waits for the user)
+      if (item.sticky) return;
       const timer = setTimeout(() => {
         dismiss(id);
         timersRef.current.delete(id);
@@ -117,6 +111,17 @@ export function ToastProvider({ children }: ToastProviderProps): ReactElement {
     },
     [dismiss],
   );
+
+  // Sticky toasts (update hint) step aside while the mobile header menu is open: the menu
+  // is the user's current action, the toast stays above everything else otherwise.
+  const [menuOpen, setMenuOpen] = useState(false);
+  useEffect(() => {
+    const onChange = () => setMenuOpen(document.body.dataset.headerMenuOpen === 'true');
+    const observer = new MutationObserver(onChange);
+    observer.observe(document.body, { attributes: true, attributeFilter: ['data-header-menu-open'] });
+    onChange();
+    return () => observer.disconnect();
+  }, []);
 
   // Cleanup timers on unmount
   useEffect(() => {
@@ -146,9 +151,9 @@ export function ToastProvider({ children }: ToastProviderProps): ReactElement {
           {toasts.map((t) => {
             const toastClasses = [
               styles.toast,
-              typeClassMap[t.type],
               t.visible && styles.toastVisible,
               t.exiting && styles.toastExiting,
+              t.sticky && menuOpen && styles.hidden,
             ]
               .filter(Boolean)
               .join(' ');
@@ -160,21 +165,20 @@ export function ToastProvider({ children }: ToastProviderProps): ReactElement {
                 role="alert"
                 style={{ '--toast-duration': `${t.duration}ms` } as React.CSSProperties}
               >
-                <div className={`${styles.iconBadge} ${iconBadgeClassMap[t.type]}`} aria-hidden="true">
-                  {getIcon(t.type)}
-                </div>
+                <IconTile size="sm" tone={iconToneMap[t.type]}>{getIcon(t.type)}</IconTile>
                 <span className={styles.message}>{t.message}</span>
-                <button
-                  type="button"
+                {t.action && (
+                  <Button variant="ghost" size="sm" className={styles.actionBtn} onClick={t.action.onClick}>
+                    {t.action.label}
+                  </Button>
+                )}
+                <CloseButton
+                  size="sm"
                   className={styles.closeBtn}
                   onClick={() => handleDismiss(t.id)}
                   aria-label="Dismiss"
-                >
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
-                    <line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" />
-                  </svg>
-                </button>
-                {t.visible && !t.exiting && (
+                />
+                {t.visible && !t.exiting && !t.sticky && (
                   <div className={`${styles.progress} ${progressClassMap[t.type]}`} />
                 )}
               </div>

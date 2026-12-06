@@ -3,26 +3,26 @@
 
 .spinner {
   display: inline-block;
-  border: 2px solid var(--border-color);
+  border: var(--border-width-thick) solid var(--border-color);
   border-top-color: var(--accent);
   border-radius: var(--radius-full);
   animation: spin var(--duration-long) linear infinite;
 }
 
 .spinnerSm {
-  width: 16px;
-  height: 16px;
+  width: var(--icon-sm);
+  height: var(--icon-sm);
 }
 
 .spinnerDefault {
-  width: 24px;
-  height: 24px;
+  width: var(--icon-xl);
+  height: var(--icon-xl);
 }
 
 .spinnerLg {
-  width: 36px;
-  height: 36px;
-  border-width: 3px;
+  width: var(--space-9);
+  height: var(--space-9);
+  border-width: var(--border-width-heavy);
 }
 
 @keyframes spin {

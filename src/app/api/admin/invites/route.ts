@@ -50,7 +50,7 @@ export async function POST(request: NextRequest) {
 
     const data = await loadUsers();
     if (!data) {
-      return NextResponse.json({ detail: 'User store not found' }, { status: 500 });
+      return NextResponse.json({ detail: 'Nutzerverwaltung nicht gefunden' }, { status: 500 });
     }
 
     const invites = data.invites ?? [];

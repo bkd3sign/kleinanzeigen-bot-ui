@@ -1,0 +1,62 @@
+@use '../../../styles/mixins' as *;
+
+.chipRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* Choice pill at the `sm` button size of the style guide: 32px, 13px label, white raised like the page-head actions */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  height: var(--btn-height-sm);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-full);
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow-sm);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: var(--font-size-sm-minus);
+  font-weight: var(--font-medium);
+  max-width: 100%;
+  /* Clip only sideways (long labels end in „…“); vertically the phone's 44px tap area must not be cut off */
+  overflow: clip visible;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: var(--transition-fast);
+
+  @media (hover: hover) {
+    &:hover:not(:disabled) {
+      border-color: var(--border-color-hover);
+      background: var(--bg-hover);
+    }
+  }
+
+  &:focus-visible {
+    outline: none;
+    box-shadow: var(--shadow-accent);
+  }
+
+  /* Disabled by dashed border, not by fading: the text stays readable (≥ 4.5:1 in both themes). */
+  &:disabled {
+    border-style: dashed;
+    box-shadow: none;
+    cursor: not-allowed;
+  }
+
+  @include motion-press;
+
+  @include phone-hit-area;
+}
+
+/* Accent in border and tint; the text stays primary (accent text on the tint is 3.3:1 in light). */
+.chipActive {
+  border-color: var(--accent);
+  background: var(--accent-muted);
+  color: var(--text-primary);
+}

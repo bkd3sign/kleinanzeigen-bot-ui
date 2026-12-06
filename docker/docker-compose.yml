@@ -15,6 +15,20 @@ services:
       - TZ=${TZ:-Europe/Berlin}
       # Set to "true" only if running behind an HTTPS reverse proxy:
       # - COOKIE_SECURE=true
+      # Number of reverse proxies in front of the app for rate-limit client IPs (default 1; set 2 behind your own Caddy/Traefik):
+      # - TRUSTED_PROXY_HOPS=2
+      # After an app update the bot is updated to the newest stable build (or preview, if chosen
+      # under Über → Bot-Update). Set to "false" to never update ./bot/kleinanzeigen-bot on its own:
+      # - BOT_AUTO_SYNC=false
+      # Installed app (PWA): "true" (or "1") switches the notifications off for everyone (the section under Profil disappears)
+      # and stops the background checks that exist only for them:
+      # - PUSH_DISABLED=true
+      # Contact the push service of the browser vendor (Apple, Google, Microsoft, Mozilla) receives with each notification;
+      # default is this project's GitHub URL. Use a mailto: or https:// address of yours:
+      # - PUSH_VAPID_SUBJECT=mailto:you@example.com
+      # "true" (or "1") turns the app features off again (offline start, update hint, share target, notifications). Devices remove
+      # their local copy the next time they open the app; the GUI keeps working in the browser:
+      # - PWA_DISABLED=true
     shm_size: "512m"
     deploy:
       resources:

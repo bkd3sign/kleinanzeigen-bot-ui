@@ -1,84 +1,27 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { api } from '@/lib/api/client';
 import { useAuth } from '@/hooks/useAuth';
-import { Input, Button, Toggle, Badge, useToast } from '@/components/ui';
+import { Input, Button, Toggle, Badge, PageAction, PageContainer, PageHeader, PageLoader, PageSections, MetricGrid, MetricTile, IconTile, ShowMoreList, UiIcon, useToast } from '@/components/ui';
 import type { Schedule, JobStatus } from '@/types/bot';
 import { jobStatusShortLabel } from '@/lib/bot/job-status';
+import { formatCron } from '@/lib/bot/cron-label';
+import { formatDayMonth, formatTimeDe } from '@/lib/format-date';
+import { ScheduleFields, ALL_COMMAND_OPTIONS } from './ScheduleFields';
 import styles from './AutomationPage.module.scss';
 
-const CRON_PRESETS: { label: string; value: string }[] = [
-  { label: 'Alle 6 Stunden', value: '0 */6 * * *' },
-  { label: 'Alle 12 Stunden', value: '0 */12 * * *' },
-  { label: 'Täglich 06:00', value: '0 6 * * *' },
-  { label: 'Täglich 12:00', value: '0 12 * * *' },
-  { label: 'Täglich 18:00', value: '0 18 * * *' },
-  { label: 'Montags 12:00', value: '0 12 * * 1' },
-  { label: 'Mittwochs 12:00', value: '0 12 * * 3' },
-  { label: 'Freitags 12:00', value: '0 12 * * 5' },
-  { label: 'Samstags 08:00', value: '0 8 * * 6' },
-  { label: 'Alle 7 Tage (Montags 08:00)', value: '0 8 * * 1' },
-  { label: 'Alle 14 Tage (1. + 15. 08:00)', value: '0 8 1,15 * *' },
-  { label: 'Benutzerdefiniert', value: 'custom' },
-];
-
-interface CommandOption {
-  value: string;
-  label: string;
-  adminOnly: boolean;
-}
-
-const ALL_COMMAND_OPTIONS: CommandOption[] = [
-  // Publish
-  { value: 'publish --ads=new', label: 'Publish: Neue Anzeigen', adminOnly: false },
-  { value: 'publish --ads=due', label: 'Publish: Fällige Anzeigen', adminOnly: false },
-  { value: 'publish --ads=changed', label: 'Publish: Geänderte Anzeigen', adminOnly: false },
-  { value: 'publish --ads=all', label: 'Publish: Alle Anzeigen', adminOnly: false },
-  // Update
-  { value: 'update --ads=changed', label: 'Update: Geänderte Anzeigen', adminOnly: false },
-  { value: 'update --ads=all', label: 'Update: Alle Anzeigen', adminOnly: false },
-  // Download
-  { value: 'download --ads=new', label: 'Download: Neue Anzeigen', adminOnly: false },
-  { value: 'download --ads=all', label: 'Download: Alle Anzeigen', adminOnly: false },
-  // Extend & Verify
-  { value: 'extend --ads=all', label: 'Extend: Alle Anzeigen verlängern', adminOnly: false },
-  { value: 'verify --verbose', label: 'Verify: Anzeigen prüfen', adminOnly: false },
-  // Admin only
-  { value: 'update-check', label: 'System: Auf Bot-Updates prüfen', adminOnly: true },
-  { value: 'update-content-hash', label: 'System: Content-Hashes aktualisieren', adminOnly: true },
-  { value: 'diagnose', label: 'System: Browser-Diagnose', adminOnly: true },
-];
-
-function formatCron(cron: string): string {
-  const match = CRON_PRESETS.find((p) => p.value === cron);
-  if (match && match.value !== 'custom') return match.label;
-
-  // Simple human-readable parsing
-  const [minute, hour, , , dayOfWeek] = cron.split(' ');
-  const days = ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag'];
-
-  if (dayOfWeek !== '*') {
-    const dayNum = parseInt(dayOfWeek, 10);
-    return `${days[dayNum] ?? dayOfWeek}s ${hour}:${minute.padStart(2, '0')}`;
-  }
-  if (hour?.includes('/')) {
-    return `Alle ${hour.replace('*/', '')} Stunden`;
-  }
-  if (hour !== '*' && minute !== '*') {
-    return `Täglich ${hour}:${minute.padStart(2, '0')}`;
-  }
-  return cron;
-}
+// New schedules start as "Täglich 06:00".
+const NEW_SCHEDULE_CRON = '0 6 * * *';
 
 function formatDate(iso: string | undefined): string {
   if (!iso) return '–';
   const d = new Date(iso);
   const now = new Date();
   const isToday = d.toDateString() === now.toDateString();
-  const time = d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+  const time = formatTimeDe(d);
   if (isToday) return `Heute ${time}`;
-  return d.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' }) + ` ${time}`;
+  return `${formatDayMonth(d)} ${time}`;
 }
 
 function statusBadgeVariant(status: JobStatus | undefined): 'success' | 'danger' | 'warning' | 'muted' {
@@ -91,14 +34,23 @@ function statusBadgeVariant(status: JobStatus | undefined): 'success' | 'danger'
   return 'muted';
 }
 
+// Heroicons outline per command family.
+function commandIcon(command: string): ReactNode {
+  const verb = command.split(' ')[0];
+  if (verb === 'publish') return <UiIcon name="sendPlane" size={20} strokeWidth={1.75} />;
+  if (verb === 'download') return <UiIcon name="downloadTray" size={20} strokeWidth={1.75} />;
+  if (verb === 'verify') return <UiIcon name="shieldCheck" size={20} strokeWidth={1.75} />;
+  if (verb === 'update' || verb === 'extend') return <UiIcon name="refreshHero" size={20} strokeWidth={1.75} />;
+  return <UiIcon name="gearHero" size={20} strokeWidth={1.75} />;
+}
+
 export function AutomationPage() {
   const { user } = useAuth();
   const { toast } = useToast();
   const [schedules, setSchedules] = useState<Schedule[]>([]);
   const [loading, setLoading] = useState(true);
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [editCron, setEditCron] = useState('');
-  const [editCronPreset, setEditCronPreset] = useState('');
+  const [editCron, setEditCron] = useState<string | null>('');
   const [editCommand, setEditCommand] = useState('');
   const [triggering, setTriggering] = useState<string | null>(null);
   const [saving, setSaving] = useState<string | null>(null);
@@ -109,8 +61,7 @@ export function AutomationPage() {
   const isAdmin = user?.role === 'admin';
   const commandOptions = ALL_COMMAND_OPTIONS.filter((o) => isAdmin || !o.adminOnly);
   const [newCommand, setNewCommand] = useState(commandOptions[0]?.value ?? '');
-  const [newCronPreset, setNewCronPreset] = useState(CRON_PRESETS[0].value);
-  const [newCron, setNewCron] = useState(CRON_PRESETS[0].value);
+  const [newCron, setNewCron] = useState<string | null>(NEW_SCHEDULE_CRON);
   const [creatingNew, setCreatingNew] = useState(false);
 
   const fetchSchedules = useCallback(async () => {
@@ -148,6 +99,7 @@ export function AutomationPage() {
   }, [fetchSchedules, toast]);
 
   const handleSaveEdit = useCallback(async (id: string) => {
+    if (!editCron) return;
     setSaving(id);
     try {
       await api.put('/api/schedules', { id, cron: editCron, command: editCommand });
@@ -175,7 +127,7 @@ export function AutomationPage() {
   }, [fetchSchedules, toast]);
 
   const handleCreateNew = useCallback(async () => {
-    if (!newName.trim()) {
+    if (!newName.trim() || !newCron) {
       toast('error', 'Name ist erforderlich');
       return;
     }
@@ -189,8 +141,7 @@ export function AutomationPage() {
       });
       setShowNew(false);
       setNewName('');
-      setNewCronPreset(CRON_PRESETS[0].value);
-      setNewCron(CRON_PRESETS[0].value);
+      setNewCron(NEW_SCHEDULE_CRON);
       await fetchSchedules();
       toast('success', 'Zeitplan erstellt');
     } catch (err) {
@@ -210,36 +161,45 @@ export function AutomationPage() {
     }
   }, [fetchSchedules, toast]);
 
-  if (loading) {
-    return (
-      <div className={styles.automationPage}>
-        <div className={styles.header}>
-          <div>
-            <h1 className={styles.title}>Automatisierung</h1>
-            <p className={styles.subtitle}>Wird geladen…</p>
-          </div>
-        </div>
-      </div>
-    );
-  }
+
+  const activeCount = schedules.filter((s) => s.enabled).length;
+  const failedCount = schedules.filter((s) => s.last_status === 'failed').length;
+  const nextRun = schedules
+    .filter((s) => s.enabled && s.next_run)
+    .map((s) => s.next_run as string)
+    .sort()[0];
+  const lastRun = schedules
+    .filter((s) => s.last_run)
+    .map((s) => s.last_run as string)
+    .sort()
+    .reverse()[0];
+
+  if (loading) return <PageLoader />;
 
   return (
-    <div className={styles.automationPage}>
-      <div className={styles.header}>
-        <div>
-          <h1 className={styles.title}>Automatisierung</h1>
-          <p className={styles.subtitle}>
-            Zeitgesteuerte Bot-Befehle konfigurieren
-          </p>
-        </div>
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => setShowNew(!showNew)}
-        >
-          {showNew ? 'Abbrechen' : '+ Neuer Zeitplan'}
-        </Button>
-      </div>
+    <PageContainer width="subpage">
+      <PageHeader
+        eyebrow="Zeitpläne"
+        title="Automatisierung"
+        subtitle="Zeitgesteuerte Bot-Befehle konfigurieren, automatisierte Jobs planen und Ausführungsintervalle unkompliziert steuern."
+        actions={
+          <PageAction onClick={() => { setShowNew(!showNew); setNewCron(NEW_SCHEDULE_CRON); }}>
+            <UiIcon name={showNew ? 'closeLines' : 'calendarPlus'} />
+            {showNew ? 'Abbrechen' : 'Neuer Zeitplan'}
+          </PageAction>
+        }
+      />
+      <PageSections>
+
+      {/* Pipeline overview */}
+      {schedules.length > 0 && (
+        <MetricGrid label="Übersicht">
+          <MetricTile label="Aktive Zeitpläne" value={activeCount} hint={`/ ${schedules.length} konfiguriert`} />
+          <MetricTile label="Nächster Lauf" value={formatDate(nextRun)} small />
+          <MetricTile label="Letzter Lauf" value={formatDate(lastRun)} small />
+          <MetricTile label="Fehlgeschlagen" value={failedCount} tone={failedCount > 0 ? 'danger' : undefined} hint={failedCount > 0 ? 'prüfen' : 'alles ok'} />
+        </MetricGrid>
+      )}
 
       {/* New schedule form */}
       {showNew && (
@@ -251,97 +211,69 @@ export function AutomationPage() {
               onChange={(e) => setNewName(e.target.value)}
               required
             />
-            <div className={styles.editRow}>
-              <div>
-                <label className={styles.fieldLabel}>
-                  Befehl
-                </label>
-                <select
-                  value={newCommand}
-                  onChange={(e) => setNewCommand(e.target.value)}
-                  className={styles.selectField}
-                >
-                  {commandOptions.map((opt) => (
-                    <option key={opt.value} value={opt.value}>{opt.adminOnly ? `* ${opt.label}` : opt.label}</option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className={styles.fieldLabel}>
-                  Zeitplan
-                </label>
-                <select
-                  value={newCronPreset}
-                  onChange={(e) => {
-                    setNewCronPreset(e.target.value);
-                    if (e.target.value !== 'custom') {
-                      setNewCron(e.target.value);
-                    }
-                  }}
-                  className={styles.selectField}
-                >
-                  {CRON_PRESETS.map((p) => (
-                    <option key={p.value} value={p.value}>{p.label}</option>
-                  ))}
-                </select>
-              </div>
+            <ScheduleFields
+              commandOptions={commandOptions}
+              command={newCommand}
+              onCommandChange={setNewCommand}
+              initialCron={NEW_SCHEDULE_CRON}
+              onCronChange={setNewCron}
+            />
+            <div className={styles.formActions}>
+              <Button
+                variant="primary"
+                onClick={handleCreateNew}
+                loading={creatingNew}
+                disabled={creatingNew || !newName.trim() || !newCron}
+              >
+                Zeitplan erstellen
+              </Button>
             </div>
-            {newCronPreset === 'custom' && (
-              <div>
-                <Input
-                  label="Cron-Ausdruck"
-                  value={newCron}
-                  onChange={(e) => setNewCron(e.target.value)}
-                  hint="Format: Minute Stunde Tag Monat Wochentag (z.B. 0 8 * * *)"
-                />
-              </div>
-            )}
-            <Button
-              variant="primary"
-              onClick={handleCreateNew}
-              loading={creatingNew}
-              disabled={creatingNew || !newName.trim()}
-            >
-              Zeitplan erstellen
-            </Button>
           </div>
         </div>
       )}
 
-      {/* Schedule list */}
+      {/* The schedule list and its note belong together: closer than two page sections */}
+      <div className={styles.listBlock}>
       {schedules.length === 0 ? (
         <div className={styles.emptyHint}>
           Keine Zeitpläne konfiguriert. Erstelle einen neuen Zeitplan.
         </div>
       ) : (
-        schedules.map((schedule) => {
+        <ShowMoreList items={schedules}>
+        {(shown, listId) => (
+        <div id={listId} className={styles.cardStack}>
+        {shown.map((schedule) => {
             const isSystem = !schedule.id.startsWith('custom-');
-            // Admins can edit everything, users can edit system schedules (creates fork) + their own
+            // Admins can edit everything; users can edit system schedules (saved as a personal copy) and their own
             const canEdit = isAdmin || isSystem || schedule.created_by === user?.id;
+            const tone = schedule.last_status === 'failed' ? 'danger' : schedule.enabled ? 'accent' : 'muted';
             return (<div
             key={schedule.id}
             className={`${styles.scheduleCard} ${!schedule.enabled ? styles.scheduleCardDisabled : ''} ${editingId === schedule.id ? styles.scheduleCardActive : ''}`}
           >
             <div className={styles.scheduleHeader}>
+              <IconTile tone={tone}>{commandIcon(schedule.command)}</IconTile>
               <div className={styles.scheduleInfo}>
-                <span className={styles.scheduleName}>{schedule.name}</span>
+                <div className={styles.titleRow}>
+                  <span className={styles.scheduleName}>{schedule.name}</span>
+                </div>
                 <span className={styles.scheduleCommand}>{schedule.command}</span>
               </div>
               <div className={styles.scheduleActions}>
-                {canEdit && <button
-                  type="button"
-                  className={styles.iconBtn}
+                {canEdit && <Button
+                  variant="ghost"
+                  size="iconSm"
                   disabled={triggering === schedule.id}
                   onClick={() => handleTrigger(schedule.id)}
                   title="Jetzt ausführen"
+                  aria-label="Jetzt ausführen"
                 >
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <polygon points="5 3 19 12 5 21 5 3" />
-                  </svg>
-                </button>}
-                {canEdit && <button
-                  type="button"
-                  className={styles.iconBtn}
+                  <UiIcon name="play" size={20} strokeWidth={1.75} />
+                </Button>}
+                {canEdit && <Button
+                  variant="ghost"
+                  size="iconSm"
+                  aria-pressed={editingId === schedule.id}
                   onClick={() => {
                     if (editingId === schedule.id) {
                       setEditingId(null);
@@ -349,17 +281,13 @@ export function AutomationPage() {
                       setEditingId(schedule.id);
                       setEditCron(schedule.cron);
                       setEditCommand(schedule.command);
-                      const preset = CRON_PRESETS.find((p) => p.value === schedule.cron);
-                      setEditCronPreset(preset ? preset.value : 'custom');
                     }
                   }}
                   title="Bearbeiten"
+                  aria-label="Bearbeiten"
                 >
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
-                    <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
-                  </svg>
-                </button>}
+                  <UiIcon name="pencilSquare" size={20} strokeWidth={1.75} />
+                </Button>}
                 {canEdit && <span className={styles.toggleWrap}>
                   <Toggle
                     checked={schedule.enabled}
@@ -379,13 +307,13 @@ export function AutomationPage() {
               {schedule.enabled && schedule.next_run && (
                 <div className={styles.detailItem}>
                   <span className={styles.detailLabel}>Nächste Ausführung:</span>
-                  <span className={styles.detailValue}>{formatDate(schedule.next_run)}</span>
+                  <span className={styles.detailValueMono}>{formatDate(schedule.next_run)}</span>
                 </div>
               )}
               {schedule.last_run && (
                 <div className={styles.detailItem}>
                   <span className={styles.detailLabel}>Letzte Ausführung:</span>
-                  <span className={styles.detailValue}>{formatDate(schedule.last_run)}</span>
+                  <span className={styles.detailValueMono}>{formatDate(schedule.last_run)}</span>
                   {schedule.last_status && (
                     <Badge variant={statusBadgeVariant(schedule.last_status)}>
                       {jobStatusShortLabel(schedule.last_status)}
@@ -398,68 +326,25 @@ export function AutomationPage() {
             {/* Edit panel */}
             {editingId === schedule.id && (
               <div className={styles.scheduleEdit}>
-                <div className={styles.editRow}>
-                  <div>
-                    <label className={styles.fieldLabel}>
-                      Befehl
-                    </label>
-                    <select
-                      value={commandOptions.some((o) => o.value === editCommand) ? editCommand : '__custom__'}
-                      onChange={(e) => {
-                        if (e.target.value !== '__custom__') {
-                          setEditCommand(e.target.value);
-                        }
-                      }}
-                      className={styles.selectField}
-                    >
-                      {commandOptions.map((opt) => (
-                        <option key={opt.value} value={opt.value}>{opt.adminOnly ? `* ${opt.label}` : opt.label}</option>
-                      ))}
-                      {!commandOptions.some((o) => o.value === editCommand) && (
-                        <option value="__custom__">{editCommand} (benutzerdefiniert)</option>
-                      )}
-                    </select>
-                  </div>
-                  <div>
-                    <label className={styles.fieldLabel}>
-                      Zeitplan
-                    </label>
-                    <select
-                      value={editCronPreset}
-                      onChange={(e) => {
-                        setEditCronPreset(e.target.value);
-                        if (e.target.value !== 'custom') {
-                          setEditCron(e.target.value);
-                        }
-                      }}
-                      className={styles.selectField}
-                    >
-                      {CRON_PRESETS.map((p) => (
-                        <option key={p.value} value={p.value}>{p.label}</option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-                {editCronPreset === 'custom' && (
-                  <Input
-                    label="Cron-Ausdruck"
-                    value={editCron}
-                    onChange={(e) => setEditCron(e.target.value)}
-                    hint="Format: Minute Stunde Tag Monat Wochentag (z.B. 0 8 * * *)"
-                  />
-                )}
-                <div style={{ display: 'flex', gap: 'var(--space-2)' }}>
+                <ScheduleFields
+                  key={schedule.id}
+                  commandOptions={commandOptions}
+                  command={editCommand}
+                  onCommandChange={setEditCommand}
+                  initialCron={schedule.cron}
+                  onCronChange={setEditCron}
+                />
+                <div className={styles.formActions}>
                   <Button
                     variant="primary"
-                    size="sm"
                     onClick={() => handleSaveEdit(schedule.id)}
                     loading={saving === schedule.id}
+                    disabled={!editCron}
                   >
                     Speichern
                   </Button>
                   <Button
-                    variant="ghost"
-                    size="sm"
+                    variant="secondary"
                     onClick={() => setEditingId(null)}
                   >
                     Abbrechen
@@ -467,7 +352,6 @@ export function AutomationPage() {
                   {schedule.id.startsWith('custom-') && (
                     <Button
                       variant="danger"
-                      size="sm"
                       onClick={() => handleDelete(schedule.id)}
                     >
                       Löschen
@@ -477,14 +361,24 @@ export function AutomationPage() {
               </div>
             )}
           </div>);
-        })
+        })}
+        </div>
+        )}
+        </ShowMoreList>
       )}
 
-      {/* Info box */}
-      <div className={styles.infoBox}>
-        <span>Bot-Befehle werden nacheinander ausgeführt (max. 1 gleichzeitig). Neue Jobs werden in die Warteschlange eingereiht.</span>
-        <span>Zeitpläne verwenden die Zeitzone des Servers.</span>
+      {/* Guidance callout: info tile left, main line and a smaller second line */}
+      <section className={styles.infoBox} aria-label="Hinweis">
+        <IconTile size="sm" tone="neutral">
+          <UiIcon name="info" size={18} />
+        </IconTile>
+        <div className={styles.infoText}>
+          <p className={styles.infoMain}>Bot-Befehle werden nacheinander ausgeführt (max. 1 gleichzeitig). Neue Jobs werden in die Warteschlange eingereiht.</p>
+          <p className={styles.infoSub}>Zeitpläne verwenden die Zeitzone des Servers.</p>
+        </div>
+      </section>
       </div>
-    </div>
+      </PageSections>
+    </PageContainer>
   );
 }

@@ -1,0 +1,135 @@
+@use '../../../styles/mixins' as *;
+
+/* Floating action dock of the forms: the same dark pill as the selection dock on /ads (AdBulkActions),
+   dark in both themes, always fixed at the bottom of the viewport. The spacer keeps the form's end clear of it. */
+.dockSpacer {
+  height: calc(var(--space-16) + var(--space-6));
+}
+
+.dockWrap {
+  position: fixed;
+  left: 0;
+  right: 0;
+  /* Fixed gap to the edge / tab bar; the job pill moves above the dock instead (JobPill.module.scss) */
+  bottom: calc(var(--bottom-inset) + var(--dock-gap));
+  z-index: var(--z-sticky);
+  display: flex;
+  justify-content: center;
+  padding: 0 var(--space-4);
+  pointer-events: none;
+}
+
+.dock {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  width: max-content;
+  max-width: 100%;
+  padding: var(--dock-pad-y) var(--space-1-5) var(--dock-pad-y) var(--space-4);
+  background: var(--dock-dark-bg);
+  backdrop-filter: blur(var(--blur-lg));
+  -webkit-backdrop-filter: blur(var(--blur-lg));
+  border: 1px solid var(--dock-dark-border);
+  border-radius: var(--radius-full);
+  box-shadow: var(--dock-dark-shadow);
+  color: var(--dock-dark-text);
+  pointer-events: auto;
+}
+
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  color: var(--dock-dark-text);
+  font-size: var(--dock-font-size);
+  font-weight: var(--font-bold);
+  letter-spacing: var(--tracking-body);
+}
+
+.statusText {
+  @include truncate;
+}
+
+.dot {
+  flex-shrink: 0;
+  width: var(--dot-size-md);
+  height: var(--dot-size-md);
+  border-radius: var(--radius-circle);
+}
+
+.dotOk {
+  background: var(--green);
+  box-shadow: 0 0 var(--glow-size-sm) var(--green);
+}
+
+.dotPending {
+  background: var(--dock-dark-indicator);
+  box-shadow: 0 0 var(--glow-size-sm) var(--dock-dark-indicator);
+}
+
+.dotError {
+  background: var(--dock-dark-danger);
+  box-shadow: 0 0 var(--glow-size-sm) var(--dock-dark-danger);
+}
+
+.divider {
+  flex-shrink: 0;
+  width: var(--space-px);
+  height: var(--space-4-5);
+  background: var(--dock-dark-divider);
+}
+
+/* Dock actions: shared Button sm size */
+.actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-shrink: 0;
+}
+
+/* Narrow screens: the same pill, stretched edge to edge (like the selection dock) */
+@media (max-width: 720px) {
+  /* Full-width pill plus the tab bar's offset: a little more room, so the last card ends 24px above the dock */
+  .dockSpacer {
+    height: calc(var(--space-16) + var(--space-6) + var(--space-3));
+  }
+
+  .dockWrap {
+    padding: 0 var(--space-2);
+  }
+
+  .dock {
+    width: 100%;
+    gap: var(--space-2);
+    padding: var(--dock-pad-y) var(--dock-pad-y) var(--dock-pad-y) var(--space-3-5);
+  }
+
+  .status {
+    flex: 1;
+    font-size: var(--font-size-xs);
+  }
+}
+
+/* Phones: every dock button is an icon of --dock-icon-size (names stay as aria-label/tooltip), so it all fits one row */
+@media (max-width: 560px) {
+  .divider,
+  .btnLabel {
+    display: none;
+  }
+
+  .dock {
+    gap: var(--space-2);
+  }
+
+  .actions {
+    gap: var(--space-2);
+
+    > button {
+      width: var(--dock-icon-size);
+      height: var(--dock-icon-size);
+      padding: 0;
+    }
+  }
+}

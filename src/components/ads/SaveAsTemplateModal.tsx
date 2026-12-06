@@ -1,13 +1,13 @@
 'use client';
 
 import { useState, useCallback, useEffect } from 'react';
-import { Modal } from '@/components/ui/Modal/Modal';
 import { Input } from '@/components/ui/Input/Input';
 import { Textarea } from '@/components/ui/Textarea/Textarea';
 import { Button } from '@/components/ui/Button/Button';
-import { useToast } from '@/components/ui';
+import { Modal, ModalText, ModalStack, ModalSectionLabel, PageLoader, Toggle, UiIcon, useToast } from '@/components/ui';
 import { api } from '@/lib/api/client';
 import { encodeAdFilePath } from '@/lib/ads/paths';
+import { stripBotManagedFields } from '@/lib/ads/bot-managed-fields';
 import type { Ad } from '@/types/ad';
 import styles from './SaveAsTemplateModal.module.scss';
 
@@ -21,12 +21,6 @@ const LOCKABLE_FIELDS: { key: string; label: string }[] = [
   { key: 'republication_interval', label: 'Republizierungsintervall' },
   { key: 'description_prefix', label: 'Beschreibungs-Prefix' },
   { key: 'description_suffix', label: 'Beschreibungs-Suffix' },
-];
-
-// Bot-managed fields to strip from template data
-const BOT_MANAGED_FIELDS = [
-  'id', 'created_on', 'updated_on', 'content_hash',
-  'repost_count', 'price_reduction_count', 'file',
 ];
 
 interface SaveAsTemplateModalProps {
@@ -57,14 +51,7 @@ export function SaveAsTemplateModal({ open, onClose, adFile, adTitle }: SaveAsTe
     const encFile = encodeAdFilePath(adFile);
     api.get<Ad>(`/api/ads/by-file/${encFile}`)
       .then((data) => {
-        // Strip bot-managed fields
-        const cleaned: Record<string, unknown> = {};
-        for (const [key, value] of Object.entries(data)) {
-          if (!BOT_MANAGED_FIELDS.includes(key)) {
-            cleaned[key] = value;
-          }
-        }
-        setAdData(cleaned);
+        setAdData(stripBotManagedFields(data));
       })
       .catch(() => {
         toast('error', 'Anzeigendaten konnten nicht geladen werden');
@@ -104,20 +91,29 @@ export function SaveAsTemplateModal({ open, onClose, adFile, adTitle }: SaveAsTe
   }, [name, description, lockedFields, adData, toast, onClose, adFile]);
 
   return (
-    <Modal open={open} onClose={onClose} title="Als Vorlage speichern" footer={
-      <div className={styles.footer}>
-        <Button variant="secondary" onClick={onClose} disabled={saving}>
-          Abbrechen
-        </Button>
-        <Button variant="warning" onClick={handleSave} disabled={saving || loading || !name.trim()}>
-          {saving ? 'Speichern…' : 'Vorlage speichern'}
-        </Button>
-      </div>
-    }>
+    <Modal
+      open={open}
+      onClose={onClose}
+      title="Als Vorlage speichern"
+      description="Diese Anzeige als wiederverwendbare Vorlage sichern."
+      icon={
+        <UiIcon name="file" size={null} />
+      }
+      footer={
+        <>
+          <Button variant="secondary" size="sm" onClick={onClose} disabled={saving}>
+            Abbrechen
+          </Button>
+          <Button variant="warning" size="sm" onClick={handleSave} disabled={saving || loading || !name.trim()}>
+            {saving ? 'Speichern…' : 'Vorlage speichern'}
+          </Button>
+        </>
+      }
+    >
       {loading ? (
-        <div className={styles.loading}>Lade Anzeigendaten…</div>
+        <PageLoader />
       ) : (
-        <div className={styles.form}>
+        <ModalStack>
           <Input
             label="Vorlagenname"
             value={name}
@@ -135,26 +131,23 @@ export function SaveAsTemplateModal({ open, onClose, adFile, adTitle }: SaveAsTe
             rows={3}
           />
 
-          <fieldset className={styles.fieldset}>
-            <legend className={styles.legend}>Felder sperren</legend>
-            <p className={styles.hint}>
+          <div>
+            <ModalSectionLabel>Felder sperren</ModalSectionLabel>
+            <ModalText>
               Gesperrte Felder können beim Erstellen aus dieser Vorlage nicht geändert werden.
-            </p>
-            <div className={styles.checkboxGrid}>
+            </ModalText>
+            <div className={styles.toggleGrid}>
               {LOCKABLE_FIELDS.map(({ key, label }) => (
-                <label key={key} className={styles.checkboxLabel}>
-                  <input
-                    type="checkbox"
-                    checked={lockedFields.has(key)}
-                    onChange={() => toggleField(key)}
-                    className={styles.checkbox}
-                  />
-                  {label}
-                </label>
+                <Toggle
+                  key={key}
+                  label={label}
+                  checked={lockedFields.has(key)}
+                  onChange={() => toggleField(key)}
+                />
               ))}
             </div>
-          </fieldset>
-        </div>
+          </div>
+        </ModalStack>
       )}
     </Modal>
   );

@@ -40,10 +40,8 @@ export function unarchiveAdFolder(
   fs.renameSync(archivedFolderPath, dest);
 }
 
-// Lazy migration: move workspace/downloaded-ads/archive/ contents to workspace/archive/downloads/.
-// Idempotent — runs on every call but is a no-op once old archive is empty/gone.
-// Removes the old archive folder entirely once all ad directories are migrated,
-// even if stray non-directory files (e.g. .DS_Store) remain.
+// Lazy migration: move workspace/downloaded-ads/archive/ contents to workspace/archive/downloads/ (idempotent no-op once empty);
+// removes the old archive folder once all ad directories are migrated, even if stray non-directory files (e.g. .DS_Store) remain.
 export function migrateArchiveIfNeeded(workspace: string, downloadDir: string): void {
   const oldArchiveDir = path.join(downloadDir, 'archive');
   if (!fs.existsSync(oldArchiveDir)) return;

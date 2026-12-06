@@ -1,26 +1,27 @@
-/* Ad card for grid view - matches legacy .adListCard design */
+@use '../../styles/mixins' as *;
+
+/* Ad card: 20px radius, 200px media with overlays, meta · title · price · footer */
 
 .card {
+  @include card-surface;
   position: relative;
-  background-color: var(--bg-secondary);
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-lg);
-  overflow: hidden;
-  padding: 0;
-  transition: all var(--transition-base);
+  display: flex;
+  flex-direction: column;
   cursor: pointer;
-  animation: cardSlideUp 400ms var(--ease-out) both;
+  transition: transform var(--duration-base) var(--ease-out), box-shadow var(--duration-base) var(--ease-out), border-color var(--duration-base) var(--ease-out);
+  animation: cardSlideUp var(--duration-slower-plus) var(--ease-out) both;
   animation-delay: var(--anim-delay, 0ms);
-}
 
-.card:hover {
-  border-color: var(--border-color-hover);
-  box-shadow: 0 4px 12px var(--shadow-card);
+  &:hover {
+    transform: translateY(-4px);
+    border-color: var(--border-color-hover);
+    box-shadow: var(--shadow-card-hover);
+  }
 }
 
 .cardSelected {
   border-color: var(--accent);
-  box-shadow: 0 0 0 1px var(--accent);
+  box-shadow: 0 0 0 var(--ring-width-md) var(--accent), var(--shadow-card-rest);
 
   // Keep accent border visible regardless of status-specific border overrides.
   &.cardInactive,
@@ -30,10 +31,14 @@
   &.cardChanged {
     border-color: var(--accent);
   }
+
+  &:hover {
+    box-shadow: 0 0 0 var(--ring-width-md) var(--accent), var(--shadow-card-hover);
+  }
 }
 
 .cardDraft {
-  opacity: 0.7;
+  opacity: var(--opacity-subtle);
 }
 
 .cardChanged {
@@ -42,13 +47,10 @@
 
 .cardExpiring {
   border-color: var(--yellow);
-  box-shadow: 0 0 0 1px var(--yellow);
+  box-shadow: 0 0 0 var(--ring-width-sm) var(--yellow), var(--shadow-card-rest);
 }
 
-.cardExpired {
-  border-color: var(--red);
-}
-
+.cardExpired,
 .cardInactive {
   border-color: var(--red);
 }
@@ -57,156 +59,170 @@
   border-color: var(--yellow);
 }
 
-/* Image area: fixed 180px height with object-fit cover */
-.cardImage {
-  position: relative;
-  width: 100%;
-  height: 180px;
-  background-color: var(--bg-tertiary);
-  overflow: hidden;
-}
-
+/* Media */
 .cardImageImg {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  transition: transform var(--transition-medium) ease;
+  transition: transform var(--duration-slow) var(--ease-out);
 }
 
 .card:hover .cardImageImg {
-  transform: scale(1.03);
+  transform: scale(1.04);
 }
 
 .cardExpired .cardImageImg,
 .cardOrphaned .cardImageImg,
 .cardInactive .cardImageImg {
-  filter: grayscale(1) brightness(0.85);
+  @include photo-gone;
 }
 
-/* Status badge overlaid on image (top-left) */
+/* Status badges on the photo (top-left, „● Aktiv“); the badges themselves are `opaque` */
 .cardStatusWrap {
   position: absolute;
-  top: var(--space-2);
-  left: var(--space-2);
-  right: 40px;
+  top: var(--space-3);
+  left: var(--space-3);
+  right: var(--space-11);
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-1);
+  gap: var(--space-1-5);
   z-index: var(--z-local-1);
-  /* Override badge color tokens for image overlay — raise opacity so badges are visible on photos */
-  --green-muted: var(--green-overlay);
-  --red-muted: var(--red-overlay);
-  --yellow-muted: var(--yellow-overlay);
-  --bg-tertiary: var(--gray-overlay);
-  --blue-muted: var(--blue-overlay);
-  --purple-muted: var(--purple-overlay);
-  --purple: var(--on-overlay);
-  --text-success: var(--on-overlay);
-  --text-danger: var(--on-overlay);
-  --text-warning: var(--on-overlay);
-  --text-muted: var(--on-overlay);
-  --text-secondary: var(--on-overlay);
-  --text-info: var(--on-overlay);
 }
 
-
-/* "..." menu button — positioned relative to .card (top-right corner) */
-.cardMenu {
+/* Selection check top-right: hidden until the card is hovered/focused; always shown in select mode and on touch */
+.cardImage .cardCheck {
   position: absolute;
-  top: var(--space-2);
-  right: var(--space-2);
-  width: 32px;
-  height: 32px;
-  border-radius: var(--radius-md);
-  background-color: var(--overlay-strong);
-  backdrop-filter: blur(var(--blur-md));
-  color: var(--on-overlay);
-  border: none;
-  font-size: var(--font-size-lg);
-  line-height: var(--leading-none);
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  top: var(--space-3);
+  right: var(--space-3);
   opacity: 0;
-  transition: opacity var(--transition-fast) ease;
+  transform: scale(0.85);
   z-index: var(--z-local-2);
+
+  &:focus-visible {
+    opacity: 1;
+    transform: none;
+  }
+
+  @media (pointer: coarse) {
+    opacity: 1;
+    transform: none;
+  }
 }
 
-.card:hover .cardMenu {
+.card:hover .cardImage .cardCheck,
+.cardImage .cardCheckVisible {
   opacity: 1;
+  transform: none;
 }
 
-.cardMenu:hover {
-  background-color: var(--overlay-darker);
-}
-
-/* Card body */
-.cardBody {
-  padding: var(--space-3) var(--space-4);
-  display: grid;
-  grid-template-columns: 1fr;
-  grid-template-areas:
-    "title"
-    "price"
-    "expiry"
-    "info";
-  align-items: baseline;
-}
-
-.cardTitle {
-  grid-area: title;
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-semibold);
-  color: var(--text-primary);
-  margin-bottom: var(--space-1);
-  line-height: var(--leading-snug);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.cardPrice {
-  grid-area: price;
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-bold);
-  color: var(--text-primary);
-}
-
-.priceReduced {
+.cardImageCount {
+  position: absolute;
+  bottom: var(--space-2-5);
+  right: var(--space-2-5);
   display: inline-flex;
-  align-items: baseline;
-  gap: var(--space-2);
-}
-
-.priceOriginal {
-  text-decoration: line-through;
-  color: var(--text-muted);
-  font-weight: var(--font-normal);
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-0-5) var(--space-1-75);
   font-size: var(--font-size-xs);
+  font-weight: var(--font-bold);
+  color: var(--on-overlay);
+  background: var(--overlay-heavy);
+  backdrop-filter: blur(var(--blur-md));
+  border-radius: var(--radius-md);
+  z-index: var(--z-local-2);
+  pointer-events: none;
 }
 
-.cardExpiry {
-  grid-area: expiry;
-  font-size: var(--font-size-xs);
-  color: var(--red);
-  font-weight: var(--font-medium);
+/* Body */
+.cardBody {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  padding: var(--space-4) var(--space-5) var(--space-3);
 }
 
-.cardInfo {
-  grid-area: info;
+.cardMeta {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: var(--font-size-xs);
+  gap: var(--space-2);
+  margin-bottom: var(--space-1-5);
   color: var(--text-muted);
-  margin-top: var(--space-4);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-semibold);
+}
+
+.cardInfoCategory {
+  @include truncate;
+  min-width: 0;
+}
+
+.cardMetaInterval {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.cardTitleRow {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-1-5);
+  min-width: 0;
+  margin-bottom: var(--space-3);
+}
+
+.cardTitle {
+  min-width: 0;
+  min-height: calc(2 * var(--leading-heading) * var(--font-size-base));
+  color: var(--text-primary);
+  font-size: var(--font-size-base);
+  font-weight: var(--font-bold);
+  line-height: var(--leading-heading);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+/* Price and APR tag sit on one optical line: the price box is exactly one text line (leading 1), the tag centres on it */
+.cardPriceRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-top: auto;
+  padding-bottom: var(--space-3);
+  border-bottom: 1px solid var(--border-color);
+}
+
+.cardPrice {
+  color: var(--text-primary);
+  font-size: var(--font-size-xl);
+  font-weight: var(--font-extrabold);
+  line-height: var(--leading-none);
+  letter-spacing: var(--tracking-tight-display);
+}
+
+.cardExpiry {
+  color: var(--red);
+  font-weight: var(--font-semibold);
+  white-space: nowrap;
+}
+
+.cardInfo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding-top: var(--space-2-5);
+  color: var(--text-secondary);
+  font-size: var(--font-size-xs);
 }
 
 .cardInfoChips {
   display: flex;
   align-items: center;
-  gap: var(--space-1);
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  min-width: 0;
 }
 
 .cardInfoChip {
@@ -214,232 +230,168 @@
   align-items: center;
   gap: var(--space-1);
   flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
 
-  svg {
-    opacity: 0.7;
+/* Touch screens up to small tablets: no hover lift */
+@media (max-width: 767px) {
+  .card:hover {
+    transform: none;
+  }
+
+  .card:hover .cardImageImg {
+    transform: none;
   }
 }
 
-.cardInfoStatsGroup {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  margin-left: var(--space-1);
-}
-
-.cardInfoCategoryWrap {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  min-width: 0;
-}
-
-.cardInfoCategory {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  min-width: 0;
-}
-
-.cardInfoDate {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-0-75);
-  white-space: nowrap;
-
-  svg {
-    opacity: 0.7;
-    flex-shrink: 0;
-  }
-}
-
-.cardDateMobile {
-  display: none;
-}
-
-/* Image placeholder when no image available */
-.cardImagePlaceholder {
-  width: 100%;
-  height: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--text-muted);
-  font-size: var(--font-size-2xl);
-}
-
-/* Newly downloaded ad sparkle effect */
-.cardNew {
-  animation: sparkleGlow 2s ease-in-out 3;
-  border-radius: var(--radius-lg);
-}
-
-.cardImageCount {
-  position: absolute;
-  bottom: var(--space-2);
-  right: var(--space-2);
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-0-75);
-  padding: var(--space-0-5) var(--space-1-5);
-  font-size: var(--font-size-xs-plus);
-  font-weight: var(--font-medium);
-  color: var(--on-overlay);
-  background: var(--overlay-medium);
-  backdrop-filter: blur(var(--blur-sm));
-  border-radius: var(--radius-sm);
-  z-index: var(--z-local-2);
-  pointer-events: none;
-
-  svg {
-    opacity: 0.9;
-  }
-}
-
-.cardNewBadge {
-  position: absolute;
-  top: var(--space-2);
-  right: var(--space-2);
-  padding: var(--space-0-5) var(--space-2);
-  font-size: var(--font-size-2xs);
-  font-weight: var(--font-semibold);
-  letter-spacing: var(--tracking-medium-px);
-  text-transform: uppercase;
-  color: var(--on-overlay);
-  background: linear-gradient(135deg, var(--ai-gradient-from), var(--ai-color), var(--ai-gradient-to));
-  background-size: 400% 100%;
-  border-radius: var(--radius-full);
-  z-index: var(--z-local-2);
-  animation: sparkleBadge 500ms var(--ease-out) both, sparkleShine 2s ease-in-out 0.5s 3;
-}
-
-/* Keyframes */
-@keyframes statusPulse {
-  0%, 100% { box-shadow: 0 0 0 0 var(--pulse-color); }
-  50% { box-shadow: 0 0 0 4px var(--pulse-color); }
-}
-
-@keyframes sparkleGlow {
-  0%, 100% {
-    box-shadow: 0 0 0 0 var(--ai-glow-transparent), inset 0 0 0 1px var(--ai-glow-transparent);
-  }
-  50% {
-    box-shadow: 0 0 12px 2px var(--ai-glow-medium), inset 0 0 0 1px var(--ai-glow-soft);
-  }
-}
-
-@keyframes sparkleBadge {
-  0% { opacity: 0; transform: scale(0.5); }
-  50% { transform: scale(1.15); }
-  100% { opacity: 1; transform: scale(1); }
-}
-
-@keyframes sparkleShine {
-  0% { background-position: -200% center; }
-  100% { background-position: 200% center; }
-}
-
+/* Phones and small tablets: compact two-column tile (grid card):
+   12px card radius, 8px inset photo of 96px, 11px title on one line, 12px price, 9px footer */
 @media (max-width: 767px) {
   .card {
-    display: flex;
-    flex-direction: row;
-  }
-
-  .cardImage {
-    width: 35%;
-    aspect-ratio: 1 / 1;
-    height: auto;
-    flex-shrink: 0;
-    border-radius: 0;
-    position: relative;
-  }
-
-  .cardImagePlaceholder svg {
-    width: 24px;
-    height: 24px;
+    padding: var(--space-2);
+    border-radius: var(--radius-xl);
   }
 
   .cardStatusWrap {
-    top: var(--space-1);
-    left: var(--space-1);
-    right: 28px;
+    top: var(--space-1-5);
+    left: var(--space-1-5);
+    right: var(--space-8);
+    gap: var(--space-1);
   }
 
-  .cardMenu {
-    opacity: 1;
-    top: var(--space-1);
-    right: var(--space-1);
-    width: 24px;
-    height: 24px;
-    font-size: var(--font-size-sm);
-    background: none;
-    backdrop-filter: none;
-    color: var(--text-muted);
+  .cardImage .cardCheck {
+    top: var(--space-1-5);
+    right: var(--space-1-5);
+  }
 
-    &:hover {
-      background-color: var(--bg-hover);
-      color: var(--text-primary);
-    }
+  .cardImageCount {
+    bottom: var(--space-1-5);
+    right: var(--space-1-5);
+    padding: 0 var(--space-1);
+    font-size: var(--font-size-3xs);
   }
 
   .cardBody {
-    flex: 1;
-    min-width: 0;
-    padding: var(--space-2) var(--space-3);
-    padding-right: var(--space-8);
-    display: flex;
-    flex-direction: column;
-    justify-content: flex-start;
+    padding: var(--space-2) 0 0;
+  }
+
+  .cardMeta {
+    display: none;
+  }
+
+  .cardTitleRow {
+    margin-bottom: var(--space-0-5);
   }
 
   .cardTitle {
-    font-size: var(--font-size-xs);
-    margin-bottom: var(--space-1);
-    white-space: normal;
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    -webkit-box-orient: vertical;
+    min-height: 0;
+    font-size: var(--font-size-xs-plus);
+    -webkit-line-clamp: 1;
+  }
+
+  .cardPriceRow {
+    gap: var(--space-1);
+    padding-bottom: var(--space-1-5);
   }
 
   .cardPrice {
     font-size: var(--font-size-xs);
-    color: var(--green);
-  }
-
-  .cardExpiry {
-    font-size: var(--font-size-2xs);
   }
 
   .cardInfo {
-    font-size: var(--font-size-2xs);
-    margin-top: auto;
-  }
-
-  .cardInfoStatsGroup {
-    margin-left: 0;
-  }
-
-  .cardInfoDate {
-    display: none;
-  }
-
-  .cardDateMobile {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-0-75);
-    font-size: var(--font-size-2xs);
+    gap: var(--space-1);
+    padding-top: var(--space-1-5);
     color: var(--text-muted);
-    margin-bottom: var(--space-1);
-    white-space: nowrap;
+    font-size: var(--font-size-3xs);
+  }
+
+  .cardInfoChips {
+    flex-wrap: nowrap;
+    gap: var(--space-1-5);
+    overflow: hidden;
 
     svg {
-      opacity: 0.7;
-      flex-shrink: 0;
+      width: var(--icon-2xs);
+      height: var(--icon-2xs);
+    }
+  }
+}
+
+/* Phones: list card: 96px photo left, text right; 16px radius, 10px inset, 12px gap */
+@media (max-width: 560px) {
+  .card {
+    flex-direction: row;
+    gap: var(--space-3);
+    padding: var(--space-2-5);
+    border-radius: var(--radius-2xl);
+  }
+
+  /* Static so the selection check can sit in the card's top-right corner (overlays re-anchored below) */
+  .card .cardImage {
+    position: static;
+    width: var(--card-thumb-size);
+    height: var(--card-thumb-size);
+    border-radius: var(--radius-xl);
+  }
+
+  .cardImageImg {
+    border-radius: var(--radius-xl);
+  }
+
+  .cardStatusWrap {
+    top: calc(var(--space-2-5) + var(--space-1-5));
+    left: calc(var(--space-2-5) + var(--space-1-5));
+    right: auto;
+    max-width: calc(var(--card-thumb-size) - 2 * var(--space-1-5));
+  }
+
+  /* Anchored to the photo's bottom-right corner (card height can exceed the photo) */
+  .cardImageCount {
+    top: calc(var(--space-2-5) + var(--card-thumb-size) - var(--space-1-5));
+    bottom: auto;
+    left: calc(var(--space-2-5) + var(--card-thumb-size) - var(--space-1-5));
+    right: auto;
+    transform: translate(-100%, -100%);
+  }
+
+  .cardImage .cardCheck {
+    top: var(--space-2-5);
+    right: var(--space-2-5);
+  }
+
+  /* Keep the title clear of the check */
+  .cardTitleRow {
+    padding-right: var(--space-7);
+  }
+
+  .cardBody {
+    justify-content: flex-start;
+    padding: var(--space-0-5) 0;
+  }
+
+  .cardTitle {
+    font-size: var(--font-size-sm);
+    font-weight: var(--font-semibold);
+  }
+
+  /* Price row dissolves into the body column: APR tag above the title, price below it */
+  .cardPriceRow {
+    display: contents;
+
+    > :not(.cardPrice, :empty) {
+      order: -1;
+      align-self: flex-start;
+      margin-bottom: var(--space-1);
     }
   }
 
-  .cardNewBadge {
-    font-size: var(--font-size-4xs);
-    padding: var(--space-px) var(--space-1);
+  .cardPrice {
+    margin-top: var(--space-1);
+    font-weight: var(--font-bold);
+  }
+
+  .cardInfo {
+    margin-top: auto;
+    font-size: var(--font-size-2xs);
   }
 }

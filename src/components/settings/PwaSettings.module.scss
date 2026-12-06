@@ -1,0 +1,153 @@
+// Shared by „Benachrichtigungen“ and „App auf diesem Gerät“.
+
+.fieldRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--border-color);
+
+  &:last-child {
+    border-bottom: none;
+  }
+}
+
+.fieldLabel {
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-medium);
+  color: var(--text-primary);
+}
+
+.fieldValue {
+  font-size: var(--font-size-sm);
+  color: var(--text-secondary);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.groupTitle {
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-medium);
+  color: var(--text-primary);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.timeRow {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.deviceList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.device {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--bg-tertiary);
+
+  & + & {
+    margin-top: var(--space-2);
+  }
+}
+
+.deviceName {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--font-size-sm);
+  color: var(--text-primary);
+}
+
+.deviceMeta {
+  font-size: var(--font-size-xs);
+  color: var(--text-muted);
+}
+
+// „Was passiert, wenn …“: one question and its answer per entry.
+.explanations {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.explanation {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.explanationWhen {
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-medium);
+  color: var(--text-primary);
+}
+
+.explanationWhat {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  line-height: var(--leading-normal);
+  color: var(--text-secondary);
+}
+
+// „Funktionen auf diesem Gerät“: one row per app feature with ✓ / ✗ and the reason or way to get it.
+.featureList {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.feature {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: var(--space-2);
+  align-items: baseline;
+  font-size: var(--font-size-sm);
+  line-height: var(--leading-normal);
+}
+
+.featureMark {
+  font-weight: var(--font-semibold);
+}
+
+.featureOk {
+  color: var(--text-success);
+}
+
+.featureMissing {
+  color: var(--text-danger);
+}
+
+.featureLabel {
+  color: var(--text-primary);
+  font-weight: var(--font-medium);
+}
+
+.featureHint {
+  color: var(--text-secondary);
+}

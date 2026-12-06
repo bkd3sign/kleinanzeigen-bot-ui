@@ -4,9 +4,11 @@ import { getCurrentUser } from '@/lib/auth/middleware';
 import { startResponder, stopResponder, markOooActivated } from '@/lib/messaging/responder';
 import { stopSession } from '@/lib/messaging/gateway';
 import { loadMessagingRules } from '@/lib/messaging/prompts';
+import { loadProtection, protectionInputSchema, serializeProtection } from '@/lib/messaging/protection';
 import fs from 'fs';
 import path from 'path';
 import yaml from 'js-yaml';
+import { readJsonBody } from '@/lib/api/request-body';
 
 const CONFIG_FILE = '.messaging-rules.yaml';
 // Cap the out-of-office note: it is stored in YAML and sent verbatim to buyers.
@@ -21,11 +23,12 @@ export async function GET(request: NextRequest) {
   try {
     const user = await getCurrentUser(request);
     if (!user) {
-      return NextResponse.json({ detail: 'Authentication required' }, { status: 401 });
+      return NextResponse.json({ detail: 'Anmeldung erforderlich' }, { status: 401 });
     }
 
     const config = loadMessagingRules(user.workspace);
-    return NextResponse.json(config);
+    // Effective protection (defaults or legacy values) so the settings form shows what applies.
+    return NextResponse.json({ ...config, effectiveProtection: loadProtection(user.workspace) });
   } catch (error) {
     return handleApiError(error);
   }
@@ -35,10 +38,10 @@ export async function PUT(request: NextRequest) {
   try {
     const user = await getCurrentUser(request);
     if (!user) {
-      return NextResponse.json({ detail: 'Authentication required' }, { status: 401 });
+      return NextResponse.json({ detail: 'Anmeldung erforderlich' }, { status: 401 });
     }
 
-    const body = await request.json();
+    const body = await readJsonBody(request);
     const existing = loadMessagingRules(user.workspace);
 
     if (body.out_of_office_message !== undefined && typeof body.out_of_office_message !== 'string') {
@@ -54,6 +57,17 @@ export async function PUT(request: NextRequest) {
       );
     }
 
+    // Protection settings: the settings form always sends them, so the first save writes the block
+    // (and ends the legacy defaults for rules files created before the setting existed).
+    let protection = existing.protection;
+    if (body.protection !== undefined) {
+      const parsed = protectionInputSchema.safeParse(body.protection);
+      if (!parsed.success) {
+        return NextResponse.json({ detail: parsed.error.issues[0]?.message ?? 'Ungültige Schutz-Einstellungen' }, { status: 400 });
+      }
+      protection = serializeProtection(parsed.data);
+    }
+
     const config = {
       ...existing,
       mode: body.mode ?? existing.mode ?? 'off',
@@ -62,6 +76,7 @@ export async function PUT(request: NextRequest) {
       rules: body.rules ?? existing.rules ?? '',
       escalate_keywords: body.escalate_keywords ?? existing.escalate_keywords ?? '',
       out_of_office_message: body.out_of_office_message ?? existing.out_of_office_message ?? '',
+      ...(protection !== undefined ? { protection } : {}),
     };
 
     // Out-of-office without a note would start the responder but send nothing — reject server-side

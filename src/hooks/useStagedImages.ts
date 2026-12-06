@@ -2,7 +2,9 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useToast } from '@/components/ui';
-import { applyImageLimits, adImageCapMessage, formatRejectMessage, MAX_AI_IMAGES } from '@/lib/images/formats';
+import { adImageCapMessage, MAX_AI_IMAGES } from '@/lib/images/formats';
+import { prepareImageBatch, type ImageProgress } from '@/lib/images/prepare';
+import { withUniqueName } from '@/lib/images/unique-name';
 import { resizeImagesForAi } from '@/lib/images/resize-client';
 
 export interface StagedImage {
@@ -19,8 +21,10 @@ export interface UseStagedImages {
   sentFiles: File[];
   /** Key for the hidden <input> — bumped on every add so the same file can be re-selected. */
   fileInputKey: number;
-  /** Filter, toast on rejects, and stage accepted image files with fresh object URLs. */
-  addFiles: (files: File[]) => void;
+  /** Progress while photos are normalized (null when idle): show it and hold back „Generieren“. */
+  preparing: ImageProgress | null;
+  /** Normalize (HEIC/WebP → JPEG, sequential, queued), filter, toast on rejects, and stage accepted images with fresh object URLs. */
+  addFiles: (files: File[]) => Promise<void>;
   /** Remove a staged image and revoke its object URL. */
   removeAt: (index: number) => void;
   /** Remove all staged images and revoke their object URLs. */
@@ -47,10 +51,13 @@ export function useStagedImages(): UseStagedImages {
   const [staged, setStaged] = useState<StagedImage[]>([]);
   const [sentFiles, setSentFiles] = useState<File[]>([]);
   const [fileInputKey, setFileInputKey] = useState(0);
+  const [preparing, setPreparing] = useState<ImageProgress | null>(null);
 
   // Mirror staged for a stable unmount cleanup without re-subscribing the effect.
   const stagedRef = useRef<StagedImage[]>([]);
   stagedRef.current = staged;
+  const sentRef = useRef<File[]>([]);
+  sentRef.current = sentFiles;
 
   // Revoke all remaining object URLs when the composer unmounts.
   useEffect(
@@ -60,18 +67,46 @@ export function useStagedImages(): UseStagedImages {
     [],
   );
 
-  const addFiles = useCallback(
-    (files: File[]) => {
-      const { toAdd, rejectedFormat, capExceeded } = applyImageLimits(files, stagedRef.current.length);
-      if (rejectedFormat.length > 0) toast('error', formatRejectMessage(rejectedFormat));
-      if (capExceeded) toast('error', adImageCapMessage());
-      if (toAdd.length > 0) {
-        setStaged((prev) => [...prev, ...toAdd.map((file) => ({ file, url: URL.createObjectURL(file) }))]);
+  const queueRef = useRef<Promise<void>>(Promise.resolve());
+
+  const addBatch = useCallback(
+    async (files: File[]): Promise<void> => {
+      setPreparing({ done: 0, total: files.length });
+      try {
+        const { toAdd, capExceeded, messages } = await prepareImageBatch(
+          files,
+          stagedRef.current.length,
+          (done, total) => setPreparing({ done, total }),
+        );
+        if (messages.length > 0) toast('error', messages.join(' · '));
+        if (capExceeded) toast('error', adImageCapMessage());
+        if (toAdd.length > 0) {
+          // Names are unique against everything staged or already sent (Quick-Save uploads by name):
+          // a later photo.png must not overwrite an earlier photo.jpg.
+          const taken = new Set([...stagedRef.current.map((s) => s.file.name), ...sentRef.current.map((f) => f.name)]);
+          const unique = toAdd.map((file) => withUniqueName(file, taken));
+          // Update the mirror at once: the next queued batch counts against it before React re-renders.
+          const next = [...stagedRef.current, ...unique.map((file) => ({ file, url: URL.createObjectURL(file) }))];
+          stagedRef.current = next;
+          setStaged(next);
+        }
+      } finally {
+        setPreparing(null);
       }
-      // Re-key the hidden input so selecting the same file again re-fires onChange.
-      setFileInputKey((k) => k + 1);
     },
     [toast],
+  );
+
+  // Batches run one after another: two never decode in parallel and the cap sees the previous batch.
+  const addFiles = useCallback(
+    (files: File[]): Promise<void> => {
+      // Re-key the hidden input so selecting the same file again re-fires onChange.
+      setFileInputKey((k) => k + 1);
+      const run = queueRef.current.then(() => addBatch(files));
+      queueRef.current = run.catch(() => undefined);
+      return run;
+    },
+    [addBatch],
   );
 
   const removeAt = useCallback((index: number) => {
@@ -121,5 +156,5 @@ export function useStagedImages(): UseStagedImages {
 
   const stagedFiles = useMemo(() => staged.map((s) => s.file), [staged]);
 
-  return { staged, stagedFiles, sentFiles, fileInputKey, addFiles, removeAt, clearStaged, markSent, reset, resizeForAi };
+  return { staged, stagedFiles, sentFiles, fileInputKey, preparing, addFiles, removeAt, clearStaged, markSent, reset, resizeForAi };
 }

@@ -2,7 +2,7 @@ export interface SellDirectlyInput {
   type?: 'OFFER' | 'WANTED' | null;
   shipping_type?: 'PICKUP' | 'SHIPPING' | 'NOT_APPLICABLE' | null;
   shipping_options?: string[] | null;
-  price_type?: 'FIXED' | 'NEGOTIABLE' | 'GIVE_AWAY' | null;
+  price_type?: 'FIXED' | 'NEGOTIABLE' | 'GIVE_AWAY' | 'NOT_APPLICABLE' | null;
 }
 
 export interface SellDirectlyCheck {
@@ -16,11 +16,8 @@ export interface SellDirectlyCheck {
 const OK: SellDirectlyCheck = { ok: true, reason: '', field: null };
 
 /**
- * Mirrors the bot's Ad._validate_sell_directly (model/ad_model.py): direct-buy
- * is only valid for non-WANTED ads with shipping_type SHIPPING, at least one
- * predefined shipping_options entry (custom shipping_costs alone is not enough),
- * and a FIXED or NEGOTIABLE price. WANTED ads are exempt — the bot silently
- * skips direct-buy handling for them.
+ * Mirrors the bot's direct-buy validation: only valid for non-WANTED ads with shipping_type SHIPPING, at least one predefined
+ * shipping_options entry (custom shipping_costs alone is not enough) and a FIXED or NEGOTIABLE price. WANTED ads are exempt.
  */
 export function checkSellDirectly(ad: SellDirectlyInput): SellDirectlyCheck {
   if (ad.type === 'WANTED') return OK;

@@ -1,5 +1,36 @@
 import { describe, it, expect } from 'vitest';
-import { validateAdsParam, sanitizeUserId, validatePathWithin, ApiError } from '../validation';
+import { validateAdsParam, sanitizeUserId, validatePathWithin, ApiError, isSafeSlug, isSafeFileName } from '../validation';
+
+describe('isSafeSlug', () => {
+  it('accepts slugs produced by slugFromName', () => {
+    expect(isSafeSlug('mein_tpl_1')).toBe(true);
+  });
+
+  it('rejects traversal and separators', () => {
+    expect(isSafeSlug('../x')).toBe(false);
+    expect(isSafeSlug('a/b')).toBe(false);
+    expect(isSafeSlug('a\\b')).toBe(false);
+    expect(isSafeSlug('')).toBe(false);
+  });
+});
+
+describe('isSafeFileName', () => {
+  it('accepts plain names, umlauts (NFC and NFD) and bot glob patterns', () => {
+    expect(isSafeFileName('ad_1__img1.jpg')).toBe(true);
+    expect(isSafeFileName('Gartenstühle.jpg')).toBe(true);
+    expect(isSafeFileName('Gartenstühle.jpg'.normalize('NFD'))).toBe(true);
+    expect(isSafeFileName('*.jpg')).toBe(true);
+  });
+
+  it('rejects directory parts, traversal and NUL bytes', () => {
+    expect(isSafeFileName('a/b.jpg')).toBe(false);
+    expect(isSafeFileName('x\\y.jpg')).toBe(false);
+    expect(isSafeFileName('..')).toBe(false);
+    expect(isSafeFileName('.')).toBe(false);
+    expect(isSafeFileName('a\0.jpg')).toBe(false);
+    expect(isSafeFileName('')).toBe(false);
+  });
+});
 
 describe('validateAdsParam', () => {
   it('accepts valid keyword "all"', () => {
@@ -36,12 +67,12 @@ describe('validateAdsParam', () => {
 
   it('rejects empty string', () => {
     expect(() => validateAdsParam('')).toThrow(ApiError);
-    expect(() => validateAdsParam('')).toThrow("'ads' parameter must not be empty");
+    expect(() => validateAdsParam('')).toThrow('Parameter „ads“ darf nicht leer sein');
   });
 
   it('rejects whitespace-only string', () => {
     expect(() => validateAdsParam('   ')).toThrow(ApiError);
-    expect(() => validateAdsParam('   ')).toThrow("'ads' parameter must not be empty");
+    expect(() => validateAdsParam('   ')).toThrow('Parameter „ads“ darf nicht leer sein');
   });
 
   it('rejects semicolon (shell injection)', () => {
@@ -96,7 +127,7 @@ describe('validateAdsParam', () => {
       expect(err).toBeInstanceOf(ApiError);
       expect((err as ApiError).statusCode).toBe(400);
       expect((err as ApiError).message).toContain('all');
-      expect((err as ApiError).message).toContain('comma-separated numeric IDs');
+      expect((err as ApiError).message).toContain('kommagetrennte numerische IDs');
     }
   });
 });
@@ -145,7 +176,7 @@ describe('sanitizeUserId', () => {
 
   it('throws on input that sanitizes to empty string', () => {
     expect(() => sanitizeUserId('$$$')).toThrow(ApiError);
-    expect(() => sanitizeUserId('$$$')).toThrow('Invalid email for user ID generation');
+    expect(() => sanitizeUserId('$$$')).toThrow('Ungültige E-Mail-Adresse für die Nutzer-ID');
   });
 
   it('preserves hyphens', () => {
@@ -183,7 +214,7 @@ describe('validatePathWithin', () => {
     } catch (err) {
       expect(err).toBeInstanceOf(ApiError);
       expect((err as ApiError).statusCode).toBe(403);
-      expect((err as ApiError).message).toContain('path traversal');
+      expect((err as ApiError).message).toContain('ungültiger Pfad');
     }
   });
 

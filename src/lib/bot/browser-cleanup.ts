@@ -2,14 +2,13 @@ import { execFile, execFileSync } from 'child_process';
 import fs from 'fs';
 import path from 'path';
 import { loginProfilePath } from '@/lib/bot/profile-path';
+import { SESSION_FILE } from '@/lib/ka/management-api';
+import { KA_ORIGINS } from '@/lib/browser/cookies';
 
 /**
- * Run a command and resolve its stdout — the ASYNC counterpart to execFileSync. Used by the
- * profile lookup so it never blocks the event loop: waitForProfileFree polls this ~80× in an 8s
- * window across the messaging/MFA/VNC/bot launch paths, and a synchronous pgrep that goes slow on
- * a thrashing NAS would otherwise freeze every concurrent HTTP handler for up to its timeout.
- * We hand-roll the Promise (instead of util.promisify) so the callback shape is explicit and
- * mockable in tests. Rejects with the underlying error (carrying `.code` = exit code or 'ENOENT').
+ * Run a command and resolve its stdout — the async counterpart to execFileSync, so the profile lookup never blocks the event loop
+ * (waitForProfileFree polls it ~80× per 8s window). Hand-rolled Promise with an explicit, mockable callback shape; rejects with the
+ * underlying error (`.code` = exit code or 'ENOENT').
  */
 function execFileText(file: string, args: string[], opts: { timeout?: number } = {}): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -93,11 +92,8 @@ function isProcessAlive(pid: number): boolean {
 }
 
 /**
- * Read the PID that currently holds the profile from Chromium's `SingletonLock`. Chromium writes
- * the lock as a symlink `SingletonLock -> <hostname>-<pid>`, so following it yields the holder PID
- * DIRECTLY — independent of pgrep. This is the pgrep-proof fallback: when the process lookup times
- * out on a thrashing NAS, we can still identify (and kill) the holder instead of giving up.
- * Returns null when the lock is absent, not a symlink, or has no parseable trailing PID.
+ * Read the PID that holds the profile from Chromium's `SingletonLock` symlink (`SingletonLock -> <hostname>-<pid>`): a pgrep-independent
+ * fallback when the process lookup times out. Returns null when the lock is absent, not a symlink, or has no parseable trailing PID.
  */
 function readSingletonLockPid(profileDir: string): number | null {
   try {
@@ -112,10 +108,8 @@ function readSingletonLockPid(profileDir: string): number | null {
 }
 
 /**
- * Confirm a PID is actually a Chromium using THIS profile before we trust the lock file and kill
- * it — a stale SingletonLock can point at a PID the OS has since recycled for an unrelated process.
- * Linux only (reads the NUL-separated /proc/<pid>/cmdline); returns false where /proc is absent
- * (macOS/Windows), so the lock-file fallback simply doesn't fire there (pgrep/wmic work anyway).
+ * Confirm a PID is a Chromium using THIS profile before trusting the lock file and killing it (a stale SingletonLock can point at a
+ * recycled PID). Linux only (/proc/<pid>/cmdline); returns false where /proc is absent, so the lock-file fallback does not fire there.
  */
 function pidReferencesProfile(pid: number, profileDir: string): boolean {
   try {
@@ -127,10 +121,8 @@ function pidReferencesProfile(pid: number, profileDir: string): boolean {
 }
 
 /**
- * Ask the OS process table who references this profile. Cross-platform: pgrep on Unix, wmic on
- * Windows. Returns `[]` ONLY when the tool POSITIVELY reported no match (pgrep exit code 1 / empty
- * wmic result), or `null` when it could NOT determine the answer (timeout on a thrashing host,
- * missing binary, or any other error). Mirrors the hardening in vnc/lifecycle.ts (xvncPids).
+ * Ask the OS process table who references this profile (pgrep on Unix, wmic on Windows). Returns `[]` only when the tool positively
+ * reported no match, or `null` when it could not determine the answer (timeout, missing binary, other error).
  */
 async function findProfilePidsViaTool(profileDir: string): Promise<number[] | null> {
   if (process.platform === 'win32') {
@@ -162,11 +154,8 @@ async function findProfilePidsViaTool(profileDir: string): Promise<number[] | nu
       .map(Number)
       .filter(n => Number.isInteger(n) && n > 0);
   } catch (err) {
-    // execFile rejects with `.code` = the process exit code (number) on non-zero exit, or the
-    // string 'ENOENT' when the binary is missing. Exit code 1 = definitive "no match"; ENOENT can
-    // never tell us more → fall back to "assume free". Everything else (timeout on a thrashing
-    // host, permission error) is genuinely undetermined → null, so callers never mistake it for
-    // "free".
+    // execFile rejects with `.code` = exit code (number) on non-zero exit, or 'ENOENT' for a missing binary. Exit code 1 = definitive
+    // "no match"; ENOENT falls back to "assume free"; everything else (timeout, permission error) is undetermined → null, never "free".
     const code = (err as { code?: number | string }).code;
     if (code === 1 || code === 'ENOENT') return [];
     return null;
@@ -174,19 +163,9 @@ async function findProfilePidsViaTool(profileDir: string): Promise<number[] | nu
 }
 
 /**
- * Who holds this profile. The OS process lookup is authoritative when it can answer; the
- * SingletonLock symlink is a pgrep-independent FALLBACK for the one case the lookup can't cover.
- * Callers MUST treat `null` as "unknown", never as "free": launching onto an unconfirmed profile
- * dies with "Failed to connect to browser".
- *
- * - Tool answered (a PID list OR a positive "none") → trust it verbatim. A leftover SingletonLock
- *   with the tool reporting "none" is just a stale file (cleanStaleLocks removes it) — we must NOT
- *   kill the PID it names, since the OS may have recycled it for an unrelated process.
- * - Tool "undetermined" (timeout on a thrashing host — the incident this fallback exists for) →
- *   use the lock-file holder, but ONLY if it is alive AND its cmdline actually references this
- *   profile, so a recycled PID is never killed. Otherwise null (still unknown).
- *
- * Shared by killOrphanedChromium and waitForProfileFree so both agree on "who holds the profile".
+ * Who holds this profile: the OS process lookup when it can answer (a stale SingletonLock with "none" is ignored), else the lock-file
+ * holder, only if alive AND its cmdline references this profile (no recycled PID); otherwise null = unknown, never "free".
+ * Shared by killOrphanedChromium and waitForProfileFree.
  */
 async function findProfilePids(profileDir: string): Promise<number[] | null> {
   const viaTool = await findProfilePidsViaTool(profileDir);
@@ -208,6 +187,23 @@ export function getProfileHolderPids(workspace: string): Promise<number[] | null
   return findProfilePids(loginProfilePath(workspace));
 }
 
+// How long a Chromium gets to exit after SIGTERM before it is killed hard. On SIGTERM its main
+// process flushes the cookie database; a SIGKILL during a login leaves half an Auth0 session in the
+// shared profile, which later shows up as "login.kleinanzeigen.de leitete Sie zu oft weiter".
+export const TERM_GRACE_MS = 3000;
+// Default window to get a profile free: 8 s to find the holder gone plus the SIGTERM grace, so the
+// SIGKILL escalation still has its former 8 s on a slow host.
+const DEFAULT_FREE_TIMEOUT_MS = 8000 + TERM_GRACE_MS;
+
+/** Ask a single PID to exit (SIGTERM / taskkill without /F) so it can flush its profile. No-op if gone. */
+function softKill(pid: number): void {
+  if (process.platform === 'win32') {
+    try { execFileSync('taskkill', ['/PID', String(pid)], { timeout: 3000 }); } catch { /* already gone */ }
+  } else {
+    try { process.kill(pid, 'SIGTERM'); } catch { /* already gone */ }
+  }
+}
+
 /**
  * Send a hard kill (SIGKILL / taskkill /F) to a single PID. No-op if already gone.
  */
@@ -220,10 +216,21 @@ function hardKill(pid: number): void {
 }
 
 /**
- * Kill orphaned chromium processes belonging to a specific workspace.
- * Only targets chromium instances using this workspace's browser profile,
- * so other users' sessions remain unaffected. Supports Linux/macOS (pgrep)
- * and Windows (wmic + taskkill).
+ * The browser MAIN process among a profile's holders: only it shuts down gracefully on SIGTERM and flushes the cookie database
+ * (helpers `--type=…` exit at once). Where /proc is unreadable (macOS, Windows) the lowest pid, the parent, is taken as the main process.
+ */
+function browserMainPids(pids: number[]): number[] {
+  if (pids.length === 0) return [];
+  const known = pids.flatMap((pid) => {
+    try { return [{ pid, helper: fs.readFileSync(`/proc/${pid}/cmdline`, 'utf-8').includes('--type=') }]; } catch { return []; }
+  });
+  if (known.length === 0) return [Math.min(...pids)];
+  return known.filter((k) => !k.helper).map((k) => k.pid);
+}
+
+/**
+ * Stop the Chromium processes of one workspace's browser profile (Linux/macOS via pgrep, Windows via wmic + taskkill); other users'
+ * sessions stay unaffected. The main process gets SIGTERM and a short grace period to flush its cookies; survivors are killed hard.
  */
 export async function killOrphanedChromium(workspace: string): Promise<void> {
   const profileDir = loginProfilePath(workspace);
@@ -231,27 +238,28 @@ export async function killOrphanedChromium(workspace: string): Promise<void> {
   // null = lookup undetermined (pgrep timeout / missing). We have no PIDs to target, so this is
   // a no-op — but waitForProfileFree({kill:true}) keeps re-issuing kills across its poll window,
   // which is where an under-load host eventually reaps the holder once pgrep recovers.
-  if (pids === null) return;
+  if (pids === null || pids.length === 0) return;
+  for (const pid of browserMainPids(pids)) softKill(pid);
+  const deadline = Date.now() + TERM_GRACE_MS;
+  while (Date.now() < deadline && pids.some(isProcessAlive)) await sleep(100);
   for (const pid of pids) {
-    hardKill(pid);
+    if (isProcessAlive(pid)) hardKill(pid);
   }
 }
 
-// Lock / IPC files that block a fresh browser startup after an unclean shutdown.
-// Carry no user state, so they are always safe to remove before every run.
-// NOTE: keep this list (and STALE_CACHE_DIRS below) in sync with docker/entrypoint.sh's
-// boot-time sweep — two sources of truth by necessity (TS runtime vs shell boot).
+// Lock / IPC files that block a fresh browser startup after an unclean shutdown; they carry no user state.
+// Keep this list (and STALE_CACHE_DIRS below) in step with docker/entrypoint.sh's boot-time sweep.
 const LOCK_FILES = [
   'SingletonLock', 'SingletonCookie', 'SingletonSocket',
   'DevToolsActivePort',
   'CrashpadMetrics-active.pma',
 ];
 
-// Session-restore files. Chromium keeps in-memory (session) cookies here when
-// restore-on-startup is enabled (see seedChromiumPrefs), so a manual VNC login survives
-// into the later headless bot run. Only wiped on full crash recovery (cleanBrowserProfile)
-// — deleting them on every routine relaunch would throw away the warm login session.
-const SESSION_FILES = [
+// Session-restore state (tab list): current Chromium keeps it in Default/Sessions/ (Session_*, Tabs_*); the single files are older names.
+// Only wiped on full crash recovery (cleanBrowserProfile) and at kiosk start; no login state (cookies live in the cookie database,
+// see seedChromiumPrefs). Keep docker/entrypoint.sh in step.
+const SESSION_PATHS = [
+  path.join('Default', 'Sessions'),
   path.join('Default', 'Current Session'),
   path.join('Default', 'Current Tabs'),
   path.join('Default', 'Last Session'),
@@ -264,8 +272,8 @@ const STALE_CACHE_DIRS = [
 ];
 
 /**
- * Remove only lock files — safe before every run. Preserves session-restore files (so a
- * warm login survives a relaunch) and caches (so Chromium can reuse V8/GPU bytecode).
+ * Remove only lock files — safe before every run. Preserves session-restore files and caches
+ * (so Chromium can reuse V8/GPU bytecode).
  */
 export function cleanStaleLocks(workspace: string, profileName: string = 'browser-profile'): void {
   const profileDir = path.join(workspace, '.temp', profileName);
@@ -275,42 +283,73 @@ export function cleanStaleLocks(workspace: string, profileName: string = 'browse
 }
 
 /**
+ * Remove only the tab-restore files and folder, so the next browser starts with just its start URL.
+ * Cookies are not touched (they live in the cookie database).
+ */
+export function clearSessionRestoreFiles(workspace: string, profileName: string = 'browser-profile'): void {
+  const profileDir = path.join(workspace, '.temp', profileName);
+  for (const rel of SESSION_PATHS) {
+    try { fs.rmSync(path.join(profileDir, rel), { recursive: true, force: true }); } catch { /* fine */ }
+  }
+}
+
+/**
  * Full cleanup: remove lock files, session-restore files, and cache dirs.
- * Only call on crash recovery — wiping session files discards the warm login and the
- * cache wipe forces Chromium to rebuild V8 bytecode and GPU shaders on the next startup.
+ * Only call on crash recovery — the cache wipe forces Chromium to rebuild V8 bytecode and GPU
+ * shaders on the next startup. Cookies are never touched.
  */
 export function cleanBrowserProfile(workspace: string, profileName: string = 'browser-profile'): void {
   cleanStaleLocks(workspace, profileName);
+  clearSessionRestoreFiles(workspace, profileName);
   const profileDir = path.join(workspace, '.temp', profileName);
-  for (const f of SESSION_FILES) {
-    try { fs.unlinkSync(path.join(profileDir, f)); } catch { /* fine */ }
-  }
   for (const dir of STALE_CACHE_DIRS) {
     try { fs.rmSync(path.join(profileDir, dir), { recursive: true, force: true }); } catch { /* fine */ }
   }
 }
 
+// Login state of the browser profile: the cookie database (Chromium moved it into Network/),
+// and the web storage Auth0 keeps its login state in.
+const LOGIN_STATE_PATHS = [
+  path.join('Default', 'Cookies'), path.join('Default', 'Cookies-journal'),
+  path.join('Default', 'Network', 'Cookies'), path.join('Default', 'Network', 'Cookies-journal'),
+  path.join('Default', 'Local Storage'), path.join('Default', 'Session Storage'),
+];
+
 /**
- * Ensure the workspace's shared browser profile is actually FREE before a fresh headless launch.
- * Every non-attach launch site (bot queue, messaging, MFA, VNC) MUST funnel through this so they
- * all enforce the SAME guarantee — a site that only fires one kill and spawns immediately races a
- * slow-dying Chromium and hits "Failed to connect to browser" (the scheduled-job incident).
- *
- * Sequence: POLL the profile, re-killing any holder each round (kill:true), until the lock is
- * confirmed released, then remove stale lock files. Returns false when the profile could not be
- * confirmed free within the window (a live holder survived every SIGKILL, or the process lookup
- * was undetermined) — the caller should surface a diagnostic and/or retry, not assume success.
- *
- * `fullWipe` additionally clears session-restore + cache files (crash recovery); omit it to
- * PRESERVE a warm login session across the relaunch.
+ * "Kleinanzeigen-Login zurücksetzen": delete the saved session (login-session.json), the browser's
+ * cookies and web storage and the tab-restore files — NOT the rest of the profile (preferences,
+ * caches). Only call while no browser holds the profile (the database would be rewritten).
+ */
+export function resetKleinanzeigenLoginFiles(workspace: string, profileName: string = 'browser-profile'): void {
+  try { fs.unlinkSync(path.join(workspace, SESSION_FILE)); } catch { /* none saved */ }
+  const profileDir = path.join(workspace, '.temp', profileName);
+  for (const rel of [...LOGIN_STATE_PATHS, ...SESSION_PATHS]) {
+    try { fs.rmSync(path.join(profileDir, rel), { recursive: true, force: true }); } catch { /* fine */ }
+  }
+  // The same site data the automatic reset clears per origin (Storage.clearDataForOrigin "all"):
+  // IndexedDB of the Kleinanzeigen/Auth0 hosts and the service workers with their Cache Storage.
+  const hosts = KA_ORIGINS.map((o) => new URL(o).host);
+  const indexedDb = path.join(profileDir, 'Default', 'IndexedDB');
+  try {
+    for (const name of fs.readdirSync(indexedDb)) {
+      if (hosts.some((h) => name.includes(h))) fs.rmSync(path.join(indexedDb, name), { recursive: true, force: true });
+    }
+  } catch { /* no IndexedDB yet */ }
+  try { fs.rmSync(path.join(profileDir, 'Default', 'Service Worker'), { recursive: true, force: true }); } catch { /* fine */ }
+}
+
+/**
+ * Ensure the workspace's shared browser profile is FREE before a fresh headless launch; every launch site (bot queue, messaging,
+ * MFA, VNC) funnels through this. It polls, re-killing any holder each round, until the lock is released, then removes stale lock files.
+ * Returns false when the profile could not be confirmed free in the window. `fullWipe` also clears session-restore + cache files (crash recovery).
  */
 export async function ensureProfileFreeForLaunch(
   workspace: string,
   opts: { fullWipe?: boolean; timeoutMs?: number } = {},
 ): Promise<boolean> {
-  const { fullWipe = false, timeoutMs = 8000 } = opts;
-  // No standalone kill here: the first waitForProfileFree poll already looks up and SIGKILLs any
-  // holder (kill:true), so a separate killOrphanedChromium would just duplicate that lookup+kill.
+  const { fullWipe = false, timeoutMs = DEFAULT_FREE_TIMEOUT_MS } = opts;
+  // No standalone kill here: the first waitForProfileFree poll already looks up and stops any
+  // holder (kill:true), so a separate killOrphanedChromium would just duplicate that lookup+stop.
   const free = await waitForProfileFree(workspace, timeoutMs, { kill: true });
   if (fullWipe) cleanBrowserProfile(workspace);
   else cleanStaleLocks(workspace);
@@ -318,9 +357,7 @@ export async function ensureProfileFreeForLaunch(
 }
 
 /**
- * Poll until no Chromium process is using the workspace's browser profile,
- * or the timeout expires. More robust than a fixed sleep because the OS
- * process exit + file-handle release timing varies across systems.
+ * Poll until no Chromium process is using the workspace's browser profile, or the timeout expires.
  */
 export async function waitForProfileFree(
   workspace: string,
@@ -329,6 +366,7 @@ export async function waitForProfileFree(
 ): Promise<boolean> {
   const profileDir = loginProfilePath(workspace);
   const deadline = Date.now() + timeoutMs;
+  const seenAt = new Map<number, number>();
   while (Date.now() < deadline) {
     const pids = await findProfilePids(profileDir);
     if (pids !== null && pids.length === 0) {
@@ -338,15 +376,17 @@ export async function waitForProfileFree(
       await sleep(300);
       return true;
     }
-    // pids === null → lookup undetermined (pgrep timed out on a thrashing host). Do NOT treat as
-    // free: keep polling so a recovering pgrep can confirm the state before we time out. There is
-    // nothing to kill in this branch because we could not identify any PID.
+    // pids === null → lookup undetermined: not treated as free, polling continues (there is no PID to kill).
     if (opts.kill && pids !== null) {
-      // Re-issue the kill every poll: a process stuck in uninterruptible I/O (e.g. a slow
-      // NAS mount) does not die on the first SIGKILL — the signal is delivered only once the
-      // syscall returns. Repeated signalling reaps it as soon as it becomes killable, instead
-      // of passively waiting out the whole timeout while it keeps holding the profile lock.
-      for (const pid of pids) { hardKill(pid); }
+      // The browser main process gets SIGTERM once; every holder still alive after the grace period gets SIGKILL on EVERY poll
+      // (a process stuck in uninterruptible I/O ignores signals until it becomes killable).
+      const now = Date.now();
+      const fresh = pids.filter((pid) => !seenAt.has(pid));
+      for (const pid of browserMainPids(fresh)) softKill(pid);
+      for (const pid of fresh) seenAt.set(pid, now);
+      for (const pid of pids) {
+        if (now - (seenAt.get(pid) ?? now) >= TERM_GRACE_MS) hardKill(pid);
+      }
     }
     await sleep(100);
   }

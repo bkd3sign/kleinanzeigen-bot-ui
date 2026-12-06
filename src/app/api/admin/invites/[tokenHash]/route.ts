@@ -15,7 +15,7 @@ export async function DELETE(request: NextRequest, context: RouteContext) {
     const { tokenHash } = await context.params;
     const data = await loadUsers();
     if (!data) {
-      return NextResponse.json({ detail: 'User store not found' }, { status: 500 });
+      return NextResponse.json({ detail: 'Nutzerverwaltung nicht gefunden' }, { status: 500 });
     }
 
     const invites = data.invites ?? [];
@@ -23,7 +23,7 @@ export async function DELETE(request: NextRequest, context: RouteContext) {
     data.invites = invites.filter((i) => i.token_hash !== tokenHash);
 
     if (data.invites.length === originalLen) {
-      return NextResponse.json({ detail: 'Invite not found' }, { status: 404 });
+      return NextResponse.json({ detail: 'Einladung nicht gefunden' }, { status: 404 });
     }
 
     await saveUsers(data);

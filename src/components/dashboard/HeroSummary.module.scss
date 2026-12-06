@@ -1,0 +1,141 @@
+// Sales value card of the dashboard (card shell, big value, 4 live counts).
+
+.hero {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: var(--space-5);
+  padding: var(--space-6);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-card-lg);
+  box-shadow: var(--shadow-card-rest);
+}
+
+.top {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+}
+
+.eyebrow {
+  font-size: var(--font-size-xs-plus);
+  font-weight: var(--font-bold);
+  letter-spacing: var(--tracking-wide);
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.main {
+  position: relative;
+}
+
+.value {
+  margin: 0;
+  font-size: var(--font-size-display);
+  font-weight: var(--font-extrabold);
+  letter-spacing: var(--tracking-display);
+  line-height: var(--leading-tight);
+  color: var(--text-primary);
+}
+
+.desc {
+  margin: var(--space-2-5) 0 0;
+  max-width: 28rem;
+  font-size: var(--font-size-sm-minus);
+  font-weight: var(--font-medium);
+  line-height: var(--leading-relaxed);
+  color: var(--text-secondary);
+}
+
+.metrics {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-3);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--border-color);
+}
+
+.metric {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: var(--space-3);
+  background: var(--bg-field);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-2xl);
+  color: inherit;
+  text-decoration: none;
+}
+
+.metricLink {
+  transition: border-color var(--transition-fast);
+
+  @media (hover: hover) {
+    &:hover {
+      border-color: var(--border-color-hover);
+    }
+  }
+
+  &:focus-visible {
+    outline: none;
+    box-shadow: var(--shadow-accent);
+  }
+}
+
+.metricValue {
+  font-size: var(--font-size-3xl);
+  font-weight: var(--font-bold);
+  color: var(--text-primary);
+  line-height: var(--leading-tight);
+}
+
+.metricLabel {
+  margin-top: auto;
+  padding-top: var(--space-2);
+  font-size: var(--font-size-xs-plus);
+  font-weight: var(--font-semibold);
+  letter-spacing: var(--tracking-tight);
+  text-transform: uppercase;
+  color: var(--text-secondary);
+}
+
+// Where the number comes from: (i) in the top right corner of the cell
+.metricInfo {
+  position: absolute;
+  top: var(--space-2);
+  right: var(--space-2);
+  display: flex;
+  color: var(--text-muted);
+}
+
+.notes {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-0-5);
+  font-size: var(--font-size-xs);
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 560px) {
+  .hero {
+    padding: var(--space-6) var(--space-5);
+  }
+
+  .value {
+    font-size: var(--font-size-4xl);
+  }
+
+  .metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

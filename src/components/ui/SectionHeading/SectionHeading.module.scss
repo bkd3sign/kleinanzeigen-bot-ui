@@ -1,0 +1,41 @@
+@use '../../../styles/mixins' as *;
+
+/* Title block left, optional aside right (bottom-aligned); the extra gap below separates it from its content */
+.row {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin-bottom: var(--section-head-gap);
+
+  @media (max-width: 560px) {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--space-2-5);
+  }
+}
+
+.head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.aside {
+  min-width: 0;
+}
+
+.title {
+  margin: 0;
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-bold);
+  letter-spacing: var(--tracking-display);
+  color: var(--text-primary);
+}
+
+.desc {
+  margin: 0;
+  @include text-desc;
+}

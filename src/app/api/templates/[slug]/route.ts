@@ -2,7 +2,8 @@ import { handleApiError } from '@/lib/api/error-handler';
 import { NextRequest, NextResponse } from 'next/server';
 import { templateUpdateSchema } from '@/validation/schemas';
 import { getCurrentUser } from '@/lib/auth/middleware';
-import { readAd, writeAd } from '@/lib/yaml/ads';
+import { readAd, writeAd, fitAdToCategory } from '@/lib/yaml/ads';
+import { loadCatAttrsData } from '@/lib/ads/normalize-attributes';
 import { getTemplatesDir, findTemplateFile } from '@/lib/yaml/templates';
 import path from 'path';
 import fs from 'fs';
@@ -15,7 +16,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
   try {
     const user = await getCurrentUser(request);
     if (!user) {
-      return NextResponse.json({ detail: 'Authentication required' }, { status: 401 });
+      return NextResponse.json({ detail: 'Anmeldung erforderlich' }, { status: 401 });
     }
 
     const { slug } = await context.params;
@@ -23,7 +24,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
     const filePath = findTemplateFile(templatesDir, slug);
 
     if (!filePath) {
-      return NextResponse.json({ detail: `Template '${slug}' not found` }, { status: 404 });
+      return NextResponse.json({ detail: `Vorlage „${slug}“ nicht gefunden` }, { status: 404 });
     }
 
     const data = readAd(filePath);
@@ -49,7 +50,7 @@ export async function PUT(request: NextRequest, context: RouteContext) {
   try {
     const user = await getCurrentUser(request);
     if (!user) {
-      return NextResponse.json({ detail: 'Authentication required' }, { status: 401 });
+      return NextResponse.json({ detail: 'Anmeldung erforderlich' }, { status: 401 });
     }
 
     const { slug } = await context.params;
@@ -57,14 +58,14 @@ export async function PUT(request: NextRequest, context: RouteContext) {
     const filePath = findTemplateFile(templatesDir, slug);
 
     if (!filePath) {
-      return NextResponse.json({ detail: `Template '${slug}' not found` }, { status: 404 });
+      return NextResponse.json({ detail: `Vorlage „${slug}“ nicht gefunden` }, { status: 404 });
     }
 
     const body = await request.json().catch(() => ({}));
     const parsed = templateUpdateSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(
-        { detail: parsed.error.issues[0]?.message ?? 'Invalid input' },
+        { detail: parsed.error.issues[0]?.message ?? 'Ungültige Eingabe' },
         { status: 400 },
       );
     }
@@ -89,9 +90,10 @@ export async function PUT(request: NextRequest, context: RouteContext) {
       Object.assign(data, updates.ad_data);
     }
 
+    if (updates.ad_data !== undefined) fitAdToCategory(data, loadCatAttrsData());
     writeAd(filePath, data);
 
-    return NextResponse.json({ message: 'Template updated', slug });
+    return NextResponse.json({ message: 'Vorlage aktualisiert', slug });
   } catch (error) {
     return handleApiError(error);
   }
@@ -101,7 +103,7 @@ export async function DELETE(request: NextRequest, context: RouteContext) {
   try {
     const user = await getCurrentUser(request);
     if (!user) {
-      return NextResponse.json({ detail: 'Authentication required' }, { status: 401 });
+      return NextResponse.json({ detail: 'Anmeldung erforderlich' }, { status: 401 });
     }
 
     const { slug } = await context.params;
@@ -109,7 +111,7 @@ export async function DELETE(request: NextRequest, context: RouteContext) {
     const filePath = findTemplateFile(templatesDir, slug);
 
     if (!filePath) {
-      return NextResponse.json({ detail: `Template '${slug}' not found` }, { status: 404 });
+      return NextResponse.json({ detail: `Vorlage „${slug}“ nicht gefunden` }, { status: 404 });
     }
 
     // Dir-based template: remove entire directory (includes images)
@@ -120,7 +122,7 @@ export async function DELETE(request: NextRequest, context: RouteContext) {
       fs.unlinkSync(filePath);
     }
 
-    return NextResponse.json({ message: 'Template deleted', slug });
+    return NextResponse.json({ message: 'Vorlage gelöscht', slug });
   } catch (error) {
     return handleApiError(error);
   }

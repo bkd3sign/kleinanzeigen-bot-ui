@@ -1,0 +1,71 @@
+/* A 44 px hit area in the tile's corner around a 24 px dark disc, readable on any photo in both themes.
+   ::after draws the disc, ::before the × as two diagonal lines centred on it (a text glyph never is). */
+.remove {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-end;
+  width: var(--space-11);
+  height: var(--space-11);
+  padding: 0;
+  border: none;
+  background: transparent;
+  font-size: 0;
+  line-height: var(--leading-collapse);
+  cursor: pointer;
+
+  &::after {
+    content: '';
+    width: var(--space-6);
+    height: var(--space-6);
+    margin: var(--space-1);
+    border-radius: var(--radius-full);
+    background: var(--overlay-heavy);
+    transition: background var(--transition-fast);
+  }
+
+  &::before {
+    content: '';
+    position: absolute;
+    top: var(--space-1);
+    right: var(--space-1);
+    width: var(--space-6);
+    height: var(--space-6);
+    z-index: var(--z-local-1);
+    background:
+      linear-gradient(45deg, transparent calc(50% - 1px), var(--on-overlay) calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px)) center / var(--space-3) var(--space-3) no-repeat,
+      linear-gradient(-45deg, transparent calc(50% - 1px), var(--on-overlay) calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px)) center / var(--space-3) var(--space-3) no-repeat;
+    pointer-events: none;
+  }
+
+  &:hover::after {
+    background: var(--red);
+  }
+
+  &:focus-visible {
+    outline: none;
+  }
+
+  &:focus-visible::after {
+    box-shadow: var(--shadow-accent);
+  }
+}
+
+/* Small tiles: an 18 px disc with an 8 px × (hit area stays 44 px) */
+.removeSm {
+  &::after {
+    width: var(--space-4-5);
+    height: var(--space-4-5);
+    margin: var(--space-0-5);
+  }
+
+  &::before {
+    top: var(--space-0-5);
+    right: var(--space-0-5);
+    width: var(--space-4-5);
+    height: var(--space-4-5);
+    background-size: var(--space-2) var(--space-2);
+  }
+}

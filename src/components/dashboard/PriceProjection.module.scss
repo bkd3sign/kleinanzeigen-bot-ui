@@ -1,0 +1,176 @@
+@use '../../styles/mixins' as *;
+
+/* Fills the card's free height (at least the chart's minimum); the svg is drawn at exactly this size */
+.chartBox {
+  position: relative;
+  height: 100%;
+  min-height: var(--chart-min-height);
+}
+
+.chart {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: crosshair;
+  touch-action: pan-y;
+
+  &:focus-visible {
+    outline: none;
+    box-shadow: var(--shadow-accent);
+    border-radius: var(--radius-md);
+  }
+}
+
+/* Day under the pointer: vertical line plus a dot on the sum */
+.cursor {
+  stroke: var(--text-muted);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+}
+
+.cursorDot {
+  fill: var(--bg-elevated);
+  stroke: var(--accent);
+  stroke-width: 3;
+}
+
+/* Day tooltip: on the side of the cursor line with room for it, else across the whole chart (never past the screen edge) */
+.tooltip {
+  @include popover-surface;
+  @include motion-enter(fade, var(--duration-fast));
+
+  position: absolute;
+  top: var(--tip-y);
+  left: var(--tip-x);
+  z-index: var(--z-local-2);
+  width: var(--tip-w);
+  padding: var(--space-3);
+  font-size: var(--font-size-xs);
+  transform: translateX(var(--space-3));
+
+  &[data-side='left'] {
+    transform: translateX(calc(-100% - var(--space-3)));
+  }
+
+  &[data-side='full'] {
+    left: 0;
+    right: 0;
+    width: auto;
+    transform: none;
+  }
+}
+
+.tipHead {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-4);
+  color: var(--text-secondary);
+}
+
+.tipTotal {
+  color: var(--text-primary);
+  font-size: var(--font-size-sm);
+}
+
+.tipList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: var(--space-2) 0 0;
+  padding: var(--space-2) 0 0;
+  border-top: 1px solid var(--border-color);
+  list-style: none;
+}
+
+.tipLink {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  color: var(--text-primary);
+  text-decoration: none;
+
+  @media (hover: hover) {
+    &:hover .tipTitle {
+      text-decoration: underline;
+    }
+  }
+}
+
+.tipTitle {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tipPrice {
+  flex-shrink: 0;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.tipMore {
+  color: var(--text-muted);
+}
+
+.grid {
+  stroke: var(--border-color);
+  stroke-width: 1;
+}
+
+.axis {
+  fill: var(--text-muted);
+  font-size: var(--font-size-xs);
+}
+
+.stopTop {
+  stop-color: var(--accent);
+  stop-opacity: 0.22;
+}
+
+.stopBottom {
+  stop-color: var(--accent);
+  stop-opacity: 0;
+}
+
+.total {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.floor {
+  stroke: var(--green);
+  stroke-width: 2;
+  stroke-dasharray: 6 5;
+}
+
+.legend {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+}
+
+.legendItem {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1-5);
+}
+
+.swatch {
+  width: var(--space-2-5);
+  height: var(--space-2-5);
+  border-radius: var(--radius-circle);
+}
+
+.swatchTotal {
+  background: var(--accent);
+}
+
+.swatchFloor {
+  background: var(--green);
+}

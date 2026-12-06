@@ -1,0 +1,133 @@
+@use '../../../styles/mixins' as *;
+
+/* Segmented control: a raised white pill like the page-head actions (round track, round segments) */
+.track {
+  display: inline-flex;
+  align-items: stretch;
+  max-width: 100%;
+  padding: var(--space-1);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-full);
+  background-color: var(--bg-elevated);
+  box-shadow: var(--shadow-sm);
+  position: relative;
+}
+
+.segment {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1-5);
+  flex-shrink: 0;
+  min-height: var(--space-8);
+  padding: var(--space-1-5) var(--space-3-5);
+  position: relative;
+  border: 1px solid transparent;
+  border-radius: var(--radius-full);
+  background: none;
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-medium);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color var(--transition-fast), background-color var(--transition-fast), transform var(--duration-fast) var(--ease-out);
+
+  @media (hover: hover) {
+    &:hover {
+      color: var(--text-primary);
+    }
+  }
+
+  &:disabled {
+    cursor: default;
+    opacity: var(--opacity-disabled);
+  }
+
+  @include motion-press;
+  @include phone-hit-area;
+}
+
+/* Chosen segment: filled grey inside the white track */
+.active {
+  background-color: var(--bg-selected);
+  color: var(--text-primary);
+  font-weight: var(--font-bold);
+}
+
+/* After the first change a pill slides behind the chosen segment (Segmented.tsx sets --seg-*); the segment's own fill steps aside. */
+.track[data-indicator] {
+  &::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: var(--seg-w);
+    height: var(--seg-h);
+    border-radius: var(--radius-full);
+    background-color: var(--bg-selected);
+    transform: translate(var(--seg-x), var(--seg-y));
+    transition: transform var(--duration-medium) var(--ease-out);
+    pointer-events: none;
+  }
+
+  .active {
+    background-color: transparent;
+  }
+}
+
+/* Smaller variant for a secondary row (e.g. the statuses inside a chosen group) */
+.trackSm {
+  padding: var(--space-0-5);
+}
+
+/* Full width, segments share it evenly */
+.trackFill {
+  display: flex;
+  width: 100%;
+
+  > .segment {
+    flex: 1 1 0;
+  }
+}
+
+.segmentSm {
+  min-height: 0;
+  padding: var(--space-1) var(--space-2-5);
+  font-size: var(--font-size-xs-plus);
+}
+
+/* Hairline between two action segments */
+.divider {
+  flex-shrink: 0;
+  align-self: center;
+  width: 1px;
+  height: var(--space-4);
+  margin: 0 var(--space-0-5);
+  background-color: var(--border-color);
+}
+
+@media (max-width: 560px) {
+  .track {
+    width: 100%;
+    scrollbar-width: none;
+
+    &::-webkit-scrollbar {
+      display: none;
+    }
+  }
+
+  // 44px touch targets; labels stay on one line, segments share the width and the track scrolls when they do not fit
+  .segment {
+    flex: 1 0 auto;
+    padding-inline: var(--space-3);
+    text-align: center;
+    line-height: var(--leading-tight);
+    // iOS segmented control: secondary text size (13px), chosen segment as readable as the label
+    font-size: var(--font-size-sm);
+  }
+
+  .segmentSm {
+    font-size: var(--font-size-xs-plus);
+  }
+}

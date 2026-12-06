@@ -1,0 +1,62 @@
+/* Form rows whose two short fields stay side by side on phones (shared by the ad form and the settings pages).
+   Wide screens: two equal columns, like every other form row. */
+
+.pair,
+.pairNarrowFirst,
+.pairPrice {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-4);
+}
+
+@media (max-width: 600px) {
+  .pairNarrowFirst {
+    grid-template-columns: 1fr 2fr;
+  }
+
+  .pairPrice {
+    grid-template-columns: 2fr 3fr;
+  }
+}
+
+/* Price-reduction fields: wide screens pair them as the form reads; phones pair the two short values and the two delays
+   and give the amount its own row. The DOM keeps the wide order. */
+.aprGrid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-template-areas:
+    'strategy amount'
+    'min reposts'
+    'days days';
+  gap: var(--space-4);
+}
+
+.aprStrategy { grid-area: strategy; }
+.aprAmount { grid-area: amount; }
+.aprMin { grid-area: min; }
+.aprReposts { grid-area: reposts; }
+.aprDays { grid-area: days; }
+
+@media (max-width: 600px) {
+  .aprGrid {
+    grid-template-areas:
+      'strategy min'
+      'amount amount'
+      'reposts days';
+  }
+}
+
+/* A field label with a shorter wording on phones; only one of the two is shown (and read) */
+.labelLong {
+  @media (max-width: 600px) {
+    display: none;
+  }
+}
+
+.labelShort {
+  display: none;
+
+  @media (max-width: 600px) {
+    display: inline;
+  }
+}

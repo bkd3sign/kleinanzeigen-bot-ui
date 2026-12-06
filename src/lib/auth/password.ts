@@ -19,3 +19,14 @@ export async function verifyPassword(
 ): Promise<boolean> {
   return bcrypt.compare(password, hash);
 }
+
+let dummyHash: Promise<string> | null = null;
+
+/**
+ * A valid bcrypt hash nobody can match, compared against when the account does not exist, so an
+ * unknown e-mail costs the same time as a wrong password.
+ */
+export function getDummyHash(): Promise<string> {
+  dummyHash ??= hashPassword(`unmatchable-${Math.random()}-${Date.now()}`);
+  return dummyHash;
+}

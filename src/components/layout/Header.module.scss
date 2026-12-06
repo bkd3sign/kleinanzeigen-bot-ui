@@ -1,102 +1,134 @@
-/* Header bar - sticky top, no sidebar */
+@use '../../styles/mixins' as *;
+
+/* Header: a floating pill on every width; phones use a narrower inset */
 .header {
   position: sticky;
   top: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: var(--space-4) var(--space-8);
-  background-color: var(--header-bg);
-  backdrop-filter: blur(var(--blur-lg));
-  border-bottom: none;
+  gap: var(--space-3);
+  /* Opaque, no backdrop blur: content scrolling behind must not smear */
+  background-color: var(--bg-elevated);
   z-index: var(--z-sticky);
-  min-height: var(--header-height);
   flex-shrink: 0;
 
-  @media (min-width: 561px) and (max-width: 767px) {
-    padding-left: var(--space-3);
-    padding-right: var(--space-3);
+  /* --header-height (78px) = float gap + pill, so every --header-offset consumer stays right */
+  @media (min-width: 561px) {
+    top: calc(var(--safe-top) + var(--header-float-top));
+    width: calc(100% - 2 * var(--space-8));
+    max-width: calc(var(--content-max-width) - 2 * var(--space-8));
+    min-height: calc(var(--header-height) - var(--header-float-top));
+    margin: calc(var(--safe-top) + var(--header-float-top)) auto 0;
+    padding: var(--space-2) var(--space-3) var(--space-2) var(--space-4);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-full);
+    box-shadow: var(--shadow-md);
   }
 
+  @media (min-width: 561px) and (max-width: 767px) {
+    width: calc(100% - 2 * var(--space-3));
+  }
+
+  /* Phones: same floating pill, 8px from the edges; --header-height (56px) = 8px gap + 48px pill */
   @media (max-width: 560px) {
-    padding: 0 var(--space-3);
+    top: calc(var(--safe-top) + var(--space-2));
+    width: calc(100% - 2 * var(--space-2) - var(--safe-left) - var(--safe-right));
+    min-height: calc(var(--header-height) - var(--space-2));
+    margin: calc(var(--safe-top) + var(--space-2)) auto 0;
+    padding: var(--space-1-5) var(--space-2) var(--space-1-5) var(--space-3);
     gap: var(--space-2);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-full);
+    box-shadow: var(--shadow-md);
+
+    /* Offline: the banner above owns the notch inset, the header does not add it again. */
+    :global(html[data-offline='true']) & {
+      top: var(--space-2);
+      margin-top: var(--space-2);
+    }
   }
 }
 
-/* Brand group: K icon + page title */
+/* Page transition: the bar keeps its own layer, so only the page below it animates (animations.css) */
+:global(html[data-vt="page"]) .header {
+  view-transition-name: app-header;
+}
+
+/* Frosted band at the top of the viewport: content scrolling up under the floating pill blurs and fades out,
+   the pill itself (opaque, above it) stays sharp. Fades to nothing at its lower edge. */
+.topBlur {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: calc(var(--header-offset) + var(--space-4));
+  z-index: var(--z-header-under);
+  backdrop-filter: blur(var(--blur-md));
+  -webkit-backdrop-filter: blur(var(--blur-md));
+  background: color-mix(in srgb, var(--bg-primary) 35%, transparent);
+  mask-image: linear-gradient(to bottom, black 60%, transparent);
+  -webkit-mask-image: linear-gradient(to bottom, black 60%, transparent);
+  pointer-events: none;
+}
+
+/* Phones: a solid band in the page colour without blur under the status bar; it fades out at its lower edge */
+@media (max-width: 560px) {
+  .topBlur {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    background: var(--bg-primary);
+  }
+}
+
+/* Brand group: K icon + app name + optional back link */
 .headerBrandGroup {
   display: flex;
   align-items: center;
   gap: var(--space-2);
+  min-width: 0;
 }
 
 .headerBrand {
   display: flex;
   align-items: center;
+  gap: var(--space-2);
   text-decoration: none;
   color: inherit;
+
+  /* Touch: the brand link gets a 44px tap area without a layout shift */
+  @media (pointer: coarse) {
+    position: relative;
+
+    &::after {
+      content: '';
+      position: absolute;
+      inset: calc((var(--space-8) - var(--space-11)) / 2);
+    }
+  }
 }
 
-.brandIcon {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  background-color: var(--accent);
-  border-radius: var(--radius-lg);
+/* App name beside the logo, on every width */
+.brandName {
+  color: var(--text-primary);
   font-size: var(--font-size-sm);
   font-weight: var(--font-bold);
-  color: var(--accent-text);
-  flex-shrink: 0;
-}
-
-.headerTitle {
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-medium);
-  color: var(--text-secondary);
-}
-
-.headerBack {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  border-radius: var(--radius-md);
-  color: var(--text-muted);
-  transition: all var(--transition-fast);
-  text-decoration: none;
-
-  &:hover {
-    color: var(--text-primary);
-    background: var(--bg-hover);
-  }
+  letter-spacing: var(--tracking-tight-display);
+  white-space: nowrap;
 }
 
 /* Hamburger - mobile only */
-.headerHamburger {
+button.headerHamburger {
   display: none;
-  align-items: center;
-  justify-content: center;
-  width: 34px;
-  height: 34px;
-  border-radius: var(--radius-md);
-  border: 1px solid var(--border-color);
-  background: transparent;
-  color: var(--text-secondary);
-  cursor: pointer;
-  transition: all var(--transition-fast);
   flex-shrink: 0;
 
-  &:hover {
-    background-color: var(--bg-hover);
-    color: var(--text-primary);
-  }
-
   @media (max-width: 560px) {
-    display: flex;
+    display: inline-flex;
+
+    /* The tab bar's „System“ tab opens the menu instead */
+    :global(html[data-tabbar='true']) & {
+      display: none;
+    }
   }
 }
 
@@ -106,27 +138,39 @@
   align-items: center;
   gap: var(--space-2);
 
+  /* Fills the bar so the segmented nav (order -1, auto margins) centers between brand and buttons */
+  @media (min-width: 561px) {
+    flex: 1;
+    justify-content: flex-end;
+  }
+
   @media (max-width: 560px) {
     display: none;
     position: absolute;
-    top: calc(var(--header-height) - 1px);
-    right: var(--space-3);
+    top: calc(100% + var(--space-2));
+    right: 0;
     flex-direction: column;
     align-items: stretch;
     gap: 0;
-    background: var(--bg-elevated);
-    border: 1px solid var(--border-color);
-    border-radius: var(--radius-lg) 0 var(--radius-lg) var(--radius-lg);
-    box-shadow: var(--shadow-lg);
+    @include popover-surface;
     padding: var(--space-2) 0;
-    min-width: 220px;
+    min-width: var(--menu-min-width);
     max-width: calc(100vw - 2 * var(--space-3));
-    max-height: calc(100vh - var(--header-height));
-    max-height: calc(100dvh - var(--header-height));
+    max-height: calc(100vh - var(--header-offset));
+    max-height: calc(100dvh - var(--header-offset));
     overflow-y: auto;
     overscroll-behavior: contain;
     z-index: var(--z-dropdown);
     animation: slideDown var(--duration-fast) var(--ease-out);
+
+    /* With the tab bar the menu belongs to its „System“ tab: it opens above the bar, bottom-right */
+    :global(html[data-tabbar='true']) & {
+      position: fixed;
+      top: auto;
+      right: max(var(--space-2), var(--safe-right));
+      bottom: calc(var(--tabbar-height) + var(--space-2));
+      max-height: calc(100dvh - var(--header-offset) - var(--tabbar-height) - var(--space-4));
+    }
   }
 }
 
@@ -136,45 +180,63 @@
   }
 }
 
+/* Phones with the tab bar: create, the main sections and messages live in the bar, not twice in the menu; the theme
+   switch and reload are rows of the profile menu there */
+@media (max-width: 560px) {
+  :global(html[data-tabbar='true']) .headerCreateAd,
+  :global(html[data-tabbar='true']) .navSegmented,
+  :global(html[data-tabbar='true']) .headerTheme,
+  :global(html[data-tabbar='true']) .headerReload {
+    display: none;
+  }
+}
+
+/* Backdrop behind the open menu: only on phones with the tab bar (the menu opens from „System“ above the bar).
+   It stops above the tab bar (visible and usable) and sits just under the header, so the pill stays untouched. */
+.menuBackdrop {
+  display: none;
+
+  @media (max-width: 560px) {
+    :global(html[data-tabbar='true']) & {
+      display: block;
+      position: fixed;
+      inset: 0 0 var(--tabbar-height);
+      z-index: var(--z-header);
+      background: var(--bg-overlay);
+      backdrop-filter: blur(var(--blur-sm));
+      -webkit-backdrop-filter: blur(var(--blur-sm));
+      animation: fadeIn var(--duration-medium) var(--ease-out);
+    }
+  }
+}
+
 /* Shared header button style */
 .headerDropdownBtn {
-  display: flex;
-  align-items: center;
-  gap: var(--space-1);
-  padding: var(--space-1-5) var(--space-2);
-  border-radius: var(--radius-md);
-  border: 1px solid var(--border-color);
-  background-color: transparent;
-  color: var(--text-secondary);
-  font-size: var(--font-size-xs);
-  font-weight: var(--font-semibold);
-  cursor: pointer;
-  transition: all var(--transition-fast);
+  @include header-control;
   text-decoration: none;
+}
 
-  &:hover {
-    background-color: var(--bg-hover);
-    color: var(--text-primary);
-    border-color: var(--border-color-hover);
+/* Reload: only in the installed app (a standalone window has no browser reload button) */
+.headerReload {
+  display: none;
+
+  :global(html[data-standalone='true']) & {
+    display: flex;
+  }
+
+  /* Touch: the box stays like the neighbouring buttons; only the tap area grows to 44px (hamburger mode keeps its full-width row) */
+  @media (pointer: coarse) and (min-width: 561px) {
+    position: relative;
+
+    &::after {
+      content: '';
+      position: absolute;
+      inset: calc((var(--space-8) - var(--space-11)) / 2);
+    }
   }
 
   @media (max-width: 560px) {
     justify-content: flex-start;
-    width: 100%;
-    min-height: 44px;
-    font-size: var(--font-size-sm);
-    border: none;
-    border-radius: 0;
-    padding: var(--space-3) var(--space-4);
-    background: transparent;
-    color: var(--text-secondary);
-    gap: var(--space-3);
-
-    &:hover {
-      background: var(--bg-hover);
-      color: var(--text-primary);
-      border: none;
-    }
   }
 }
 
@@ -212,28 +274,164 @@
   .navLabel {
     display: none;
   }
-
   .headerDropdownBtn {
-    padding: var(--space-1-5);
+    padding: 0 var(--space-1-5);
     gap: var(--space-1);
   }
 
-  .headerCreateAd {
-    padding: var(--space-1-5);
+  /* „+“ and theme switch: icon-only circles, as wide as the header controls are tall */
+  .headerCreateAd,
+  .headerTheme {
+    width: var(--header-control-height);
+    padding: 0;
+    gap: 0;
+    justify-content: center;
+  }
+
+  /* Touch at these widths: 44px tap area (visual box stays compact) */
+  @media (pointer: coarse) {
+    .headerDropdownBtn,
+    .headerCreateAd {
+      position: relative;
+
+      &::after {
+        content: '';
+        position: absolute;
+        inset: calc((var(--space-8) - var(--space-11)) / 2);
+      }
+    }
+  }
+}
+
+/* Segmented main nav. Phones: no box, its links stay rows of the menu. */
+.navSegmented {
+  display: contents;
+
+  @media (min-width: 561px) {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-0-75);
+    order: -1;
+    margin: 0 auto;
+    padding: var(--space-0-75);
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-full);
+  }
+}
+
+.navTab {
+  @media (min-width: 561px) {
+    /* The track (padding + border) ends at the header control height */
+    height: calc(var(--header-control-height) - 2 * var(--space-0-75) - 2 * var(--space-px));
+    gap: var(--space-1-5);
+    padding: 0 var(--space-3);
+    border-color: transparent;
+    border-radius: var(--radius-full);
+    font-size: var(--font-size-sm);
+
+    &:hover {
+      border-color: transparent;
+      background: transparent;
+    }
+  }
+}
+
+.navTabActive {
+  @media (min-width: 561px) {
+    background: var(--nav-active-bg);
+    color: var(--text-primary);
+    box-shadow: var(--shadow-sm);
+
+    &:hover {
+      background: var(--nav-active-bg);
+    }
+  }
+
+  @media (max-width: 560px) {
+    color: var(--accent);
+  }
+}
+
+/* Order: Anzeigen · Dashboard · Nachrichten (the phone menu keeps the DOM order) */
+.navTabDashboard {
+  @media (min-width: 561px) {
+    order: 1;
+  }
+}
+
+/* „Nachrichten | KI mode“: one segment of the nav track. Phones: no box, the link stays a menu row. */
+.navMessagesGroup {
+  display: contents;
+
+  @media (min-width: 561px) {
+    display: inline-flex;
+    align-items: center;
+    gap: 0;
+    order: 2;
+    padding-right: var(--space-1);
+    border-radius: var(--radius-full);
+  }
+}
+
+/* The whole group is the current tab on /messages */
+.navMessagesGroupActive {
+  @media (min-width: 561px) {
+    background: var(--nav-active-bg);
+    box-shadow: var(--shadow-sm);
+  }
+}
+
+/* Current tab inside a group: text colour only, the group carries the background */
+.navTabCurrent {
+  @media (min-width: 561px) {
+    color: var(--text-primary);
+  }
+
+  @media (max-width: 560px) {
+    color: var(--accent);
+  }
+}
+
+/* The tab before the divider: 8px to it instead of the tab padding */
+.navTabGrouped {
+  @media (min-width: 561px) {
+    padding-right: var(--space-2);
+  }
+}
+
+.navGroupDivider {
+  display: none;
+
+  @media (min-width: 561px) {
+    display: block;
+    width: 1px;
+    height: var(--space-4);
+    margin-right: var(--space-2);
+    background: var(--border-color);
+  }
+}
+
+/* KI mode pill after the divider; on phones the inbox list shows it beside the search */
+.navModePill {
+  display: none;
+
+  @media (min-width: 561px) {
+    display: inline-flex;
   }
 }
 
 /* Icon inside header buttons */
 .headerDropdownBtnIcon {
-  width: 18px;
-  height: 18px;
+  width: var(--icon-md);
+  height: var(--icon-md);
   display: flex;
   align-items: center;
   justify-content: center;
 
   svg {
-    width: 16px;
-    height: 16px;
+    width: var(--icon-sm);
+    height: var(--icon-sm);
     fill: none;
     stroke: currentColor;
     stroke-width: 2;
@@ -242,7 +440,7 @@
   }
 
   @media (max-width: 560px) {
-    width: 18px;
+    width: var(--icon-md);
     flex-shrink: 0;
   }
 }

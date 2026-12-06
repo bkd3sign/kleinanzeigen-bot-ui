@@ -1,5 +1,6 @@
-// Modal component styles
-// Extracted from components.css .modal* classes
+@use '../../../styles/mixins' as *;
+
+// Modal component styles — airy dialog frame: large radius, popover shadow, hairline header/footer
 
 .modal {
   position: fixed;
@@ -14,47 +15,119 @@
   position: absolute;
   inset: 0;
   background-color: var(--bg-overlay);
-  animation: fadeIn var(--duration-medium) var(--ease-out);
+  backdrop-filter: blur(var(--blur-sm));
+  @include motion-enter(fade);
 }
 
 .content {
   position: relative;
   width: 90%;
-  max-width: 520px;
-  max-height: 85vh;
-  background-color: var(--bg-secondary);
+  max-width: var(--modal-width);
+  max-height: 92vh;
+  background-color: var(--bg-elevated);
   border: 1px solid var(--border-color);
-  border-radius: var(--radius-xl);
-  box-shadow: var(--shadow-xl);
+  border-radius: var(--radius-modal);
+  box-shadow: var(--shadow-popover);
   display: flex;
   flex-direction: column;
+  overflow: hidden;
   animation: modalBounceIn var(--duration-slower) var(--ease-out);
 }
 
+// Exit while the owner keeps the dialog mounted: fades out, shorter than the enter.
+.closing {
+  pointer-events: none;
+
+  .overlay {
+    @include motion-exit(fade);
+  }
+
+  .content {
+    @include motion-exit(scale);
+  }
+}
+
 .contentWide {
-  max-width: 680px;
+  max-width: var(--modal-wide-width);
+}
+
+// Sheet: sections laid out by the caller (own header, edge-to-edge body, footer with the wider side padding).
+.contentSheet {
+  max-height: 90vh;
+  overflow: hidden;
+  background-color: var(--bg-elevated);
+  border-radius: var(--radius-2xl);
+}
+
+// Over a sheet the page stays recognisable: lighter dim and a small blur.
+.overlaySheet {
+  background-color: var(--overlay-mid);
+  backdrop-filter: blur(var(--blur-sm));
+}
+
+// Grabber of the phone sheet (hidden on larger screens)
+.grabberArea {
+  display: none;
+}
+
+.grabber {
+  width: var(--grabber-width);
+  height: var(--grabber-height);
+  margin: 0 auto;
+  border-radius: var(--radius-full);
+  background: var(--border-color-hover);
+}
+
+.bodySheet {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.footerSheet {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-3);
+  flex-shrink: 0;
+  padding: var(--space-4) var(--space-8);
+  border-top: 1px solid var(--border-color);
+  background-color: var(--bg-elevated);
 }
 
 .header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: var(--space-5);
+  gap: var(--space-3);
+  padding: var(--space-5) var(--space-6) var(--space-4);
   border-bottom: 1px solid var(--border-color);
   flex-shrink: 0;
 }
 
 .title {
-  font-size: var(--font-size-lg);
-  font-weight: var(--font-semibold);
+  margin: 0;
+  font-size: var(--font-size-xl);
+  font-weight: var(--font-bold);
+  letter-spacing: var(--tracking-display);
   color: var(--text-primary);
+  overflow-wrap: anywhere; /* long ids (job titles) break instead of running past the header */
 }
 
-// Close button uses the global .modalCloseBtn utility (globals.css) — shared with the
-// custom VNC login portal so the × looks identical everywhere.
+.headerText {
+  flex: 1;
+  min-width: 0;
+}
+
+.description {
+  margin: var(--space-0-5) 0 0;
+  @include text-desc;
+}
 
 .body {
-  padding: var(--space-5);
+  padding: var(--space-6);
   overflow-y: auto;
   flex: 1;
   min-height: 0;
@@ -64,8 +137,9 @@
   display: flex;
   align-items: center;
   justify-content: flex-end;
+  flex-wrap: wrap;
   gap: var(--space-2);
-  padding: var(--space-4) var(--space-5);
+  padding: var(--space-4) var(--space-6) var(--space-5);
   border-top: 1px solid var(--border-color);
   flex-shrink: 0;
 }
@@ -76,11 +150,121 @@
   font-size: var(--font-size-sm);
   line-height: var(--leading-relaxed);
   margin: 0;
+
+  b {
+    color: var(--text-primary);
+  }
 }
 
-@keyframes fadeIn {
-  from { opacity: 0; }
-  to { opacity: 1; }
+.messageMuted {
+  font-size: var(--font-size-xs);
+  color: var(--text-muted);
+}
+
+// Item list of a dialog (ads a step concerns): one tinted row per item, title + optional line, value on the right
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.listItem {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-lg);
+  background: var(--bg-secondary);
+}
+
+.listItemMain {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-0-5);
+  min-width: 0;
+}
+
+.listItemTitle {
+  color: var(--text-primary);
+  font-size: var(--font-size-sm-minus);
+  font-weight: var(--font-semibold);
+  line-height: var(--leading-snug-plus);
+  overflow-wrap: anywhere;
+}
+
+.listItemText {
+  color: var(--text-secondary);
+  font-size: var(--font-size-xs);
+  line-height: var(--leading-snug-plus);
+}
+
+.listItemValue {
+  color: var(--text-primary);
+  font-size: var(--font-size-sm-minus);
+  font-weight: var(--font-semibold);
+  white-space: nowrap;
+}
+
+// Ways out of a confirmation (open a filtered list): small secondary buttons under the text
+.confirmLinks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+// Steps: the choice-row look of every other option list in a dialog (ChoiceList: card surface, border, shadow,
+// 40px tile, same paddings), not clickable; eyebrow above the text
+.steps {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.step {
+  display: flex;
+  align-items: center;
+  gap: var(--choice-gap);
+  padding: var(--choice-pad-y) var(--choice-pad-x);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-card);
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow-card-rest);
+}
+
+.stepEmphasis {
+  border-color: var(--accent);
+  background: var(--accent-muted);
+}
+
+.stepText {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-0-5);
+  min-width: 0;
+  @include text-desc;
+}
+
+/* „Schritt N“: the choice row's title */
+.stepTitle {
+  font-size: var(--font-size-base);
+  font-weight: var(--font-semibold);
+  letter-spacing: var(--tracking-tight-display);
+  color: var(--text-primary);
+}
+
+// Fields and groups in a body
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
 }
 
 @keyframes modalBounceIn {
@@ -102,7 +286,7 @@
   .content {
     width: 95%;
     max-width: 95vw;
-    max-height: 90vh;
+    max-height: 92vh;
     margin: var(--space-3);
   }
 
@@ -111,7 +295,7 @@
   }
 
   .header {
-    padding: var(--space-4) var(--space-4);
+    padding: var(--space-4) var(--space-4) var(--space-3);
   }
 
   .body {
@@ -119,8 +303,81 @@
   }
 
   .footer {
-    padding: var(--space-3) var(--space-4);
+    padding: var(--space-3) var(--space-4) var(--space-4);
     flex-wrap: wrap;
     gap: var(--space-2);
   }
+
+  .footerSheet {
+    padding: var(--space-3) var(--space-4);
+  }
+
+  .contentFullMobile {
+    width: 100%;
+    max-width: 100vw;
+    height: 100dvh;
+    max-height: 100dvh;
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+    // Installed iOS app (viewport-fit=cover): title and × clear the notch, the footer buttons the home indicator.
+    padding: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
+  }
+}
+
+// Phone sheet (≤560px), the /ads filter sheet's look: docked to the bottom, rounded top, grabber, slides up.
+// Last in the file so it wins over the ≤767px .content / .contentFullMobile rules.
+@media (max-width: 560px) {
+  .modalSheet {
+    align-items: flex-end;
+  }
+
+  .contentSheet {
+    width: 100%;
+    max-width: none;
+    height: 85dvh;
+    max-height: 85dvh;
+    margin: 0;
+    padding: 0 0 var(--safe-bottom);
+    border: 1px solid var(--border-color);
+    border-bottom: none;
+    border-radius: var(--radius-panel) var(--radius-panel) 0 0;
+    @include motion-enter(sheet, var(--duration-slower));
+  }
+
+  .title {
+    font-size: var(--font-size-lg);
+  }
+
+  // Footer buttons a third smaller (24px high, 13px label); the 44px tap area stays via the Button's hit area
+  .footer,
+  .footerSheet {
+    --btn-height: var(--space-6);
+    --btn-height-sm: var(--space-6);
+    --control-font-size: var(--font-size-sm);
+
+    > button {
+      padding-inline: var(--space-4);
+    }
+  }
+
+  .closing .contentSheet {
+    @include motion-exit(sheet);
+  }
+
+  .grabberArea {
+    display: block;
+    flex-shrink: 0;
+    padding: var(--space-2) 0 var(--space-1);
+    touch-action: none;
+  }
+
+  .dragArea {
+    touch-action: none;
+  }
+}
+
+// Caller-chosen width: last in the file so it wins over every max-width rule above, like an inline value did.
+.contentMaxWidth {
+  max-width: var(--modal-custom-width);
 }

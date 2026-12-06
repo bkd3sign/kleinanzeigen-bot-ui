@@ -1,11 +1,15 @@
+import net from 'net';
 import WebSocket from 'ws';
+import { kleinanzeigenCookies, type CdpCookie } from './cookies';
 
 interface CdpResponse {
   id: number;
   result?: {
     result?: { value?: unknown };
     targetId?: string;
-    cookies?: Array<{ name: string; value: string; domain: string }>;
+    /** `Page.navigate` answer when the navigation failed immediately (e.g. net::ERR_TOO_MANY_REDIRECTS). */
+    errorText?: string;
+    cookies?: CdpCookie[];
   };
   error?: { message: string };
 }
@@ -46,13 +50,26 @@ export async function waitForCondition(check: () => Promise<boolean>, timeout: n
  */
 export function createCdpClient(ws: WebSocket): CdpClient {
   let msgId = 0;
-  const pending = new Map<number, { resolve: (v: CdpResponse) => void; reject: (e: Error) => void }>();
+  const pending = new Map<number, { resolve: (v: CdpResponse) => void; reject: (e: Error) => void; timer: NodeJS.Timeout }>();
+
+  // A dead browser must fail every waiting request at once instead of after the send timeout.
+  const failAll = (reason: string) => {
+    for (const [id, entry] of pending) {
+      clearTimeout(entry.timer);
+      entry.reject(new Error(reason));
+      pending.delete(id);
+    }
+  };
+  ws.on('close', () => failAll('Browser-Verbindung geschlossen'));
+  ws.on('error', (err: Error) => failAll(`Browser-Verbindung fehlgeschlagen: ${err.message}`));
 
   ws.on('message', (data: WebSocket.RawData) => {
     try {
       const msg = JSON.parse(data.toString()) as CdpResponse;
-      if (msg.id !== undefined && pending.has(msg.id)) {
-        pending.get(msg.id)!.resolve(msg);
+      const entry = msg.id !== undefined ? pending.get(msg.id) : undefined;
+      if (entry) {
+        clearTimeout(entry.timer);
+        entry.resolve(msg);
         pending.delete(msg.id);
       }
     } catch {
@@ -62,16 +79,22 @@ export function createCdpClient(ws: WebSocket): CdpClient {
 
   const client: CdpClient = {
     send(method: string, params: Record<string, unknown> = {}): Promise<CdpResponse> {
+      if (ws.readyState !== WebSocket.OPEN) {
+        return Promise.reject(new Error('Browser-Verbindung geschlossen'));
+      }
       return new Promise((resolve, reject) => {
         const id = ++msgId;
-        pending.set(id, { resolve, reject });
-        ws.send(JSON.stringify({ id, method, params }));
-        setTimeout(() => {
-          if (pending.has(id)) {
-            pending.delete(id);
-            reject(new Error(`CDP timeout: ${method}`));
-          }
+        const timer = setTimeout(() => {
+          if (pending.delete(id)) reject(new Error(`CDP timeout: ${method}`));
         }, CDP_SEND_TIMEOUT_MS);
+        pending.set(id, { resolve, reject, timer });
+        try {
+          ws.send(JSON.stringify({ id, method, params }));
+        } catch (err) {
+          clearTimeout(timer);
+          pending.delete(id);
+          reject(err instanceof Error ? err : new Error(String(err)));
+        }
       });
     },
     async evaluate(expression: string): Promise<unknown> {
@@ -82,6 +105,20 @@ export function createCdpClient(ws: WebSocket): CdpClient {
   };
 
   return client;
+}
+
+/** A TCP port on loopback that is free right now (the caller binds it immediately, e.g. as a Chromium debugging port). */
+export function findFreePort(): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const server = net.createServer();
+    server.unref();
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', () => {
+      const address = server.address();
+      const port = typeof address === 'object' && address ? address.port : 0;
+      server.close(() => (port ? resolve(port) : reject(new Error('Kein freier Port verfügbar'))));
+    });
+  });
 }
 
 /**
@@ -118,6 +155,26 @@ export async function cdpHttpGet<T>(port: number, urlPath: string): Promise<T> {
 }
 
 /**
+ * Open a CDP WebSocket to one page target. The open timeout is cleared on success/error and the
+ * half-open socket is terminated when it fires, so nothing leaks.
+ */
+export async function openTargetSocket(
+  port: number,
+  target: { id: string; webSocketDebuggerUrl?: string },
+): Promise<WebSocket> {
+  const ws = new WebSocket(target.webSocketDebuggerUrl || `ws://127.0.0.1:${port}/devtools/page/${target.id}`);
+  await new Promise<void>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      ws.terminate();
+      reject(new Error('WS timeout'));
+    }, WS_OPEN_TIMEOUT_MS);
+    ws.once('open', () => { clearTimeout(timer); resolve(); });
+    ws.once('error', (err) => { clearTimeout(timer); reject(err); });
+  });
+  return ws;
+}
+
+/**
  * Open a CDP WebSocket to the first page target of a running Chromium.
  * Shared by cookie extraction, credential insertion, and the messaging gateway.
  * Throws 'No browser tab found' if the browser has no page target.
@@ -126,15 +183,7 @@ export async function openPageSocket(port: number): Promise<WebSocket> {
   const targets = await cdpHttpGet<Array<{ id: string; type: string; webSocketDebuggerUrl?: string }>>(port, '/json');
   const page = targets.find(t => t.type === 'page');
   if (!page) throw new Error('No browser tab found');
-
-  const wsUrl = page.webSocketDebuggerUrl || `ws://127.0.0.1:${port}/devtools/page/${page.id}`;
-  const ws = new WebSocket(wsUrl);
-  await new Promise<void>((resolve, reject) => {
-    ws.on('open', () => resolve());
-    ws.on('error', reject);
-    setTimeout(() => reject(new Error('WS timeout')), WS_OPEN_TIMEOUT_MS);
-  });
-  return ws;
+  return openTargetSocket(port, page);
 }
 
 /**
@@ -154,68 +203,28 @@ export async function insertTextIntoBrowser(port: number, text: string): Promise
 }
 
 /**
- * List the IDs of all page targets (browser tabs), in CDP's most-recently-active order
- * (index 0 = the tab currently shown on the Xvnc kiosk display).
+ * Leave the browser with exactly one tab: a new one opened on `url` by this call. The VNC profile restores the previous run's tabs on start;
+ * the opened tab is identified by its target id (the start page redirects, so a URL match would miss it). Closing the others keeps the session
+ * cookies. Throws when the tab cannot be opened.
  */
-export async function listPageTargetIds(port: number): Promise<string[]> {
+export async function openOnlyTab(port: number, url: string): Promise<void> {
+  const endpoint = `http://127.0.0.1:${port}/json/new?${encodeURIComponent(url)}`;
+  // Chromium >= 111 only accepts PUT here; older builds only GET.
+  let res = await fetch(endpoint, { method: 'PUT' });
+  if (!res.ok) res = await fetch(endpoint);
+  if (!res.ok) throw new Error(`CDP /json/new: HTTP ${res.status}`);
+  const { id } = await res.json() as { id: string };
   const targets = await cdpHttpGet<Array<{ id: string; type: string }>>(port, '/json');
-  return targets.filter(t => t.type === 'page').map(t => t.id);
-}
-
-/**
- * Collapse the browser to a single tab, keeping the most-recently-active one (index 0).
- *
- * The VNC profile uses restore_on_startup=1 to persist the warm login session across
- * restarts — but that also reopens every tab from the previous run, so they pile up (a
- * fresh start can show a dozen stale login tabs). Closing the extra tabs does NOT drop the
- * session cookies (those live in the cookie store, not the tabs), so the warm login is
- * preserved while the kiosk view and the bot's tab handling stay clean. Called once when a
- * fresh VNC session becomes ready, before any bot attaches.
- */
-export async function collapseToSingleTab(port: number): Promise<void> {
-  let ids: string[];
-  try {
-    ids = await listPageTargetIds(port);
-  } catch {
-    return;
-  }
-  for (const id of ids.slice(1)) {
-    await fetch(`http://127.0.0.1:${port}/json/close/${id}`).catch(() => {});
+  for (const tab of targets) {
+    if (tab.type === 'page' && tab.id !== id) await fetch(`http://127.0.0.1:${port}/json/close/${tab.id}`).catch(() => {});
   }
 }
 
 /**
- * Bring the bot's own tab to the foreground of the (kiosk) display.
- *
- * The Xvnc kiosk shows whatever tab is most-recently-activated (CDP /json index 0).
- * nodriver drives its tab over CDP WITHOUT activating it, so the initial KA_START_URL tab
- * the VNC browser launched with stays in front while the bot works in a background tab — a
- * user clicking "Chrome öffnen" then only sees the login page. `initialIds` are the tab IDs
- * that existed before the bot attached; any newer page target is the bot's. If an initial
- * tab is in front while a bot tab exists, activate the bot's most-recent tab so the user
- * sees where the bot actually is. No-op once a bot tab is already in front, so it never
- * fights a tab the bot itself brought forward.
+ * Connect to a running Chromium via CDP and read the Kleinanzeigen cookies with all attributes
+ * (domain, path, flags), so they can be put back unchanged.
  */
-export async function focusBotTab(port: number, initialIds: Set<string>): Promise<void> {
-  let targets: Array<{ id: string; type: string }>;
-  try {
-    targets = await cdpHttpGet(port, '/json');
-  } catch {
-    return; // browser gone / transient — nothing to do
-  }
-  const pages = targets.filter(t => t.type === 'page');
-  if (pages.length === 0) return;
-  const botTabs = pages.filter(t => !initialIds.has(t.id));
-  if (botTabs.length === 0) return;          // bot has not opened its own tab yet
-  if (!initialIds.has(pages[0].id)) return;  // a bot tab is already in front → leave it
-  // /json/activate returns plain text ("Target activated"), so don't parse it as JSON.
-  await fetch(`http://127.0.0.1:${port}/json/activate/${botTabs[0].id}`).catch(() => {});
-}
-
-/**
- * Connect to a running Chromium via CDP and extract Kleinanzeigen cookies.
- */
-export async function extractCookiesFromCDP(port: number): Promise<string> {
+export async function extractCookieObjectsFromCDP(port: number): Promise<CdpCookie[]> {
   const ws = await openPageSocket(port);
 
   try {
@@ -237,11 +246,7 @@ export async function extractCookiesFromCDP(port: number): Promise<string> {
       setTimeout(() => reject(new Error('Cookie timeout')), COOKIE_FETCH_TIMEOUT_MS);
     });
 
-    const allCookies = cookieResponse.result?.cookies ?? [];
-    return allCookies
-      .filter(c => c.domain.includes('kleinanzeigen.de'))
-      .map(c => `${c.name}=${c.value}`)
-      .join('; ');
+    return kleinanzeigenCookies(cookieResponse.result?.cookies ?? []);
   } finally {
     try { ws.close(); } catch { /* fine */ }
   }

@@ -2,13 +2,7 @@ import fs from 'fs';
 import path from 'path';
 
 /**
- * Resolve a path that may exist on disk in either NFC or NFD Unicode form.
- *
- * Linux ext4 matches filenames byte-exact, so a file written in NFD (e.g. from
- * a Mac-synced source or a bot that doesn't normalize) cannot be opened with
- * an NFC string and vice versa. macOS APFS matches both transparently — this
- * helper is mainly a Linux-safety net.
- *
+ * Resolve a path that may exist on disk in either NFC or NFD Unicode form (Linux ext4 matches filenames byte-exact, macOS APFS matches both).
  * Returns the variant that actually exists, or null if none does.
  */
 export function resolveExistingPath(candidatePath: string): string | null {

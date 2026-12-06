@@ -66,6 +66,28 @@ describe('writeAd', () => {
     expect((readBack.contact as Record<string, unknown>).name).toBe('Test');
     expect((readBack.contact as Record<string, unknown>).zipcode).toBe('12345');
   });
+
+  it('keeps the mode of an existing ad file and leaves no temp file', () => {
+    const filePath = path.join(tmpDir, 'ads', 'ad_mode.yaml');
+    fs.writeFileSync(filePath, 'title: Old\n');
+    fs.chmodSync(filePath, 0o640);
+
+    writeAd(filePath, { title: 'New' });
+
+    expect(fs.statSync(filePath).mode & 0o777).toBe(0o640);
+    expect(fs.readdirSync(path.dirname(filePath)).filter((n) => n.endsWith('.tmp'))).toEqual([]);
+  });
+
+  it.skipIf(process.getuid?.() === 0)('throws for a read-only ad file and keeps its content', () => {
+    const filePath = path.join(tmpDir, 'ads', 'ad_ro.yaml');
+    fs.writeFileSync(filePath, 'title: Old\n');
+    fs.chmodSync(filePath, 0o444);
+
+    expect(() => writeAd(filePath, { title: 'New' })).toThrow(/EACCES/);
+
+    expect(fs.readFileSync(filePath, 'utf-8')).toBe('title: Old\n');
+    expect(fs.readdirSync(path.dirname(filePath)).filter((n) => n.endsWith('.tmp'))).toEqual([]);
+  });
 });
 
 describe('findAdFiles', () => {
@@ -280,6 +302,31 @@ describe('findAdByFile', () => {
     expect(result).not.toBeNull();
     expect(result!.ad.title).toBe('Live');
   });
+
+  it.each(['config.yaml', 'users.yaml', '.bot-config.yaml', '.ad-stats.json', '.temp/ad_t.yaml', 'ads/.temp/ad_t.yaml'])(
+    'returns null for non-ad file %s',
+    (rel) => {
+      const file = path.join(tmpDir, rel);
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, rel.endsWith('.json') ? '{"a":1}' : 'a: 1\n');
+      expect(findAdByFile(rel, tmpDir)).toBeNull();
+    },
+  );
+});
+
+describe('writeAd', () => {
+  it('never writes a price key for GIVE_AWAY ads', () => {
+    const file = path.join(tmpDir, 'ad_free.yaml');
+    writeAd(file, { title: 'Gratis Sofa', price_type: 'GIVE_AWAY', price: 0 });
+    expect(fs.readFileSync(file, 'utf-8')).not.toMatch(/^price:/m);
+    expect(readAd(file).price_type).toBe('GIVE_AWAY');
+  });
+
+  it('never writes a price key for NOT_APPLICABLE ads', () => {
+    const file = path.join(tmpDir, 'ad_noprice.yaml');
+    writeAd(file, { title: 'Job', price_type: 'NOT_APPLICABLE', price: 0 });
+    expect(fs.readFileSync(file, 'utf-8')).not.toMatch(/^price:/m);
+  });
 });
 
 describe('applyAdUpdates', () => {
@@ -288,6 +335,42 @@ describe('applyAdUpdates', () => {
     applyAdUpdates(ad, { title: 'New', price: 20 });
     expect(ad.title).toBe('New');
     expect(ad.price).toBe(20);
+  });
+
+  // The bot rejects ANY price on GIVE_AWAY ads, even 0, and validates every ad file on each run.
+  it('drops the old price when an ad is switched to GIVE_AWAY', () => {
+    const ad: Record<string, unknown> = { title: 'Sofa', price: 50, price_type: 'FIXED' };
+    applyAdUpdates(ad, { price_type: 'GIVE_AWAY', price: 0 });
+    expect('price' in ad).toBe(false);
+  });
+
+  it('keeps the price for other price types', () => {
+    const ad: Record<string, unknown> = { title: 'Sofa', price: 50, price_type: 'FIXED' };
+    applyAdUpdates(ad, { price_type: 'NEGOTIABLE' });
+    expect(ad.price).toBe(50);
+  });
+
+  // Price-less categories: the bot only skips the price section for NOT_APPLICABLE.
+  it('saves a downloaded NOT_APPLICABLE ad unchanged (no price injected)', () => {
+    const ad: Record<string, unknown> = { title: 'Job', price_type: 'NOT_APPLICABLE', category: '102/118' };
+    applyAdUpdates(ad, { title: 'Job', price_type: 'NOT_APPLICABLE', price: undefined });
+    expect('price' in ad).toBe(false);
+    const file = path.join(tmpDir, 'ad_job.yaml');
+    writeAd(file, ad);
+    expect(fs.readFileSync(file, 'utf-8')).not.toMatch(/^price:/m);
+    expect(readAd(file).price_type).toBe('NOT_APPLICABLE');
+  });
+
+  it('drops a stale price when an ad becomes NOT_APPLICABLE', () => {
+    const ad: Record<string, unknown> = { title: 'Job', price: 5, price_type: 'FIXED' };
+    applyAdUpdates(ad, { price_type: 'NOT_APPLICABLE', price: 5 });
+    expect('price' in ad).toBe(false);
+  });
+
+  it('keeps an existing ad without price as it is', () => {
+    const ad: Record<string, unknown> = { title: 'Job', price_type: 'NOT_APPLICABLE' };
+    applyAdUpdates(ad, { title: 'Neuer Titel' });
+    expect(ad).toEqual({ title: 'Neuer Titel', price_type: 'NOT_APPLICABLE' });
   });
 
   it('handles contact fields', () => {

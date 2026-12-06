@@ -1,50 +1,12 @@
 // src/components/layout/AboutModal.module.scss
-.body {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
-}
-
-.header {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-}
-
-.headerIcon {
-  width: 40px;
-  height: 40px;
-  border-radius: var(--radius-lg);
-  background: var(--accent);
-  color: var(--accent-text);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: var(--font-size-base);
-  font-weight: var(--font-bold);
-  flex-shrink: 0;
-}
-
-.headerTitle {
-  font-weight: var(--font-semibold);
-  color: var(--text-primary);
-}
-
-.headerSubtitle {
-  font-size: var(--font-size-sm);
-  color: var(--text-muted);
-}
-
 .versionBlock {
   padding: var(--space-3);
   background: var(--bg-tertiary);
   border-radius: var(--radius-md);
-  font-family: var(--font-mono);
   font-size: var(--font-size-sm);
   color: var(--text-secondary);
   display: flex;
-  align-items: center;
-  justify-content: space-between;
+  flex-direction: column;
   gap: var(--space-3);
 }
 
@@ -52,6 +14,22 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
+  font-family: var(--font-mono);
+}
+
+/* Version lines left, action button right */
+.versionTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.channelHint {
+  display: block;
+  margin-top: calc(-1 * var(--space-2));
+  font-size: var(--font-size-xs);
+  color: var(--text-muted);
 }
 
 .resultRow {
@@ -74,28 +52,16 @@
   color: var(--text-secondary);
 }
 
+.resultWarning {
+  background: var(--warning-bg);
+  border: 1px solid var(--warning-border);
+  color: var(--yellow);
+}
+
 .resultSuccess {
   background: var(--green-muted);
   color: var(--text-success);
   font-weight: var(--font-semibold);
-}
-
-.resultLink {
-  color: var(--accent);
-  font-weight: var(--font-semibold);
-  text-decoration: underline;
-}
-
-.detailsBtn {
-  background: none;
-  border: none;
-  color: var(--accent);
-  font-size: var(--font-size-xs);
-  cursor: pointer;
-  font-family: inherit;
-  text-decoration: underline;
-  white-space: nowrap;
-  padding: 0;
 }
 
 .compatBlock {

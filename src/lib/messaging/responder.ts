@@ -4,7 +4,16 @@ import { listConversations, getConversation, sendMessage } from './gateway';
 import { sleep } from '@/lib/browser/cdp';
 import { buildSystemPrompt, buildChatMessages, loadMessagingRules } from './prompts';
 import { readMergedConfig, AI_DEFAULTS } from '@/lib/yaml/config';
-import type { ConversationDetail } from '@/types/message';
+import { aiChat, aiCallConfig } from '@/lib/ai/client';
+import { AI_FAILURE_MESSAGES } from '@/lib/ai/messages';
+import type { ConversationDetail, ResponderStatus, ResponderPauseInfo, ResponderBackoffInfo } from '@/types/message';
+import { ApiError } from '@/lib/security/validation';
+import { notify } from '@/lib/push/send';
+import {
+  classifyMessagingError, loadProtection, readProtectionState, sendLimitDecision,
+  saveProtection, updateProtectionState, type SendLimitDecision,
+} from './protection';
+import { consecutiveAutoReplies } from './auto-sent';
 
 const STATS_FILE = '.ai-stats.json';
 const MAX_AI_SENT_LOG = 500;
@@ -13,7 +22,11 @@ interface AiSentEntry {
   conversationId: string;
   text: string;
   sentAt: number;
+  /** ai = sent by the responder, approved = suggestion the user sent, ooo = out-of-office note. Missing on old entries (= ai). */
+  kind?: 'ai' | 'approved' | 'ooo';
 }
+
+const isResponderSent = (e: AiSentEntry): boolean => e.kind === undefined || e.kind === 'ai';
 
 interface StatsData {
   aiSentCount: number;
@@ -41,13 +54,9 @@ export function readAiStats(workspace: string): StatsData {
 }
 
 /**
- * Conversations already notified at/after `since`, derived from the persisted send log.
- * Used to rebuild the out-of-office dedup set after a restart so each buyer still gets the note
- * only once per period. Pure — unit-tested.
- *
- * Note: the log is capped at MAX_AI_SENT_LOG entries, so a single period sending more than that
- * could re-notify the very oldest buyers after a restart. Not a concern for the private-seller
- * use case (hundreds of distinct buyers in one vacation is unrealistic).
+ * Conversations already notified at/after `since`, derived from the persisted send log: rebuilds the out-of-office dedup set after a restart
+ * so each buyer gets the note only once per period. Pure. The log is capped at MAX_AI_SENT_LOG entries, so a period sending more could
+ * re-notify the oldest buyers after a restart.
  */
 export function repliedConversationsSince(entries: AiSentEntry[], since: number): Set<string> {
   return new Set(entries.filter(m => m.sentAt >= since).map(m => m.conversationId));
@@ -75,11 +84,11 @@ function persistStats(workspace: string, stats: StatsData): void {
   } catch { /* non-critical */ }
 }
 
-function trackAiSentMessage(workspace: string, state: ResponderState, conversationId: string, text: string): void {
+function trackAiSentMessage(workspace: string, state: ResponderState, conversationId: string, text: string, kind: 'ai' | 'approved' = 'ai'): void {
   state.sentCount++;
   const stats = readAiStats(workspace);
   stats.aiSentCount = state.sentCount;
-  stats.aiSentMessages.push({ conversationId, text, sentAt: Date.now() });
+  stats.aiSentMessages.push({ conversationId, text, sentAt: Date.now(), kind });
   persistStats(workspace, stats);
 }
 
@@ -92,7 +101,7 @@ function trackOooSentMessage(workspace: string, state: ResponderState, conversat
   state.oooSentCount++;
   const stats = readAiStats(workspace);
   stats.oooSentCount = state.oooSentCount;
-  stats.aiSentMessages.push({ conversationId, text, sentAt: Date.now() });
+  stats.aiSentMessages.push({ conversationId, text, sentAt: Date.now(), kind: 'ooo' });
   persistStats(workspace, stats);
 }
 
@@ -130,16 +139,15 @@ const MAX_HANDLED_MESSAGES = 1000;
 const OOO_MIN_DELAY = 5_000; // 5s minimum before sending
 const OOO_MAX_JITTER = 15_000; // +0-15s → effective 5-20s
 
+// Protection: slow re-checks while paused, capped exponential backoff on transient errors
+const PAUSED_POLL_INTERVAL = 120_000;
+const MAX_BACKOFF = 300_000;
+
 type ResponderMode = 'auto' | 'review' | 'off' | 'out_of_office';
 
 /**
- * Decide whether the out-of-office note should be sent to a conversation.
- * Pure: depends on conversation/message shape, whether we already replied, and
- * whether the message arrived after the responder was activated.
- *
- * The activation-time check is critical: it prevents blasting the note to old,
- * unanswered threads the moment out-of-office is switched on — only messages
- * received after activation get a reply.
+ * Decide whether the out-of-office note should be sent to a conversation. Pure: depends on conversation/message shape, whether we already
+ * replied, and whether the message arrived after the responder was activated (old, unanswered threads get no note when out-of-office is switched on).
  */
 export function shouldSendOoo(
   conv: { boundness: string; role: string; adStatus: string },
@@ -163,8 +171,10 @@ interface PendingReply {
   conversation: ConversationDetail;
   suggestedReply: string;
   createdAt: number;
-  status: 'pending' | 'approved' | 'rejected' | 'sent' | 'error';
+  status: 'pending' | 'sending' | 'approved' | 'rejected' | 'sent' | 'error';
   error?: string;
+  /** Set when a send limit turned an automatic reply into a suggestion. */
+  limitReason?: 'hourly' | 'conversation';
 }
 
 interface ResponderState {
@@ -179,6 +189,50 @@ interface ResponderState {
   // Conversations that already received the out-of-office note this period
   oooRepliedConversations: Set<string>;
   timeoutId?: ReturnType<typeof setTimeout>;
+  /** Session/login problem: no replies until the session is back (resumes on its own). */
+  pause?: ResponderPauseInfo;
+  /** Transient problem: keep the mode, poll less often. */
+  backoff?: ResponderBackoffInfo;
+  /** Latest hourly-limit hit, for the banner. */
+  hourlyLimitResetAt?: number;
+}
+
+/** Replies that wait for the user: a suggestion to approve, or a failed send to retry. One definition for the push text and the badge. */
+function reviewCount(state: ResponderState): number {
+  let n = 0;
+  for (const p of state.pendingReplies.values()) if (p.status === 'pending' || p.status === 'error') n++;
+  return n;
+}
+
+export function countPendingReviews(workspace: string): number {
+  const state = g.__responderStates?.get(workspace);
+  return state ? reviewCount(state) : 0;
+}
+
+/** Epoch ms until which the responder backs off after a Kleinanzeigen rate limit (0 when it does not). */
+export function rateLimitedUntil(workspace: string): number {
+  const backoff = g.__responderStates?.get(workspace)?.backoff;
+  return backoff?.kind === 'rate_limit' ? backoff.nextPollAt : 0;
+}
+
+/**
+ * Add a reply that waits for the user and tell their devices. Only a new entry pushes (the loop skips
+ * conversations that already have one); all pushes share one tag, so a burst of held-back replies
+ * is one notification on the device whose count is the latest.
+ */
+function addPendingReply(workspace: string, state: ResponderState, entry: PendingReply): void {
+  const isNew = !state.pendingReplies.has(entry.conversationId);
+  state.pendingReplies.set(entry.conversationId, entry);
+  if (!isNew) return;
+  const n = reviewCount(state);
+  notify(workspace, {
+    type: 'review_pending',
+    title: 'KI-Antwort wartet auf Freigabe',
+    body: n === 1 ? '1 KI-Antwort auf eine Nachricht wartet auf deine Freigabe' : `${n} KI-Antworten auf Nachrichten warten auf deine Freigabe`,
+    url: '/messages',
+    tag: 'review-pending',
+    actions: [{ action: 'review', title: 'Entwurf ansehen', url: '/messages' }],
+  });
 }
 
 // Persist across HMR
@@ -223,46 +277,24 @@ async function generateReply(
   const config = readMergedConfig(workspace);
   const aiConfig = (config?.ai as Record<string, string>) ?? {};
 
-  const apiKey = aiConfig.api_key ?? process.env.OPENROUTER_API_KEY ?? '';
-  const baseUrl = aiConfig.base_url ?? AI_DEFAULTS.base_url;
-  const model = aiConfig.model ?? AI_DEFAULTS.model;
+  const cfg = aiCallConfig(aiConfig, AI_DEFAULTS);
 
-  if (!apiKey) {
-    throw new Error('Kein API-Key konfiguriert (ai.api_key in config.yaml)');
+  if (!cfg.apiKey) {
+    throw new Error('Kein OpenRouter API-Key hinterlegt (Admin: Einstellungen → KI)');
   }
 
   const systemPrompt = buildSystemPrompt(workspace, conv);
   const messages = buildChatMessages(conv, systemPrompt);
 
-  const response = await fetch(`${baseUrl}/chat/completions`, {
-    method: 'POST',
-    headers: {
-      'Authorization': `Bearer ${apiKey}`,
-      'Content-Type': 'application/json',
-      ...(aiConfig.referer ? { 'HTTP-Referer': String(aiConfig.referer) } : {}),
-      ...(aiConfig.app_name ? { 'X-Title': String(aiConfig.app_name) } : {}),
-    },
-    body: JSON.stringify({
-      model,
-      messages,
-      max_tokens: 300,
-      temperature: 0.7,
-    }),
-  });
+  const result = await aiChat(cfg, { model: cfg.model, messages, maxTokens: 300, temperature: 0.7 });
+  if (!result.ok) throw new Error(`LLM: ${AI_FAILURE_MESSAGES[result.reason]}`);
 
-  if (!response.ok) {
-    const errorText = await response.text().catch(() => '');
-    throw new Error(`LLM API Fehler: ${response.status} — ${errorText.slice(0, 200)}`);
-  }
+  return result.content.trim();
+}
 
-  const data = await response.json() as {
-    choices?: Array<{ message?: { content?: string } }>;
-  };
-
-  const reply = data.choices?.[0]?.message?.content?.trim();
-  if (!reply) throw new Error('LLM gab keine Antwort zurück');
-
-  return reply;
+/** True while `state` is the workspace's live responder state, still running, in the given mode. */
+function isStillActive(workspace: string, state: ResponderState, mode: ResponderMode): boolean {
+  return g.__responderStates!.get(workspace) === state && state.running && state.mode === mode;
 }
 
 /**
@@ -285,6 +317,9 @@ async function pollAndRespond(workspace: string): Promise<void> {
 
   try {
     const data = await listConversations(workspace, 0, 25);
+    // The session works (again) → resume from any pause or backoff.
+    state.pause = undefined;
+    state.backoff = undefined;
     if (!data.conversations) return;
 
     for (const conv of data.conversations) {
@@ -306,6 +341,10 @@ async function pollAndRespond(workspace: string): Promise<void> {
         // Mark BEFORE the delay/send so an overlapping poll can't double-send to the same buyer
         state.oooRepliedConversations.add(conv.id);
         await sleep(OOO_MIN_DELAY + Math.random() * OOO_MAX_JITTER);
+        if (!isStillActive(workspace, state, 'out_of_office')) {
+          state.oooRepliedConversations.delete(conv.id);
+          return;
+        }
         try {
           await sendMessage(workspace, conv.id, oooMessage);
           trackOooSentMessage(workspace, state, conv.id, oooMessage);
@@ -319,6 +358,10 @@ async function pollAndRespond(workspace: string): Promise<void> {
 
       if (state.handledMessages.has(lastMsg.messageId)) continue;
 
+      // Unhandled inbound texts must be computed before marking them handled
+      const newInbound = fullConv.messages.filter(
+        m => m.boundness === 'INBOUND' && m.type === 'MESSAGE' && !state.handledMessages.has(m.messageId),
+      );
       // Mark ALL inbound messages as handled
       for (const msg of fullConv.messages) {
         if (msg.boundness === 'INBOUND') state.handledMessages.add(msg.messageId);
@@ -329,7 +372,7 @@ async function pollAndRespond(workspace: string): Promise<void> {
       // Defensive: a hand-edited rules file may hold a non-string here (Config = Source of Truth)
       const escalateStr = typeof rules.escalate_keywords === 'string' ? rules.escalate_keywords : '';
       const userKeywords = escalateStr.split(/[,\n]/).map(k => k.trim().toLowerCase()).filter(Boolean);
-      const msgText = lastMsg.textShort.toLowerCase();
+      const texts = newInbound.map(m => (m.textShort ?? '').toLowerCase());
 
       const schedulePatterns = [
         /\b\d{1,2}\s*:\s*\d{2}\b/,
@@ -340,30 +383,68 @@ async function pollAndRespond(workspace: string): Promise<void> {
         /\b(abholen|abholung).{0,20}(wann|zeit|termin|uhr)/,
         /\b(wann|zeit|termin).{0,20}(abholen|abholung|kommen|vorbeikommen)/,
       ];
-      const isSchedule = schedulePatterns.some(p => p.test(msgText));
-      const isUserEscalated = userKeywords.some(kw => msgText.includes(kw));
+      const isSchedule = texts.some(t => schedulePatterns.some(p => p.test(t)));
+      const isUserEscalated = texts.some(t => userKeywords.some(kw => t.includes(kw)));
       const availability = (rules.availability as Array<{ days: string; from: string; to: string }>) ?? [];
 
       if (isUserEscalated || (isSchedule && availability.length === 0)) {
         let suggestedReply: string;
         try { suggestedReply = await generateReply(workspace, fullConv); } catch { suggestedReply = ''; }
-        state.pendingReplies.set(conv.id, {
+        addPendingReply(workspace, state, {
           conversationId: conv.id, conversation: fullConv,
           suggestedReply: suggestedReply || '', createdAt: Date.now(), status: 'pending',
         });
         continue;
       }
 
-      // Generate reply
-      const reply = await generateReply(workspace, fullConv);
+      // Generate reply. If the AI fails, hand the messages back so the retry after the backoff sees them again.
+      let reply: string;
+      try {
+        reply = await generateReply(workspace, fullConv);
+      } catch (err) {
+        for (const m of newInbound) state.handledMessages.delete(m.messageId);
+        throw err;
+      }
 
       if (state.mode === 'auto') {
+        // Send limits: over the limit the reply waits as a suggestion instead of being sent.
+        const limit = checkSendLimit(workspace, conv.id, fullConv);
+        if (!limit.allowed) {
+          if (limit.reason === 'hourly') state.hourlyLimitResetAt = limit.resetAt;
+          addPendingReply(workspace, state, {
+            conversationId: conv.id, conversation: fullConv,
+            suggestedReply: reply, createdAt: Date.now(), status: 'pending', limitReason: limit.reason,
+          });
+          continue;
+        }
+
         // Random delay: 30-120 seconds (anti-bot detection)
         const msgTime = new Date(lastMsg.receivedDate).getTime();
         const elapsed = Date.now() - msgTime;
         const targetDelay = MIN_RESPONSE_DELAY + Math.random() * MAX_RESPONSE_JITTER;
         if (elapsed < targetDelay) {
           await sleep(targetDelay - elapsed);
+          // Stopped, restarted or mode changed while waiting → never send on a stale decision.
+          if (!isStillActive(workspace, state, 'auto')) {
+            for (const m of newInbound) state.handledMessages.delete(m.messageId);
+            return;
+          }
+          const limitAfterSleep = checkSendLimit(workspace, conv.id, fullConv);
+          if (!limitAfterSleep.allowed) {
+            if (limitAfterSleep.reason === 'hourly') state.hourlyLimitResetAt = limitAfterSleep.resetAt;
+            addPendingReply(workspace, state, {
+              conversationId: conv.id, conversation: fullConv,
+              suggestedReply: reply, createdAt: Date.now(), status: 'pending', limitReason: limitAfterSleep.reason,
+            });
+            continue;
+          }
+        }
+
+        // Last check before the network call (covers the no-delay path too). Hand the messages back:
+        // the next state shares handledMessages and would otherwise skip them forever.
+        if (!isStillActive(workspace, state, 'auto')) {
+          for (const m of newInbound) state.handledMessages.delete(m.messageId);
+          return;
         }
 
         try {
@@ -372,7 +453,7 @@ async function pollAndRespond(workspace: string): Promise<void> {
           trackAiSentMessage(workspace, state, conv.id, reply);
         } catch (err) {
           console.warn(`[responder] Send failed: ${(err as Error).message}`);
-          state.pendingReplies.set(conv.id, {
+          addPendingReply(workspace, state, {
             conversationId: conv.id, conversation: fullConv,
             suggestedReply: reply, createdAt: Date.now(), status: 'error',
             error: (err as Error).message,
@@ -380,31 +461,78 @@ async function pollAndRespond(workspace: string): Promise<void> {
         }
       } else {
         // Review mode
-        state.pendingReplies.set(conv.id, {
+        addPendingReply(workspace, state, {
           conversationId: conv.id, conversation: fullConv,
           suggestedReply: reply, createdAt: Date.now(), status: 'pending',
         });
       }
     }
   } catch (err) {
-    console.warn(`[responder] Poll error: ${(err as Error).message}`);
+    handlePollError(state, err);
   }
 }
 
+function checkSendLimit(workspace: string, conversationId: string, conv: ConversationDetail): SendLimitDecision {
+  const entries = readAiStats(workspace).aiSentMessages;
+  const autoTexts = entries.filter((e) => e.conversationId === conversationId && isResponderSent(e)).map((e) => e.text);
+  return sendLimitDecision(
+    loadProtection(workspace),
+    entries.filter(isResponderSent).map((e) => e.sentAt),
+    consecutiveAutoReplies(conv.messages ?? [], autoTexts),
+    readProtectionState(workspace).unlimitedConversations.includes(conversationId),
+    Date.now(),
+  );
+}
+
+const baseInterval = (mode: ResponderMode): number => (mode === 'review' ? REVIEW_POLL_INTERVAL : AUTO_POLL_INTERVAL);
+
+/** Exponential backoff for transient errors: base × 2^n, capped at 5 min. */
+function backoffDelay(base: number, consecutiveErrors: number): number {
+  return Math.min(base * 2 ** consecutiveErrors, MAX_BACKOFF);
+}
+
+function handlePollError(state: ResponderState, err: unknown): void {
+  const cls = classifyMessagingError(err);
+  const message = err instanceof Error ? err.message : String(err);
+  if (cls.kind === 'pause') {
+    state.backoff = undefined;
+    state.pause = {
+      reason: cls.reason,
+      since: state.pause?.reason === cls.reason ? state.pause.since : Date.now(),
+      message,
+      nextAttemptAt: cls.nextAttemptAt,
+    };
+    console.warn(`[responder] Paused (${cls.reason}): ${message}`);
+    return;
+  }
+  const consecutiveErrors = (state.backoff?.consecutiveErrors ?? 0) + 1;
+  const delay = cls.kind === 'rate_limit' && cls.retryAfterMs !== null
+    ? cls.retryAfterMs
+    : backoffDelay(baseInterval(state.mode), consecutiveErrors);
+  state.backoff = { kind: cls.kind, consecutiveErrors, lastError: message, nextPollAt: Date.now() + delay };
+  console.warn(`[responder] Poll error ${consecutiveErrors}× (${cls.kind}), next poll in ${Math.round(delay / 1000)}s: ${message}`);
+}
+
 /**
- * Schedule next poll with random jitter (anti-bot detection).
+ * Schedule next poll with random jitter (anti-bot detection); slower while paused or backing off.
  */
 function scheduleNextPoll(workspace: string): void {
   const state = getState(workspace);
   if (!state.running || state.mode === 'off') return;
 
-  const base = state.mode === 'review' ? REVIEW_POLL_INTERVAL : AUTO_POLL_INTERVAL;
   const maxJitter = state.mode === 'review' ? REVIEW_POLL_JITTER : AUTO_POLL_JITTER;
-  const jitter = base + Math.random() * maxJitter;
+  const delay = state.pause
+    ? PAUSED_POLL_INTERVAL
+    : state.backoff
+      ? Math.max(state.backoff.nextPollAt - Date.now(), 0)
+      : baseInterval(state.mode) + Math.random() * maxJitter;
+  // Never two chains: drop a pending timer, and a timer of a replaced state does nothing.
+  clearTimeout(state.timeoutId);
   state.timeoutId = setTimeout(async () => {
+    if (g.__responderStates!.get(workspace) !== state) return;
     await pollAndRespond(workspace).catch(() => {});
     scheduleNextPoll(workspace);
-  }, jitter);
+  }, delay);
 }
 
 /**
@@ -425,10 +553,9 @@ export function startResponder(workspace: string, mode: 'auto' | 'review' | 'out
     persistStats(workspace, stats);
   }
 
-  // Out-of-office runs in "periods": a period starts when the user switches OOO on (the config
-  // route stamps oooActivatedAt) and only messages received at/after it get the note. Anchoring
-  // startedAt to the persisted stamp makes the period — and its one-note-per-conversation dedup —
-  // survive a server restart, while a brand-new period (new vacation) re-notifies returning buyers.
+  // Out-of-office runs in "periods": a period starts when the user switches OOO on (the config route stamps oooActivatedAt) and only messages
+  // received at/after it get the note. startedAt is anchored to the persisted stamp, so the period and its one-note-per-conversation dedup survive
+  // a server restart, while a new period re-notifies returning buyers.
   const startedAt = isOoo ? stats.oooActivatedAt : Date.now();
 
   // Rebuild the per-period dedup set from the persisted send log. On a live re-save keep the richer
@@ -452,9 +579,11 @@ export function startResponder(workspace: string, mode: 'auto' | 'review' | 'out
   };
   g.__responderStates!.set(workspace, state);
 
-  // Initial poll then schedule recurring with jitter
-  pollAndRespond(workspace).catch(() => {});
-  scheduleNextPoll(workspace);
+  // Initial poll, then schedule recurring with jitter — only after it finished, so a pause or
+  // backoff it detects already sets the next delay. Skip if the responder was restarted meanwhile.
+  pollAndRespond(workspace).catch(() => {}).finally(() => {
+    if (g.__responderStates!.get(workspace) === state) scheduleNextPoll(workspace);
+  });
 }
 
 /**
@@ -471,24 +600,9 @@ export function stopResponder(workspace: string): void {
 }
 
 /**
- * Get current responder status.
+ * Get current responder status, including protection state for the GUI.
  */
-export function getResponderStatus(workspace: string): {
-  mode: ResponderMode;
-  running: boolean;
-  lastPoll: number;
-  sentCount: number;
-  oooSentCount: number;
-  pendingCount: number;
-  pendingReplies: Array<{
-    conversationId: string;
-    buyerName: string;
-    adTitle: string | null;
-    suggestedReply: string;
-    status: string;
-    createdAt: number;
-  }>;
-} {
+export function getResponderStatus(workspace: string): ResponderStatus {
   const state = getState(workspace);
   const pending = Array.from(state.pendingReplies.values()).map(p => ({
     conversationId: p.conversationId,
@@ -497,7 +611,15 @@ export function getResponderStatus(workspace: string): {
     suggestedReply: p.suggestedReply,
     status: p.status,
     createdAt: p.createdAt,
+    ...(p.limitReason ? { limitReason: p.limitReason } : {}),
   }));
+  const protection = loadProtection(workspace);
+  const now = Date.now();
+  const sentLastHour = readAiStats(workspace).aiSentMessages.filter((e) => isResponderSent(e) && e.sentAt > now - 3_600_000).length;
+  // An unlimited hourly setting never reports a hit, even if one was recorded before it was lifted.
+  const hourlyResetAt = protection.maxRepliesPerHour !== null && state.hourlyLimitResetAt !== undefined && state.hourlyLimitResetAt > now
+    ? state.hourlyLimitResetAt
+    : null;
 
   return {
     mode: state.mode,
@@ -507,6 +629,49 @@ export function getResponderStatus(workspace: string): {
     oooSentCount: state.oooSentCount,
     pendingCount: pending.filter(p => p.status === 'pending').length,
     pendingReplies: pending,
+    protection,
+    pause: state.running ? state.pause ?? null : null,
+    backoff: state.running ? state.backoff ?? null : null,
+    hourly: { sent: sentLastHour, limit: protection.maxRepliesPerHour, resetAt: hourlyResetAt },
+  };
+}
+
+/** "Limit aufheben" in the inbox banner: hourly limit → unlimited, without a restart (keeps the suggestions). */
+export function liftHourlyLimit(workspace: string): void {
+  saveProtection(workspace, { ...loadProtection(workspace), maxRepliesPerHour: null });
+  const state = getState(workspace);
+  state.hourlyLimitResetAt = undefined;
+  // Held-back replies stay as suggestions, but no longer count as "limited" for badge and banner.
+  for (const reply of state.pendingReplies.values()) {
+    if (reply.limitReason === 'hourly') delete reply.limitReason;
+  }
+}
+
+/** Re-poll a paused responder now (after a user login) instead of waiting for its 2-min re-check. */
+export function resumeResponderNow(workspace: string): void {
+  const state = g.__responderStates!.get(workspace);
+  if (!state?.running || !state.pause) return;
+  if (state.timeoutId) clearTimeout(state.timeoutId);
+  state.timeoutId = undefined;
+  pollAndRespond(workspace).catch(() => {}).finally(() => {
+    if (g.__responderStates!.get(workspace) === state && state.running) scheduleNextPoll(workspace);
+  });
+}
+
+/** Lift (or restore) the per-conversation send limit; persisted so it survives restarts. */
+export function setConversationUnlimited(workspace: string, conversationId: string, unlimited: boolean): void {
+  updateProtectionState(workspace, (s) => {
+    const rest = s.unlimitedConversations.filter((c) => c !== conversationId);
+    return { ...s, unlimitedConversations: unlimited ? [...rest, conversationId] : rest };
+  });
+}
+
+/** Automatic replies in a row in one conversation, plus whether its limit is lifted (chat banner). */
+export function getConversationLimitInfo(workspace: string, conv: ConversationDetail): { streak: number; unlimited: boolean } {
+  const autoTexts = getAiSentMessages(workspace, conv.id).filter(isResponderSent).map((e) => e.text);
+  return {
+    streak: consecutiveAutoReplies(conv.messages ?? [], autoTexts),
+    unlimited: readProtectionState(workspace).unlimitedConversations.includes(conv.id),
   };
 }
 
@@ -520,14 +685,17 @@ export async function approvePendingReply(
 ): Promise<void> {
   const state = getState(workspace);
   const pending = state.pendingReplies.get(conversationId);
-  if (!pending) throw new Error('Keine ausstehende Antwort für diese Konversation');
+  if (!pending) throw new ApiError(404, 'Keine ausstehende Antwort für diese Konversation');
+  if (pending.status === 'sending') throw new ApiError(409, 'Diese Antwort wird bereits gesendet.');
 
   const message = editedMessage?.trim() || pending.suggestedReply;
 
+  // Synchronously, before the await: a second click must not pass the check above.
+  pending.status = 'sending';
   try {
     await sendMessage(workspace, conversationId, message);
     pending.status = 'sent';
-    trackAiSentMessage(workspace, state, conversationId, message);
+    trackAiSentMessage(workspace, state, conversationId, message, 'approved');
     state.pendingReplies.delete(conversationId);
   } catch (err) {
     pending.status = 'error';

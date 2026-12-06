@@ -2,6 +2,7 @@
 
 import { useState, useRef, useCallback, useEffect, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { Badge, UiIcon } from '@/components/ui';
 import styles from './AdForm.module.scss';
 
 /**
@@ -54,16 +55,12 @@ export function InfoTip({ text }: { text: string }) {
       onMouseEnter={open}
       onMouseLeave={close}
     >
-      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <circle cx="12" cy="12" r="10" />
-        <line x1="12" y1="16" x2="12" y2="12" />
-        <line x1="12" y1="8" x2="12.01" y2="8" />
-      </svg>
+      <UiIcon name="info" size={14} />
       {show && pos && createPortal(
         <span
           ref={tipRef}
-          className={styles.infoTipText}
-          style={{ top: pos.top, left: pos.left }}
+          className={`tooltipBubble ${styles.infoTipText}`}
+          style={{ '--tip-top': `${pos.top}px`, '--tip-left': `${pos.left}px` } as React.CSSProperties}
         >
           {text}
         </span>,
@@ -78,13 +75,10 @@ export function InfoTip({ text }: { text: string }) {
  */
 export function LockedBadge() {
   return (
-    <span className={styles.lockedFieldBadge}>
-      <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-        <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
-        <path d="M7 11V7a5 5 0 0 1 10 0v4" />
-      </svg>
+    <Badge variant="warning">
+      <UiIcon name="lock" size={10} />
       gesperrt
-    </span>
+    </Badge>
   );
 }
 

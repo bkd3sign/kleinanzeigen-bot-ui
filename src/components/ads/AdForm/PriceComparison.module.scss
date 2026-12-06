@@ -1,0 +1,122 @@
+@use '../../../styles/mixins' as *;
+
+/* Price comparison of active offers under the price field: a compact form section (Section) */
+
+/* Description line in the section header: one line, so the header keeps its height */
+.oneLine {
+  display: block;
+  min-width: 0;
+  @include truncate;
+}
+
+.content {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.chartWrap {
+  position: relative;
+  padding-top: var(--space-6);
+}
+
+.chart {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-0-75);
+  height: 90px;
+  border-bottom: 1px solid var(--border-color-hover);
+}
+
+.bar {
+  flex: 1;
+  height: var(--bar-height);
+  min-height: var(--space-0-5);
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+  background: var(--border-color-hover);
+}
+
+.barHighlighted {
+  background: var(--accent);
+  opacity: var(--opacity-soft);
+}
+
+.marker {
+  position: absolute;
+  left: var(--marker-left);
+  top: 0;
+  bottom: var(--space-5);
+  border-left: var(--border-width-thick) dashed var(--accent);
+  pointer-events: none;
+}
+
+.markerLabel {
+  position: absolute;
+  top: 0;
+  left: var(--space-1-5);
+  font-size: var(--font-size-xs);
+  color: var(--accent);
+  white-space: nowrap;
+}
+
+/* Near the right edge the label would run out of the box: it sits left of the marker instead */
+.markerLabelLeft {
+  left: auto;
+  right: var(--space-1-5);
+}
+
+.axis {
+  display: flex;
+  justify-content: space-between;
+  margin-top: var(--space-1);
+  font-size: var(--font-size-xs);
+  color: var(--text-secondary);
+}
+
+.rangeLine {
+  font-size: var(--font-size-sm-minus);
+  color: var(--text-secondary);
+}
+
+.rangeValue {
+  color: var(--text-primary);
+  font-weight: var(--font-semibold);
+}
+
+.offers {
+  display: flex;
+  flex-direction: column;
+}
+
+.offer {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-2) 0;
+  border-top: 1px solid var(--border-color);
+}
+
+.offerTitle {
+  font-size: var(--font-size-sm-minus);
+  color: var(--text-primary);
+}
+
+.offerMeta {
+  font-size: var(--font-size-xs);
+  color: var(--text-secondary);
+}
+
+.offerPrice {
+  font-weight: var(--font-semibold);
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+
+.apply {
+  width: 100%;
+}
+
+.source {
+  font-size: var(--font-size-xs-plus);
+  color: var(--text-secondary);
+}

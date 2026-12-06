@@ -1,3 +1,5 @@
+@use '../../../styles/mixins' as *;
+
 // Toggle switch component styles
 // Based on token system
 
@@ -11,41 +13,67 @@
   width: 100%;
 }
 
+/* Labelled toggle = field panel (subtle fill, 12px radius) */
+.toggleRow {
+  padding: var(--space-3-5);
+  background-color: var(--bg-field);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-xl);
+
+  /* Phones: one spacing step less, row at least 44px */
+  @media (max-width: 560px) {
+    padding-inline: var(--space-3);
+    min-height: var(--touch-target);
+  }
+}
+
+/* Form field: label line and box height of Input/Select, so the toggle lines up beside them in a form row */
+.toggleField {
+  @include field-group;
+}
+
+.toggleFieldLabel {
+  @include field-label-text;
+}
+
+.toggleRowField {
+  min-height: var(--control-height);
+  padding-block: 0;
+}
+
 .toggleDisabled {
-  opacity: 0.5;
+  opacity: var(--opacity-disabled);
   cursor: not-allowed;
 }
 
 .toggleTrack {
   position: relative;
-  width: 44px;
-  height: 24px;
-  background-color: var(--bg-tertiary);
-  border: 1px solid var(--border-color);
+  width: var(--space-11);
+  height: var(--icon-xl);
+  background-color: var(--border-color-hover);
   border-radius: var(--radius-full);
-  transition: all var(--transition-fast);
+  transition: background-color var(--transition-fast);
   flex-shrink: 0;
 }
 
 .toggleTrackChecked {
   background-color: var(--accent);
-  border-color: var(--accent);
 }
 
 .toggleThumb {
   position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 18px;
-  height: 18px;
-  background-color: var(--text-secondary);
+  top: var(--space-0-5);
+  left: var(--space-0-5);
+  width: var(--icon-lg);
+  height: var(--icon-lg);
+  background-color: var(--on-overlay);
   border-radius: var(--radius-full);
-  transition: all var(--transition-fast);
+  box-shadow: var(--shadow-sm);
+  transition: transform var(--transition-fast);
 }
 
 .toggleThumbChecked {
-  left: 22px;
-  background-color: var(--accent-text);
+  transform: translateX(20px);
 }
 
 .toggleInput {
@@ -64,7 +92,26 @@
   }
 }
 
+/* Panel title (text-sm semibold); field labels above inputs stay 11px uppercase */
 .toggleLabel {
   font-size: var(--font-size-sm);
-  color: var(--text-secondary);
+  font-weight: var(--font-semibold);
+  color: var(--text-primary);
+}
+
+/* Phones: iOS switch (51×31 track, 27px thumb) */
+@media (max-width: 560px) {
+  .toggleTrack {
+    width: 51px;
+    height: 31px;
+  }
+
+  .toggleThumb {
+    width: 27px;
+    height: 27px;
+  }
+
+  .toggleThumbChecked {
+    transform: translateX(20px);
+  }
 }

@@ -1,16 +1,21 @@
 'use client';
 
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback, useEffect, useMemo } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { Modal, Button, Toggle, useToast } from '@/components/ui';
+import { Modal, Button, Input, Toggle, ChoiceList, ChoiceItem, ModalSectionLabel, Section, Segmented, SegmentButton, UiIcon, useToast } from '@/components/ui';
 import { confirmDeleteLiveAds } from '@/lib/ads/confirmations';
-import { liveDeleteAvailability } from '@/lib/ads/status';
+import { isLiveDeletable } from '@/lib/ads/status';
 import { encodeAdFilePath } from '@/lib/ads/paths';
 import { api } from '@/lib/api/client';
 import { sizeDescOf } from '@/lib/shipping';
-import { buildBulkEditPayload } from '@/lib/ads/buildBulkEditPayload';
+import { getMinPriceJump, type MinPriceJump } from '@/lib/ads/pricing';
+import { buildBulkEditPayload, bulkEditBlocked, bulkEditSummary } from '@/lib/ads/buildBulkEditPayload';
+import { getCategoryRules } from '@/lib/ads/category-rules';
+import { useCatalog } from '@/hooks/useCatalog';
 import type { BulkPriceType, BulkShippingChoice, BulkIntervalPreset, BulkEditOptions } from '@/lib/ads/buildBulkEditPayload';
 import type { AdListItem } from '@/types/ad';
+import type { SectionIconName } from '@/components/ui/Section/sectionIcons';
+import { formatEuro2 } from '@/lib/format-number';
 import styles from './AdBulkEditModal.module.scss';
 
 interface AdBulkEditModalProps {
@@ -22,35 +27,7 @@ interface AdBulkEditModalProps {
 
 type PanelId = 'preis' | 'versand' | 'apr' | 'intervall' | 'loeschen';
 
-// Reusable option row (radio-style, click active to deselect)
-function OptionItem({
-  icon,
-  title,
-  desc,
-  active,
-  onClick,
-}: {
-  icon: React.ReactNode;
-  title: string;
-  desc?: string;
-  active: boolean;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      className={[styles.optItem, active && styles.optItemActive].filter(Boolean).join(' ')}
-      onClick={onClick}
-    >
-      <span className={styles.optItemIcon}>{icon}</span>
-      <div className={styles.optItemText}>
-        <div className={styles.optItemTitle}>{title}</div>
-        {desc && <div className={styles.optItemDesc}>{desc}</div>}
-      </div>
-    </button>
-  );
-}
-
-// Collapsible panel
+// Collapsible panel: the editor's section card, open state owned by the modal
 function Panel({
   id,
   icon,
@@ -63,7 +40,7 @@ function Panel({
   children,
 }: {
   id: PanelId;
-  icon: React.ReactNode;
+  icon: SectionIconName;
   title: string;
   desc: string;
   badge?: string;
@@ -72,36 +49,19 @@ function Panel({
   danger?: boolean;
   children: React.ReactNode;
 }) {
-  const panelCls = [
-    styles.panel,
-    danger && styles.panelDanger,
-    isOpen && styles.panelOpen,
-  ].filter(Boolean).join(' ');
   return (
-    <div className={panelCls}>
-      <button className={styles.panelHeader} onClick={() => onToggle(id)}>
-        <span className={styles.panelIcon}>{icon}</span>
-        <div className={styles.panelText}>
-          <div className={styles.panelTitle}>{title}</div>
-          <div className={styles.panelDesc}>{desc}</div>
-        </div>
-        {badge && <span className={styles.panelBadge}>{badge}</span>}
-        <svg
-          className={styles.panelChevron}
-          width="16"
-          height="16"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        >
-          <polyline points="6 9 12 15 18 9" />
-        </svg>
-      </button>
-      {isOpen && <div className={styles.panelBody}>{children}</div>}
-    </div>
+    <Section
+      variant="form"
+      title={title}
+      desc={desc}
+      icon={icon}
+      meta={badge}
+      open={isOpen}
+      onToggle={() => onToggle(id)}
+      danger={danger}
+    >
+      {children}
+    </Section>
   );
 }
 
@@ -116,9 +76,8 @@ export function AdBulkEditModal({ open, onClose, onClear, selectedAds }: AdBulkE
   const [isDeleting, setIsDeleting] = useState(false);
 
   const publishedAds = selectedAds.filter((a) => !!a.id);
-  // The bot only deletes active, still-online listings. Inactive (e.g. reserved)
-  // or orphaned ones are skipped — exclude them and surface the count.
-  const deletableAds = publishedAds.filter((a) => liveDeleteAvailability(a) === 'normal');
+  // Orphaned listings (gone from KA) cannot be deleted — exclude them and surface the count.
+  const deletableAds = publishedAds.filter(isLiveDeletable);
   const skippedCount = publishedAds.length - deletableAds.length;
 
   // Preis
@@ -145,6 +104,35 @@ export function AdBulkEditModal({ open, onClose, onClear, selectedAds }: AdBulkE
   // Preisanpassung beim Update
   const [updatePriceOnUpdate, setUpdatePriceOnUpdate] = useState<boolean | null>(null);
 
+  // Collapsible list of ads whose price would jump with the entered min_price
+  const [showAprJumpAds, setShowAprJumpAds] = useState(false);
+
+  // Ads whose price would jump with the entered min_price. Strategy and amount may be
+  // overridden in the same bulk edit: merge them like buildBulkEditPayload does.
+  const aprJumpAds = useMemo(() => {
+    if (aprMinPrice == null) return [];
+    return selectedAds
+      .map((ad) => {
+        const existing = ad.auto_price_reduction;
+        // buildBulkEditPayload merges enabled:true when the user flips APR on in this edit,
+        // so evaluate the jump with the merged config even for saved-disabled ads.
+        if (!existing?.enabled && aprEnabled !== true) return null;
+        const merged = {
+          ...existing,
+          ...(aprEnabled === true ? { enabled: true } : {}),
+          ...(aprStrategy !== null ? { strategy: aprStrategy } : {}),
+          ...(aprAmount !== null ? { amount: aprAmount } : {}),
+        };
+        const jump = getMinPriceJump(
+          { price: ad.price, price_reduction_count: ad.price_reduction_count, auto_price_reduction: merged as AdListItem['auto_price_reduction'] },
+          aprMinPrice,
+        );
+        return jump ? { ad, jump } : null;
+      })
+      .filter((e): e is { ad: AdListItem; jump: MinPriceJump } => e !== null);
+  }, [selectedAds, aprMinPrice, aprEnabled, aprStrategy, aprAmount]);
+
+
   useEffect(() => {
     if (!open) {
       setOpenPanels(new Set());
@@ -159,6 +147,7 @@ export function AdBulkEditModal({ open, onClose, onClear, selectedAds }: AdBulkE
       setAprAmount(null);
       setAprMinPriceInput('');
       setAprMinPrice(null);
+      setShowAprJumpAds(false);
       setIntervalPreset(null);
       setCustomInterval('');
       setUpdatePriceOnUpdate(null);
@@ -212,6 +201,8 @@ export function AdBulkEditModal({ open, onClose, onClear, selectedAds }: AdBulkE
   const canSubmit = hasAnyChange && !customIntervalInvalid
     && !absolutePriceInvalid && !aprAmountInvalid && !aprMinPriceInvalid;
 
+  const catalog = useCatalog();
+
   const handleApply = useCallback(async () => {
     if (!canSubmit) return;
 
@@ -219,10 +210,19 @@ export function AdBulkEditModal({ open, onClose, onClear, selectedAds }: AdBulkE
 
     setIsSubmitting(true);
     try {
+      let skipped = 0;
+      const skippedWhat = new Set<string>();
       const results = await Promise.allSettled(
         selectedAds.map((ad) => {
-          const payload = buildBulkEditPayload(ad, opts);
-          if (Object.keys(payload).length === 0) return Promise.resolve();
+          const rules = catalog ? getCategoryRules(catalog, ad.category ?? '') : null;
+          const blocked = bulkEditBlocked(opts, rules);
+          if (blocked.price || blocked.priceType || blocked.shipping) {
+            skipped += 1;
+            if (blocked.price || blocked.priceType) skippedWhat.add('Preis');
+            if (blocked.shipping) skippedWhat.add('Versand');
+          }
+          const payload = buildBulkEditPayload(ad, opts, rules);
+          if (Object.keys(payload).length === 0) return Promise.resolve('unchanged' as const);
           return api.put(
             `/api/ads/by-file/${encodeAdFilePath(ad.file)}`,
             payload,
@@ -232,22 +232,22 @@ export function AdBulkEditModal({ open, onClose, onClear, selectedAds }: AdBulkE
 
       queryClient.invalidateQueries({ queryKey: ['ads'] });
 
-      const failed = results.filter((r) => r.status === 'rejected').length;
-      const saved = results.length - failed;
-
-      if (failed === 0) {
-        toast('success', `${saved} Anzeige${saved > 1 ? 'n' : ''} aktualisiert`);
-        onClose();
-      } else if (saved > 0) {
-        toast('info', `${saved} von ${results.length} gespeichert – ${failed} Fehler`);
-        onClose();
-      } else {
-        toast('error', 'Keine Anzeige konnte gespeichert werden');
-      }
+      const rejected = results.filter((r): r is PromiseRejectedResult => r.status === 'rejected');
+      const unchanged = results.filter((r) => r.status === 'fulfilled' && r.value === 'unchanged').length;
+      const summary = bulkEditSummary({
+        total: results.length,
+        updated: results.length - rejected.length - unchanged,
+        failed: rejected.length,
+        skipped,
+        skippedWhat: [...skippedWhat],
+        firstReason: rejected[0]?.reason instanceof Error ? rejected[0].reason.message : undefined,
+      });
+      toast(summary.kind, summary.text);
+      if (summary.kind !== 'error') onClose();
     } finally {
       setIsSubmitting(false);
     }
-  }, [canSubmit, selectedAds, priceType, priceAdjust, absolutePrice, shippingChoice, aprEnabled, aprStrategy, aprAmount, aprMinPrice, intervalPreset, customInterval, updatePriceOnUpdate, queryClient, toast, onClose]);
+  }, [canSubmit, catalog, selectedAds, priceType, priceAdjust, absolutePrice, shippingChoice, aprEnabled, aprStrategy, aprAmount, aprMinPrice, intervalPreset, customInterval, updatePriceOnUpdate, queryClient, toast, onClose]);
 
   const handleDeleteLive = useCallback(async () => {
     if (deletableAds.length === 0) return;
@@ -277,7 +277,7 @@ export function AdBulkEditModal({ open, onClose, onClear, selectedAds }: AdBulkE
           priceType === 'FIXED' ? 'Festpreis' : priceType === 'NEGOTIABLE' ? 'VB' : priceType === 'GIVE_AWAY' ? 'Gratis' : null,
           priceAdjust !== null ? `${priceAdjust > 0 ? '+' : ''}${priceAdjust}%` : null,
           absolutePrice !== null
-            ? `${absolutePrice.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`
+            ? formatEuro2(absolutePrice)
             : null,
         ]
           .filter(Boolean)
@@ -319,14 +319,20 @@ export function AdBulkEditModal({ open, onClose, onClear, selectedAds }: AdBulkE
         : `${intervalPreset} Tage`
       : undefined;
 
+
   return (
     <Modal
       open={open}
       onClose={onClose}
+      wide
       title={`${count} Anzeige${count > 1 ? 'n' : ''} bearbeiten`}
+      description={`Änderungen gelten für ${count === 1 ? 'die ausgewählte Anzeige' : `alle ${count} ausgewählten Anzeigen`}.`}
+      icon={
+        <UiIcon name="pencil" />
+      }
       footer={
         <>
-          <Button variant="outline" size="sm" onClick={onClose} disabled={isSubmitting}>
+          <Button variant="secondary" size="sm" onClick={onClose} disabled={isSubmitting}>
             Abbrechen
           </Button>
           <Button
@@ -349,42 +355,34 @@ export function AdBulkEditModal({ open, onClose, onClear, selectedAds }: AdBulkE
           isOpen={openPanels.has('preis')}
           onToggle={togglePanel}
           badge={priceBadge}
-          icon={
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <line x1="12" y1="1" x2="12" y2="23" />
-              <path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" />
-            </svg>
-          }
+          icon="euro"
           title="Preis & Preistyp"
           desc="Festpreis, Anpassung oder Preistyp setzen"
         >
           {priceType !== 'GIVE_AWAY' && (
             <div>
-              <div className={styles.sectionLabel}>Preisanpassung</div>
-              <div className={styles.inputWrap} style={{ marginTop: 'var(--space-2)' }}>
-                <label className={styles.inputLabel}>Preis (€)</label>
-                <input
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  className={styles.customInput}
-                  placeholder="z.B. 5.00"
-                  value={absolutePriceInput}
-                  onChange={(e) => {
-                    const raw = e.target.value;
-                    setAbsolutePriceInput(raw);
-                    setPriceAdjust(null);
-                    const parsed = parseFloat(raw);
-                    setAbsolutePrice(!raw.trim() || isNaN(parsed) || parsed < 0 ? null : parsed);
-                  }}
-                />
-              </div>
-              <div className={styles.pillRow} style={{ marginTop: 'var(--space-2)' }}>
+              <ModalSectionLabel>Preisanpassung</ModalSectionLabel>
+              <div className={styles.fieldStack}>
+              <Input
+                label="Preis (€)"
+                type="number"
+                min="0"
+                step="0.01"
+                placeholder="z.B. 5.00"
+                value={absolutePriceInput}
+                onChange={(e) => {
+                  const raw = e.target.value;
+                  setAbsolutePriceInput(raw);
+                  setPriceAdjust(null);
+                  const parsed = parseFloat(raw);
+                  setAbsolutePrice(!raw.trim() || isNaN(parsed) || parsed < 0 ? null : parsed);
+                }}
+              />
+              <Segmented label="Preisanpassung in Prozent" fill>
                 {PRICE_ADJUSTMENTS.map((pct) => (
-                  <Button
+                  <SegmentButton
                     key={pct}
-                    variant={priceAdjust === pct && absolutePrice === null ? 'primary' : 'outline'}
-                    size="sm"
+                    active={priceAdjust === pct && absolutePrice === null}
                     onClick={() => {
                       setAbsolutePriceInput('');
                       setAbsolutePrice(null);
@@ -392,38 +390,34 @@ export function AdBulkEditModal({ open, onClose, onClear, selectedAds }: AdBulkE
                     }}
                   >
                     {pct > 0 ? `+${pct}%` : `${pct}%`}
-                  </Button>
+                  </SegmentButton>
                 ))}
+              </Segmented>
               </div>
             </div>
           )}
           <div>
-            <div className={styles.sectionLabel}>Preistyp</div>
-            <div className={styles.optList} style={{ marginTop: 'var(--space-2)' }}>
-              <OptionItem
+            <ModalSectionLabel>Preistyp</ModalSectionLabel>
+            <ChoiceList>
+              <ChoiceItem
                 active={priceType === 'FIXED'}
                 onClick={() => setPriceType((v) => (v === 'FIXED' ? null : 'FIXED'))}
                 icon={
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <rect x="3" y="3" width="18" height="18" rx="2" />
-                    <path d="M3 9h18" />
-                  </svg>
+                  <UiIcon name="windowTop" />
                 }
                 title="Festpreis"
-                desc="Kein Verhandlungsspielraum"
+                description="Kein Verhandlungsspielraum"
               />
-              <OptionItem
+              <ChoiceItem
                 active={priceType === 'NEGOTIABLE'}
                 onClick={() => setPriceType((v) => (v === 'NEGOTIABLE' ? null : 'NEGOTIABLE'))}
                 icon={
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
-                  </svg>
+                  <UiIcon name="chat" />
                 }
                 title="Verhandlungsbasis"
-                desc="Preis ist verhandelbar"
+                description="Preis ist verhandelbar"
               />
-              <OptionItem
+              <ChoiceItem
                 active={priceType === 'GIVE_AWAY'}
                 onClick={() => {
                   const next = priceType === 'GIVE_AWAY' ? null : 'GIVE_AWAY';
@@ -435,18 +429,12 @@ export function AdBulkEditModal({ open, onClose, onClear, selectedAds }: AdBulkE
                   setPriceType(next);
                 }}
                 icon={
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <polyline points="20 12 20 22 4 22 4 12" />
-                    <rect x="2" y="7" width="20" height="5" />
-                    <line x1="12" y1="22" x2="12" y2="7" />
-                    <path d="M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7z" />
-                    <path d="M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z" />
-                  </svg>
+                  <UiIcon name="gift" />
                 }
                 title="Zu verschenken"
-                desc="Preis wird auf 0 € gesetzt"
+                description="Preis wird auf 0 € gesetzt"
               />
-            </div>
+            </ChoiceList>
           </div>
         </Panel>
 
@@ -456,71 +444,48 @@ export function AdBulkEditModal({ open, onClose, onClear, selectedAds }: AdBulkE
           isOpen={openPanels.has('versand')}
           onToggle={togglePanel}
           badge={shippingBadge}
-          icon={
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <rect x="1" y="3" width="15" height="13" />
-              <polygon points="16 8 20 8 23 11 23 16 16 16 16 8" />
-              <circle cx="5.5" cy="18.5" r="2.5" />
-              <circle cx="18.5" cy="18.5" r="2.5" />
-            </svg>
-          }
+          icon="truck"
           title="Versandart & Preis"
           desc="Abholung oder Paketgröße"
         >
-          <div className={styles.optList}>
-            <OptionItem
+          <ChoiceList>
+            <ChoiceItem
               active={shippingChoice === 'PICKUP'}
               onClick={() => setShippingChoice((v) => (v === 'PICKUP' ? null : 'PICKUP'))}
               icon={
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
-                  <polyline points="9 22 9 12 15 12 15 22" />
-                </svg>
+                <UiIcon name="home" />
               }
               title="Nur Abholung"
-              desc="Kein Versand, nur persönliche Übergabe"
+              description="Kein Versand, nur persönliche Übergabe"
             />
-            <OptionItem
+            <ChoiceItem
               active={shippingChoice === 'S'}
               onClick={() => setShippingChoice((v) => (v === 'S' ? null : 'S'))}
               icon={
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <rect x="2" y="4" width="20" height="16" rx="2" />
-                  <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" />
-                </svg>
+                <UiIcon name="mailAlt" />
               }
               title="Klein (S)"
-              desc={sizeDescOf('S')}
+              description={sizeDescOf('S')}
             />
-            <OptionItem
+            <ChoiceItem
               active={shippingChoice === 'M'}
               onClick={() => setShippingChoice((v) => (v === 'M' ? null : 'M'))}
               icon={
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M16.5 9.4 7.55 4.24" />
-                  <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z" />
-                  <path d="M3.27 6.96 12 12.01l8.73-5.05" />
-                  <line x1="12" y1="22.08" x2="12" y2="12" />
-                </svg>
+                <UiIcon name="package" />
               }
               title="Mittel (M)"
-              desc={sizeDescOf('M')}
+              description={sizeDescOf('M')}
             />
-            <OptionItem
+            <ChoiceItem
               active={shippingChoice === 'L'}
               onClick={() => setShippingChoice((v) => (v === 'L' ? null : 'L'))}
               icon={
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <rect x="2" y="7" width="20" height="14" rx="2" />
-                  <path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2" />
-                  <line x1="12" y1="12" x2="12" y2="17" />
-                  <line x1="9.5" y1="14.5" x2="14.5" y2="14.5" />
-                </svg>
+                <UiIcon name="briefcase" />
               }
               title="Groß (L)"
-              desc={sizeDescOf('L')}
+              description={sizeDescOf('L')}
             />
-          </div>
+          </ChoiceList>
         </Panel>
 
         {/* APR */}
@@ -529,19 +494,13 @@ export function AdBulkEditModal({ open, onClose, onClear, selectedAds }: AdBulkE
           isOpen={openPanels.has('apr')}
           onToggle={togglePanel}
           badge={aprBadge}
-          icon={
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <polyline points="22 7 13.5 15.5 8.5 10.5 2 17" />
-              <polyline points="16 7 22 7 22 13" />
-            </svg>
-          }
+          icon="tag"
           title="Preisreduktion"
           desc="Preisanpassung konfigurieren"
         >
-          <div
-            role="button"
-            tabIndex={0}
-            className={[styles.optItem, aprEnabled === true && styles.optItemActive].filter(Boolean).join(' ')}
+          <ChoiceItem
+            as="div"
+            active={aprEnabled === true}
             onClick={() => {
               const next = aprEnabled === true ? false : true;
               setAprEnabled(next);
@@ -554,33 +513,12 @@ export function AdBulkEditModal({ open, onClose, onClear, selectedAds }: AdBulkE
                 setAprMinPrice(null);
               }
             }}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                const next = aprEnabled === true ? false : true;
-                setAprEnabled(next);
-                if (next === false) {
-                  setUpdatePriceOnUpdate(null);
-                  setAprStrategy(null);
-                  setAprAmountInput('');
-                  setAprAmount(null);
-                  setAprMinPriceInput('');
-                  setAprMinPrice(null);
-                }
-              }
-            }}
-          >
-            <span className={styles.optItemIcon}>
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <polyline points="22 7 13.5 15.5 8.5 10.5 2 17" />
-                <polyline points="16 7 22 7 22 13" />
-              </svg>
-            </span>
-            <div className={styles.optItemText}>
-              <div className={styles.optItemTitle}>APR aktivieren</div>
-              <div className={styles.optItemDesc}>Bestehende APR-Einstellungen bleiben erhalten</div>
-            </div>
-            <span onClick={(e) => e.stopPropagation()}>
+            icon={
+              <UiIcon name="trendingUp" />
+            }
+            title="APR aktivieren"
+            description="Bestehende APR-Einstellungen bleiben erhalten"
+            trailing={
               <Toggle
                 checked={aprEnabled === true}
                 onChange={(checked) => {
@@ -595,101 +533,116 @@ export function AdBulkEditModal({ open, onClose, onClear, selectedAds }: AdBulkE
                   }
                 }}
               />
-            </span>
-          </div>
+            }
+          />
           {aprEnabled === true && (
           <>
             <div>
-              <div className={styles.sectionLabel}>Strategie</div>
-              <div className={styles.aprStrategyRow}>
-                <Button
-                  variant={aprStrategy === 'PERCENTAGE' ? 'primary' : 'outline'}
-                  size="sm"
+              <ModalSectionLabel>Strategie</ModalSectionLabel>
+              <Segmented label="Strategie" fill>
+                <SegmentButton
+                  active={aprStrategy === 'PERCENTAGE'}
                   onClick={() => setAprStrategy((v) => (v === 'PERCENTAGE' ? null : 'PERCENTAGE'))}
                 >
                   % Prozent
-                </Button>
-                <Button
-                  variant={aprStrategy === 'FIXED' ? 'primary' : 'outline'}
-                  size="sm"
+                </SegmentButton>
+                <SegmentButton
+                  active={aprStrategy === 'FIXED'}
                   onClick={() => setAprStrategy((v) => (v === 'FIXED' ? null : 'FIXED'))}
                 >
                   € Betrag
-                </Button>
-              </div>
+                </SegmentButton>
+              </Segmented>
             </div>
             <div className={styles.aprAmountRow}>
-              <div className={styles.inputWrap}>
-                <label className={styles.inputLabel}>
-                  Reduktion{aprStrategy === 'PERCENTAGE' ? ' (%)' : aprStrategy === 'FIXED' ? ' (€)' : ''}
-                </label>
-                <input
-                  type="number"
-                  min="0.01"
-                  step="0.01"
-                  className={styles.customInput}
-                  placeholder="z.B. 5"
-                  value={aprAmountInput}
-                  onChange={(e) => {
-                    const raw = e.target.value;
-                    setAprAmountInput(raw);
-                    const parsed = parseFloat(raw);
-                    setAprAmount(!raw.trim() || isNaN(parsed) || parsed <= 0 ? null : parsed);
-                  }}
-                />
-              </div>
-              <div className={styles.inputWrap}>
-                <label className={styles.inputLabel}>Mindestpreis (€)</label>
-                <input
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  className={styles.customInput}
-                  placeholder="z.B. 20.00"
-                  value={aprMinPriceInput}
-                  onChange={(e) => {
-                    const raw = e.target.value;
-                    setAprMinPriceInput(raw);
-                    const parsed = parseFloat(raw);
-                    setAprMinPrice(!raw.trim() || isNaN(parsed) || parsed < 0 ? null : parsed);
-                  }}
-                />
-              </div>
+              <Input
+                label={`Reduktion${aprStrategy === 'PERCENTAGE' ? ' (%)' : aprStrategy === 'FIXED' ? ' (€)' : ''}`}
+                type="number"
+                min="0.01"
+                step="0.01"
+                placeholder="z.B. 5"
+                value={aprAmountInput}
+                onChange={(e) => {
+                  const raw = e.target.value;
+                  setAprAmountInput(raw);
+                  const parsed = parseFloat(raw);
+                  setAprAmount(!raw.trim() || isNaN(parsed) || parsed <= 0 ? null : parsed);
+                }}
+              />
+              <Input
+                label="Mindestpreis (€)"
+                type="number"
+                min="0"
+                step="0.01"
+                placeholder="z.B. 20.00"
+                value={aprMinPriceInput}
+                onChange={(e) => {
+                  const raw = e.target.value;
+                  setAprMinPriceInput(raw);
+                  const parsed = parseFloat(raw);
+                  setAprMinPrice(!raw.trim() || isNaN(parsed) || parsed < 0 ? null : parsed);
+                }}
+              />
             </div>
+
+            {aprJumpAds.length > 0 && (
+              <div className={styles.aprJumpHint}>
+                <span>
+                  Bei {aprJumpAds.length} von {selectedAds.length}{' '}
+                  {selectedAds.length === 1 ? 'Anzeige' : 'Anzeigen'}{' '}
+                  {aprJumpAds.every(({ jump }) => jump.nextPrice < jump.currentPrice)
+                    ? <>
+                        springt der Preis beim nächsten Repost direkt (statt schrittweise zu sinken),
+                        weil der Bot dort Reduktionen nachgezählt hat, die der bisherige Mindestpreis
+                        blockierte — z.&nbsp;B. {formatEuro2(aprJumpAds[0].jump.currentPrice)} → {formatEuro2(aprJumpAds[0].jump.nextPrice)}.
+                      </>
+                    : <>
+                        ändert sich der Preis beim nächsten Repost direkt — teils nach oben, weil der
+                        neue Mindestpreis über dem aktuellen Preis liegt. Details je Anzeige in der Liste.
+                      </>}
+                </span>
+                <button
+                  type="button"
+                  className={styles.aprJumpToggle}
+                  aria-expanded={showAprJumpAds}
+                  onClick={() => setShowAprJumpAds((v) => !v)}
+                >
+                  <UiIcon name={showAprJumpAds ? 'chevronUp' : 'chevronDown'} size={14} />
+                  {showAprJumpAds ? 'Anzeigen ausblenden' : 'Anzeigen'}
+                </button>
+                {showAprJumpAds && (
+                  <div className={styles.aprJumpList}>
+                    {aprJumpAds.map(({ ad, jump }) => (
+                      <div key={ad.file} className={styles.aprJumpRow}>
+                        <span className={styles.aprJumpRowTitle}>{ad.title || ad.file}</span>
+                        <span className={styles.aprJumpRowPrice}>
+                          {formatEuro2(jump.currentPrice)} → {formatEuro2(jump.nextPrice)}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
           </>
           )}
           {aprEnabled === true && (
-          <div
-            role="button"
-            tabIndex={0}
-            className={[styles.optItem, updatePriceOnUpdate === true && styles.optItemActive].filter(Boolean).join(' ')}
+          <ChoiceItem
+            as="div"
+            active={updatePriceOnUpdate === true}
             onClick={() => setUpdatePriceOnUpdate((v) => (v === true ? false : true))}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                setUpdatePriceOnUpdate((v) => (v === true ? false : true));
-              }
-            }}
-          >
-            <span className={styles.optItemIcon}>
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M21 2v6h-6" />
-                <path d="M3 12a9 9 0 0 1 15-6.7L21 8" />
-                <path d="M3 22v-6h6" />
-                <path d="M21 12a9 9 0 0 1-15 6.7L3 16" />
-              </svg>
-            </span>
-            <div className={styles.optItemText}>
-              <div className={styles.optItemTitle}>Preisanpassung beim Update</div>
-              <div className={styles.optItemDesc}>Preis wird bei jedem Update angepasst</div>
-            </div>
-            <span onClick={(e) => e.stopPropagation()}>
+            icon={
+              <UiIcon name="refreshPaths" />
+            }
+            title="Preisanpassung beim Update"
+            description="Preis wird bei jedem Update angepasst"
+            trailing={
               <Toggle
                 checked={updatePriceOnUpdate === true}
                 onChange={(checked) => setUpdatePriceOnUpdate(checked)}
               />
-            </span>
-          </div>
+            }
+          />
           )}
         </Panel>
 
@@ -699,102 +652,67 @@ export function AdBulkEditModal({ open, onClose, onClear, selectedAds }: AdBulkE
           isOpen={openPanels.has('intervall')}
           onToggle={togglePanel}
           badge={intervalBadge}
-          icon={
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <circle cx="12" cy="12" r="10" />
-              <polyline points="12 6 12 12 16 14" />
-            </svg>
-          }
+          icon="clock"
           title="Republication-Intervall"
           desc="Automatisches Intervall in Tagen"
         >
-          <div className={styles.optList}>
-            <OptionItem
+          <ChoiceList>
+            <ChoiceItem
               active={intervalPreset === 7}
               onClick={() => setIntervalPreset((v) => (v === 7 ? null : 7))}
               icon={
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <polyline points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
-                </svg>
+                <UiIcon name="boltOpen" />
               }
               title="7 Tage"
-              desc="Wöchentlich · empfohlen für aktive Verkäufer"
+              description="Wöchentlich · empfohlen für aktive Verkäufer"
             />
-            <OptionItem
+            <ChoiceItem
               active={intervalPreset === 14}
               onClick={() => setIntervalPreset((v) => (v === 14 ? null : 14))}
               icon={
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <polyline points="23 4 23 10 17 10" />
-                  <polyline points="1 20 1 14 7 14" />
-                  <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15" />
-                </svg>
+                <UiIcon name="refreshCw" />
               }
               title="14 Tage"
-              desc="Zweiwöchentlich · ausgewogener Rhythmus"
+              description="Zweiwöchentlich · ausgewogener Rhythmus"
             />
-            <OptionItem
+            <ChoiceItem
               active={intervalPreset === 21}
               onClick={() => setIntervalPreset((v) => (v === 21 ? null : 21))}
               icon={
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
-                  <line x1="16" y1="2" x2="16" y2="6" />
-                  <line x1="8" y1="2" x2="8" y2="6" />
-                  <line x1="3" y1="10" x2="21" y2="10" />
-                </svg>
+                <UiIcon name="calendar" />
               }
               title="21 Tage"
-              desc="Alle drei Wochen · moderater Rhythmus"
+              description="Alle drei Wochen · moderater Rhythmus"
             />
-            <OptionItem
+            <ChoiceItem
               active={intervalPreset === 28}
               onClick={() => setIntervalPreset((v) => (v === 28 ? null : 28))}
               icon={
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
-                  <line x1="16" y1="2" x2="16" y2="6" />
-                  <line x1="8" y1="2" x2="8" y2="6" />
-                  <line x1="3" y1="10" x2="21" y2="10" />
-                  <path d="M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01M16 18h.01" strokeWidth="2.5" strokeLinecap="round" />
-                </svg>
+                <UiIcon name="calendarDots" />
               }
               title="28 Tage"
-              desc="Monatlich · für wenig Aktivität geeignet"
+              description="Monatlich · für wenig Aktivität geeignet"
             />
-            <OptionItem
+            <ChoiceItem
               active={intervalPreset === 'CUSTOM'}
               onClick={() => setIntervalPreset((v) => (v === 'CUSTOM' ? null : 'CUSTOM'))}
               icon={
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <line x1="4" y1="21" x2="4" y2="14" />
-                  <line x1="4" y1="10" x2="4" y2="3" />
-                  <line x1="12" y1="21" x2="12" y2="12" />
-                  <line x1="12" y1="8" x2="12" y2="3" />
-                  <line x1="20" y1="21" x2="20" y2="16" />
-                  <line x1="20" y1="12" x2="20" y2="3" />
-                  <line x1="1" y1="14" x2="7" y2="14" />
-                  <line x1="9" y1="8" x2="15" y2="8" />
-                  <line x1="17" y1="16" x2="23" y2="16" />
-                </svg>
+                <UiIcon name="sliders" />
               }
               title="Individuell"
-              desc="Eigenes Intervall in Tagen festlegen"
+              description="Eigenes Intervall in Tagen festlegen"
             />
-          </div>
+          </ChoiceList>
           {intervalPreset === 'CUSTOM' && (
-            <div className={styles.inputWrap}>
-              <label className={styles.inputLabel}>Intervall in Tagen</label>
-              <input
-                type="number"
-                min="1"
-                step="1"
-                className={styles.customInput}
-                placeholder="z.B. 10"
-                value={customInterval}
-                onChange={(e) => setCustomInterval(e.target.value)}
-              />
-            </div>
+            <Input
+              label="Intervall in Tagen"
+              type="number"
+              min="1"
+              step="1"
+              placeholder="z.B. 10"
+              value={customInterval}
+              onChange={(e) => setCustomInterval(e.target.value)}
+            />
           )}
         </Panel>
 
@@ -804,14 +722,7 @@ export function AdBulkEditModal({ open, onClose, onClear, selectedAds }: AdBulkE
           isOpen={openPanels.has('loeschen')}
           onToggle={togglePanel}
           danger
-          icon={
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <polyline points="3 6 5 6 21 6" />
-              <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
-              <path d="M10 11v6M14 11v6" />
-              <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
-            </svg>
-          }
+          icon="trash"
           title="Danger Zone"
           desc="Inserate dauerhaft auf Kleinanzeigen löschen"
         >

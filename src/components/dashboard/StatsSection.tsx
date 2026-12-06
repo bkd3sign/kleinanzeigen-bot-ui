@@ -3,14 +3,15 @@
 import React, { useState, useCallback, useEffect, useMemo } from 'react';
 import type { AdStatsEntry, AdStatsHistoryEntry } from '@/types/stats';
 import { useSort } from '@/hooks/useSort';
-import { Badge } from '@/components/ui';
+import { Badge, FieldHint, PageLoader, Panel, SearchField, ShowMoreList, Table, TableCard, Td, Th, Tr } from '@/components/ui';
 import type { BadgeVariant } from '@/components/ui/Badge/Badge';
 import { api } from '@/lib/api/client';
+import { parseKaDate } from '@/lib/ads/status';
+import { formatDay } from '@/lib/format-date';
 import styles from './StatsSection.module.scss';
 
 interface StatsSectionProps {
   stats: Record<string, AdStatsEntry>;
-  lastUpdated: string | null;
   adNames?: Record<string, string>;
 }
 
@@ -33,16 +34,13 @@ type SortKey = 'title' | 'state' | 'replies' | 'views' | 'watchlist' | 'activate
 
 const HISTORY_DAYS = 14;
 
-function parseDMY(date: string): number {
-  const [d, m, y] = date.split('.').map(Number);
-  return new Date(y, m - 1, d).getTime();
-}
-
 function compareDMY(a: string | null, b: string | null): number {
-  if (a === null && b === null) return 0;
-  if (a === null) return 1;
-  if (b === null) return -1;
-  return parseDMY(a) - parseDMY(b);
+  const at = parseKaDate(a)?.getTime() ?? null;
+  const bt = parseKaDate(b)?.getTime() ?? null;
+  if (at === null && bt === null) return 0;
+  if (at === null) return 1;
+  if (bt === null) return -1;
+  return at - bt;
 }
 
 const STATE_ORDER: Record<string, number> = { active: 0, paused: 1 };
@@ -69,21 +67,15 @@ const compareStatsFn = (a: StatsRow, b: StatsRow, key: SortKey): number => {
 function stateBadgeVariant(state: string): BadgeVariant {
   if (state === 'active') return 'success';
   if (state === 'paused') return 'muted';
+  if (state === 'expired') return 'danger';
   return 'warning';
 }
 
 function stateLabel(state: string): string {
   if (state === 'active') return 'Aktiv';
   if (state === 'paused') return 'Pausiert';
+  if (state === 'expired') return 'Abgelaufen';
   return state;
-}
-
-function formatDate(isoString: string): string {
-  return new Date(isoString).toLocaleDateString('de-DE', {
-    day: '2-digit',
-    month: '2-digit',
-    year: '2-digit',
-  });
 }
 
 function AdStatsHistory({ adId }: { adId: string }) {
@@ -104,7 +96,7 @@ function AdStatsHistory({ adId }: { adId: string }) {
       .finally(() => setLoading(false));
   }, [adId]);
 
-  if (loading) return <div className={styles.noData}>Lädt…</div>;
+  if (loading) return <PageLoader />;
   if (!history || history.length === 0) {
     return (
       <div className={styles.noData}>
@@ -115,7 +107,7 @@ function AdStatsHistory({ adId }: { adId: string }) {
 
   return (
     <div className={styles.historyScroll}>
-      <table className={styles.historyTable}>
+      <Table className={styles.historyTable}>
         <colgroup>
           <col className={styles.colTitle} />
           <col className={styles.colStatus} />
@@ -127,33 +119,34 @@ function AdStatsHistory({ adId }: { adId: string }) {
         </colgroup>
         <thead>
           <tr>
-            <th colSpan={2} className={styles.historyHeader}>Datum</th>
-            <th className={styles.historyHeaderNum}>Nachr.</th>
-            <th className={styles.historyHeaderNum}>Aufrufe</th>
-            <th className={styles.historyHeaderNum}>Merkliste</th>
-            <th className={styles.historyHeader}></th>
-            <th className={styles.historyHeaderRight}>Endet am</th>
+            <Th colSpan={2}>Datum</Th>
+            <Th align="end">Nachr.</Th>
+            <Th align="end">Aufrufe</Th>
+            <Th align="end">Merkliste</Th>
+            <Th />
+            <Th align="end">Endet am</Th>
           </tr>
         </thead>
         <tbody>
           {history.map(([date, entry]) => (
-            <tr key={date} className={styles.historyRow}>
-              <td colSpan={2} className={styles.historyCell}>{new Date(date).toLocaleDateString('de-DE')}</td>
-              <td className={styles.historyCellNum}>{entry.replies}</td>
-              <td className={styles.historyCellNum}>{entry.views}</td>
-              <td className={styles.historyCellNum}>{entry.watchlist}</td>
-              <td className={styles.historyCell}></td>
-              <td className={styles.historyCellRight}>{entry.expires_at ?? '–'}</td>
-            </tr>
+            <Tr key={date}>
+              <Td colSpan={2}>{formatDay(date)}</Td>
+              <Td align="end">{entry.replies}</Td>
+              <Td align="end">{entry.views}</Td>
+              <Td align="end">{entry.watchlist}</Td>
+              <Td />
+              <Td align="end">{entry.expires_at ?? '–'}</Td>
+            </Tr>
           ))}
         </tbody>
-      </table>
+      </Table>
     </div>
   );
 }
 
-export function StatsSection({ stats, lastUpdated, adNames }: StatsSectionProps) {
+export function StatsSection({ stats, adNames }: StatsSectionProps) {
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [query, setQuery] = useState('');
 
   const rows = useMemo<StatsRow[]>(() =>
     Object.entries(stats).map(([adId, s]) => ({
@@ -169,7 +162,9 @@ export function StatsSection({ stats, lastUpdated, adNames }: StatsSectionProps)
     [stats, adNames],
   );
 
-  const { sorted, handleSort, sortIcon } = useSort<StatsRow, SortKey>(rows, 'title', compareStatsFn);
+  const needle = query.trim().toLowerCase();
+  const found = useMemo(() => (needle ? rows.filter((r) => r.title.toLowerCase().includes(needle)) : rows), [rows, needle]);
+  const { sorted, handleSort, sortIcon } = useSort<StatsRow, SortKey>(found, 'title', compareStatsFn);
 
   const toggle = useCallback((adId: string) => {
     setExpandedId(prev => (prev === adId ? null : adId));
@@ -177,108 +172,78 @@ export function StatsSection({ stats, lastUpdated, adNames }: StatsSectionProps)
 
   if (rows.length === 0) {
     return (
-      <section className={styles.section}>
-        <h2 className={styles.sectionTitle}>Anzeigen auf Kleinanzeigen</h2>
-        <p className={styles.empty}>
-          Daten werden nach dem nächsten Bot-Lauf verfügbar.
-        </p>
-      </section>
+      <Panel title="Anzeigen auf Kleinanzeigen">
+        <FieldHint>Daten werden nach dem nächsten Bot-Lauf verfügbar.</FieldHint>
+      </Panel>
     );
   }
 
   return (
-    <section className={styles.section}>
-      <h2 className={styles.sectionTitle}>
-        Anzeigen auf Kleinanzeigen
-        {lastUpdated && (
-          <span className={styles.titleMeta}>Stand: {formatDate(lastUpdated)}</span>
-        )}
-      </h2>
-      <div className={styles.tableWrapper}>
-        <table className={styles.table}>
-          <colgroup>
-            <col className={styles.colTitle} />
-            <col className={styles.colStatus} />
-            <col className={styles.colNum} />
-            <col className={styles.colNum} />
-            <col className={styles.colNum} />
-            <col className={styles.colDate} />
-            <col className={styles.colDate} />
-          </colgroup>
-          <thead>
-            <tr>
-              <th
-                className={`${styles.tableHeader} thSortable`}
-                onClick={() => handleSort('title')}
-              >
-                Anzeige {sortIcon('title')}
-              </th>
-              <th
-                className={`${styles.tableHeader} thSortable`}
-                onClick={() => handleSort('state')}
-              >
-                Status {sortIcon('state')}
-              </th>
-              <th
-                className={`${styles.tableHeaderNum} thSortable`}
-                onClick={() => handleSort('replies')}
-              >
-                Nachr. {sortIcon('replies')}
-              </th>
-              <th
-                className={`${styles.tableHeaderNum} thSortable`}
-                onClick={() => handleSort('views')}
-              >
-                Aufrufe {sortIcon('views')}
-              </th>
-              <th
-                className={`${styles.tableHeaderNum} thSortable`}
-                onClick={() => handleSort('watchlist')}
-              >
-                Merkliste {sortIcon('watchlist')}
-              </th>
-              <th
-                className={`${styles.tableHeader} thSortable`}
-                onClick={() => handleSort('activated_at')}
-              >
-                Aktiviert {sortIcon('activated_at')}
-              </th>
-              <th
-                className={`${styles.tableHeader} thSortable`}
-                onClick={() => handleSort('expires_at')}
-              >
-                Endet am {sortIcon('expires_at')}
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {sorted.map((row) => (
-              <React.Fragment key={row.adId}>
-                <tr className={styles.tableRow} onClick={() => toggle(row.adId)}>
-                  <td className={styles.tableCellTitle} title={row.title}>{row.title}</td>
-                  <td className={styles.tableCell}>
-                    <Badge variant={stateBadgeVariant(row.state)}>
-                      {stateLabel(row.state)}
-                    </Badge>
-                  </td>
-                  <td className={styles.tableCellNum}>{row.replies}</td>
-                  <td className={styles.tableCellNum}>{row.views}</td>
-                  <td className={styles.tableCellNum}>{row.watchlist}</td>
-                  <td className={styles.tableCell}>{row.activated_at ?? '–'}</td>
-                  <td className={styles.tableCell}>{row.expires_at ?? '–'}</td>
-                </tr>
-                {expandedId === row.adId && (
-                  <tr className={styles.historyExpandRow}>
-                    <td colSpan={7} className={styles.historyExpandCell}>
-                      <AdStatsHistory adId={row.adId} />
-                    </td>
+    <Panel
+      title="Anzeigen auf Kleinanzeigen"
+      desc="Status, Aufrufe und Laufzeit je Anzeige – ein Klick auf eine Zeile zeigt die letzten 14 Tage"
+      aside={<SearchField className={styles.search} value={query} onChange={setQuery} onClear={() => setQuery('')} placeholder="Anzeige suchen…" aria-label="Anzeige suchen" />}
+    >
+      {sorted.length === 0 ? (
+        <FieldHint>Keine Anzeige gefunden.</FieldHint>
+      ) : (
+        <ShowMoreList items={sorted}>
+          {(shown, listId) => (
+            <TableCard bare>
+              <Table id={listId} className={styles.table}>
+                <colgroup>
+                  <col className={styles.colTitle} />
+                  <col className={styles.colStatus} />
+                  <col className={styles.colNum} />
+                  <col className={styles.colNum} />
+                  <col className={styles.colNum} />
+                  <col className={styles.colDate} />
+                  <col className={styles.colDate} />
+                </colgroup>
+                <thead>
+                  <tr>
+                    <Th onSort={() => handleSort('title')} sortIcon={sortIcon('title')}>Anzeige</Th>
+                    <Th onSort={() => handleSort('state')} sortIcon={sortIcon('state')}>Status</Th>
+                    <Th align="end" onSort={() => handleSort('replies')} sortIcon={sortIcon('replies')}>Nachr.</Th>
+                    <Th align="end" onSort={() => handleSort('views')} sortIcon={sortIcon('views')}>Aufrufe</Th>
+                    <Th align="end" onSort={() => handleSort('watchlist')} sortIcon={sortIcon('watchlist')}>Merkliste</Th>
+                    <Th onSort={() => handleSort('activated_at')} sortIcon={sortIcon('activated_at')}>Aktiviert</Th>
+                    <Th onSort={() => handleSort('expires_at')} sortIcon={sortIcon('expires_at')}>Endet am</Th>
                   </tr>
-                )}
-              </React.Fragment>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </section>
+                </thead>
+                <tbody>
+                  {shown.map((row) => (
+                    <React.Fragment key={row.adId}>
+                      <Tr clickable onClick={() => toggle(row.adId)}>
+                        <Td strong truncate title={row.title}>{row.title}</Td>
+                        <Td>
+                          <Badge variant={stateBadgeVariant(row.state)}>
+                            {stateLabel(row.state)}
+                          </Badge>
+                        </Td>
+                        <Td align="end">{row.replies}</Td>
+                        <Td align="end">{row.views}</Td>
+                        <Td align="end">{row.watchlist}</Td>
+                        <Td>{row.activated_at ?? '–'}</Td>
+                        <Td>{row.expires_at ?? '–'}</Td>
+                      </Tr>
+                      {expandedId === row.adId && (
+                        <Tr plain className={styles.historyExpandRow}>
+                          <Td colSpan={7} flush>
+                            <div className={styles.historyExpandCell}>
+                              <AdStatsHistory adId={row.adId} />
+                            </div>
+                          </Td>
+                        </Tr>
+                      )}
+                    </React.Fragment>
+                  ))}
+                </tbody>
+              </Table>
+            </TableCard>
+          )}
+        </ShowMoreList>
+      )}
+    </Panel>
   );
 }

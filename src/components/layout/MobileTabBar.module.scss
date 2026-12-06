@@ -1,0 +1,95 @@
+/* iOS tab bar: 49px row with a little room above and below + home indicator, opaque surface (no blur: content must
+   not smear behind it), hairline top border */
+
+.tabbar {
+  display: none;
+
+  @media (max-width: 560px) {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: var(--z-tabbar);
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    height: var(--tabbar-height);
+    padding: var(--space-1) max(var(--space-2), var(--safe-right)) calc(var(--space-1) + var(--safe-bottom)) max(var(--space-2), var(--safe-left));
+    background: var(--bg-elevated);
+    border-top: var(--border-width-hairline) solid var(--border-color-hover);
+  }
+}
+
+/* The page transition keeps the bar on its own layer, like the header */
+:global(html[data-vt="page"]) .tabbar {
+  view-transition-name: app-tabbar;
+}
+
+.tab {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-0-5);
+  min-height: var(--space-11);
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--text-muted);
+  font-family: inherit;
+  text-decoration: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+
+  &:active {
+    opacity: var(--opacity-medium);
+  }
+}
+
+.tabActive {
+  color: var(--accent);
+}
+
+.icon {
+  position: relative;
+  display: flex;
+}
+
+/* Centre „+“ (new ad): accent pill instead of a plain icon */
+.createIcon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--space-10);
+  height: var(--space-8);
+  border-radius: var(--radius-full);
+  background: var(--accent);
+  color: var(--accent-text);
+  box-shadow: var(--shadow-sm);
+}
+
+.badge {
+  position: absolute;
+  top: calc(-1 * var(--space-1));
+  left: calc(100% - var(--space-2));
+  min-width: var(--icon-md);
+  height: var(--icon-md);
+  padding: 0 var(--space-1);
+  border: var(--border-width-thick) solid var(--bg-elevated);
+  border-radius: var(--radius-full);
+  background: var(--red);
+  color: var(--on-overlay);
+  font-size: var(--font-size-2xs);
+  font-weight: var(--font-bold);
+  line-height: var(--leading-label);
+  text-align: center;
+}
+
+.label {
+  font-size: var(--font-size-2xs);
+  font-weight: var(--font-medium);
+  letter-spacing: var(--tracking-small-px);
+}
+
+.tabActive .label {
+  font-weight: var(--font-semibold);
+}

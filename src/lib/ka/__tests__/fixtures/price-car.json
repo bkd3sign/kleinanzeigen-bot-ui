@@ -1,0 +1,173 @@
+{
+ "request": {
+  "title": "Kombi Diesel Automatik",
+  "categoryId": 216,
+  "attributes": {
+   "autos.marke": "bmw",
+   "autos.model": "3er",
+   "autos.km": "120000",
+   "autos.ez": "2018",
+   "autos.ezm": "5"
+  },
+  "posterType": "PRIVATE"
+ },
+ "answer": {
+  "recommendedPrice": 7581,
+  "minTypicalRange": 6623,
+  "maxTypicalRange": 13561,
+  "priceRange": [
+   {
+    "count": 9,
+    "price": 4990
+   },
+   {
+    "count": 8,
+    "price": 6235
+   },
+   {
+    "count": 3,
+    "price": 6857
+   },
+   {
+    "count": 2,
+    "price": 7480
+   },
+   {
+    "count": 6,
+    "price": 8102
+   },
+   {
+    "count": 2,
+    "price": 8725
+   },
+   {
+    "count": 4,
+    "price": 9347
+   },
+   {
+    "count": 1,
+    "price": 9970
+   },
+   {
+    "count": 2,
+    "price": 10592
+   },
+   {
+    "count": 0,
+    "price": 11215
+   },
+   {
+    "count": 1,
+    "price": 11837
+   },
+   {
+    "count": 2,
+    "price": 12460
+   },
+   {
+    "count": 0,
+    "price": 13082
+   },
+   {
+    "count": 0,
+    "price": 13705
+   },
+   {
+    "count": 1,
+    "price": 14327
+   },
+   {
+    "count": 2,
+    "price": 14950
+   },
+   {
+    "count": 0,
+    "price": 15572
+   },
+   {
+    "count": 0,
+    "price": 16195
+   },
+   {
+    "count": 0,
+    "price": 16817
+   },
+   {
+    "count": 1,
+    "price": 17440
+   }
+  ],
+  "ads": [
+   {
+    "title": "Kombi Diesel Automatik 1",
+    "price": 4990,
+    "creationDate": "21.1.2026",
+    "locationCity": "Musterstadt",
+    "attributes": []
+   },
+   {
+    "title": "Kombi Diesel Automatik 2",
+    "price": 5200,
+    "creationDate": "31.10.2026",
+    "locationCity": "Beispielhausen",
+    "attributes": []
+   },
+   {
+    "title": "Kombi Diesel Automatik 3",
+    "price": 5850,
+    "creationDate": "14.10.2026",
+    "locationCity": "Probeburg",
+    "attributes": []
+   },
+   {
+    "title": "Kombi Diesel Automatik 4",
+    "price": 6000,
+    "creationDate": "7.10.2024",
+    "locationCity": "Testdorf",
+    "attributes": []
+   },
+   {
+    "title": "Kombi Diesel Automatik 5",
+    "price": 6800,
+    "creationDate": "7.11.2026",
+    "locationCity": "Demostadt",
+    "attributes": []
+   },
+   {
+    "title": "Kombi Diesel Automatik 6",
+    "price": 7500,
+    "creationDate": "25.10.2026",
+    "locationCity": "Musterstadt",
+    "attributes": []
+   },
+   {
+    "title": "Kombi Diesel Automatik 7",
+    "price": 8500,
+    "creationDate": "12.10.2026",
+    "locationCity": "Beispielhausen",
+    "attributes": []
+   },
+   {
+    "title": "Kombi Diesel Automatik 8",
+    "price": 9000,
+    "creationDate": "3.10.2026",
+    "locationCity": "Probeburg",
+    "attributes": []
+   },
+   {
+    "title": "Kombi Diesel Automatik 9",
+    "price": 11990,
+    "creationDate": "17.11.2026",
+    "locationCity": "Testdorf",
+    "attributes": []
+   },
+   {
+    "title": "Kombi Diesel Automatik 10",
+    "price": 17440,
+    "creationDate": "24.10.2026",
+    "locationCity": "Demostadt",
+    "attributes": []
+   }
+  ]
+ }
+}

@@ -3,12 +3,38 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '@/lib/api/client';
-import { Modal, Button, useToast } from '@/components/ui';
+import { formatDay } from '@/lib/format-date';
+import { Modal, ModalStack, Button, Select, TextLink, UiIcon, useToast } from '@/components/ui';
 import { JobOutputModal } from '@/components/bot/JobOutputModal';
 import type { Job } from '@/types/bot';
 import type { CompatibilityResult } from '@/lib/bot/compatibility';
+import type { BotChannel, ChannelUpdateState } from '@/lib/bot/bot-channel';
 import type { GuiUpdateResult } from '@/lib/update-check/pill-state';
+import { DEVICE_APP_SECTION_ID } from '@/lib/pwa/device-features';
+import { useDeviceInstall } from '@/lib/pwa/install-prompt';
 import styles from './AboutModal.module.scss';
+
+const CHANNEL_LABEL: Record<BotChannel, string> = { latest: 'Stabil', preview: 'Vorschau' };
+const CHANNEL_OPTIONS = [
+  { value: 'latest', label: 'Stabil (latest)' },
+  { value: 'preview', label: 'Vorschau (preview)' },
+];
+
+interface ChannelBuild {
+  state: ChannelUpdateState;
+  commit: string | null;
+  publishedAt: string | null;
+}
+
+interface ChannelStatus {
+  installedChannel: BotChannel | null;
+  /** Preselected channel; null = no channel has a different build (no choice shown). */
+  defaultChoice: BotChannel | null;
+  channels: Record<BotChannel, ChannelBuild>;
+}
+
+/** Date phrase including its preposition ("vom 01.01.2026" / "von unbekanntem Datum"). */
+const formatBuildDate = (iso: string | null): string => (iso ? `vom ${formatDay(iso)}` : 'von unbekanntem Datum');
 
 interface Props {
   open: boolean;
@@ -19,7 +45,13 @@ export function AboutModal({ open, onClose }: Props) {
   const { toast } = useToast();
 
   const [botVersion, setBotVersion] = useState<string | null>(null);
-  const [botUpdateResult, setBotUpdateResult] = useState<string | null>(null);
+  // LEGACY — remove with src/lib/bot/legacy/inactive-ids.ts.
+  const [legacyInactiveIds, setLegacyInactiveIds] = useState(false);
+  const [installedChannel, setInstalledChannel] = useState<BotChannel | null>(null);
+  const [channel, setChannel] = useState<BotChannel>('latest');
+  const [channelStatus, setChannelStatus] = useState<ChannelStatus | 'error' | null>(null);
+  // The route's own reason text (release host unreachable vs. no checked asset for this platform).
+  const [channelError, setChannelError] = useState<string | null>(null);
   const [guiUpdateResult, setGuiUpdateResult] = useState<GuiUpdateResult | null>(null);
   const [checkingAll, setCheckingAll] = useState(false);
   const [jobId, setJobId] = useState<string | null>(null);
@@ -31,41 +63,31 @@ export function AboutModal({ open, onClose }: Props) {
   useEffect(() => {
     if (!open) return;
     setBotVersion(null);
-    setBotUpdateResult(null);
+    setLegacyInactiveIds(false);
+    setChannelStatus(null);
+    setInstalledChannel(null);
     setGuiUpdateResult(null);
     setCompatResult(null);
     setUpdateDone(null);
-    api.get<{ output?: string }>('/api/bot/version')
-      .then((r) => setBotVersion(r.output || JSON.stringify(r)))
+    api.get<{ output?: string; legacyInactiveIds?: boolean; installedChannel?: BotChannel | null }>('/api/bot/version')
+      .then((r) => {
+        setBotVersion(r.output || JSON.stringify(r));
+        setLegacyInactiveIds(r.legacyInactiveIds === true);
+        // A check may have resolved first; its digest-based channel is more accurate than the record.
+        setInstalledChannel((prev) => prev ?? r.installedChannel ?? null);
+      })
       .catch(() => setBotVersion('Nicht verfügbar'));
   }, [open]);
 
   const checkBotUpdate = useCallback(async () => {
     try {
-      const job = await api.post<Job>('/api/bot/update-check', { verbose: true });
-      for (let i = 0; i < 30; i++) {
-        await new Promise<void>((r) => setTimeout(r, 2000));
-        try {
-          const j = await api.get<Job>(`/api/jobs/${job.job_id}`);
-          if (j.status !== 'running') {
-            const output = j.output || '';
-            const match = output.match(/neue Version.*?verfügbar:\s*(\S+)/i)
-              || output.match(/new version.*?available:\s*(\S+)/i);
-            if (match) {
-              setBotUpdateResult(`update:${match[1]}:${j.job_id}`);
-            } else {
-              setBotUpdateResult(
-                output.includes('aktuell') || output.includes('up to date') ? 'ok'
-                : j.status === 'completed' ? 'ok'
-                : 'error'
-              );
-            }
-            break;
-          }
-        } catch { break; }
-      }
-    } catch {
-      setBotUpdateResult('error');
+      const result = await api.get<ChannelStatus>('/api/bot/channel-status');
+      setChannelStatus(result);
+      setInstalledChannel(result.installedChannel);
+      setChannel(result.defaultChoice ?? result.installedChannel ?? 'latest');
+    } catch (err) {
+      setChannelError(err instanceof Error && err.message ? err.message : null);
+      setChannelStatus('error');
     }
   }, []);
 
@@ -74,14 +96,14 @@ export function AboutModal({ open, onClose }: Props) {
       const result = await api.get<GuiUpdateResult>('/api/system/gui-version-check');
       setGuiUpdateResult(result);
     } catch {
-      // Silently ignore — GitHub may be unreachable
+      // Silently ignore — the release host may be unreachable
     }
   }, []);
 
   const handleCheckAll = useCallback(async () => {
     if (checkingAll) return;
     setCheckingAll(true);
-    setBotUpdateResult(null);
+    setChannelStatus(null);
     setGuiUpdateResult(null);
     setCompatResult(null);
     setUpdateDone(null);
@@ -93,9 +115,10 @@ export function AboutModal({ open, onClose }: Props) {
     setCheckingCompat(true);
     setCompatResult(null);
     try {
-      const version = botUpdateResult!.split(':')[1];
+      // The check reads the bot's sources/schemas at the selected channel's tag; the version is a label.
+      const version = (channelStatus !== 'error' && channelStatus?.channels[channel].commit) || channel;
       const result = await api.get<CompatibilityResult>(
-        `/api/system/compatibility?mode=upstream&version=${encodeURIComponent(version)}`
+        `/api/system/compatibility?mode=upstream&channel=${channel}&version=${encodeURIComponent(version)}`
       );
       setCompatResult(result);
     } catch {
@@ -103,22 +126,26 @@ export function AboutModal({ open, onClose }: Props) {
     } finally {
       setCheckingCompat(false);
     }
-  }, [botUpdateResult, toast]);
+  }, [channelStatus, channel, toast]);
 
   const handleUpdateBot = useCallback(async () => {
     setUpdatingBot(true);
     try {
-      const job = await api.post<Job>('/api/bot/update-bot', { channel: 'latest' });
+      const job = await api.post<Job>('/api/bot/update-bot', { channel });
+      let finished = false;
       for (let i = 0; i < 60; i++) {
         await new Promise<void>((r) => setTimeout(r, 1000));
         try {
           const j = await api.get<Job>(`/api/jobs/${job.job_id}`);
           if (j.status !== 'running') {
+            finished = true;
             if (j.status === 'completed') {
               const match = j.output?.match(/Bot aktualisiert:.*?→\s*(\S+)/);
               const newVersion = match?.[1] || 'aktualisiert';
               setUpdateDone(newVersion);
               setBotVersion(newVersion);
+              setLegacyInactiveIds(false);
+              setInstalledChannel(channel);
               toast('success', `Bot aktualisiert auf ${newVersion}`);
             } else {
               toast('error', 'Bot-Update fehlgeschlagen — siehe Job-Verlauf');
@@ -129,16 +156,34 @@ export function AboutModal({ open, onClose }: Props) {
           }
         } catch { break; }
       }
-    } catch {
-      toast('error', 'Bot-Update konnte nicht gestartet werden');
+      if (!finished) {
+        toast('info', 'Das Bot-Update läuft noch — den Fortschritt siehst du im Job-Verlauf');
+        onClose();
+        setJobId(job.job_id);
+      }
+    } catch (err) {
+      toast('error', err instanceof Error && err.message ? err.message : 'Bot-Update konnte nicht gestartet werden');
     } finally {
       setUpdatingBot(false);
     }
-  }, [onClose, toast]);
+  }, [channel, onClose, toast]);
 
-  const isBotUpdate = botUpdateResult?.startsWith('update:');
-  const botUpdateVersion = isBotUpdate ? botUpdateResult!.split(':')[1] : null;
-  const botUpdateJobId = isBotUpdate ? botUpdateResult!.split(':')[2] : null;
+  const status = channelStatus !== 'error' ? channelStatus : null;
+  const selected = status?.channels[channel] ?? null;
+  // The channel choice appears only after a check found a different build in at least one channel.
+  const showChoice = status !== null && status.defaultChoice !== null;
+  // update / switch / install all lead to "install this build"; only the wording differs.
+  const isBotUpdate = showChoice && selected !== null && selected.state !== 'current';
+  const installLabel = selected?.state === 'switch' ? `Auf ${CHANNEL_LABEL[channel]} wechseln`
+    : selected?.state === 'install' ? 'Diesen Build installieren'
+    : 'Bot aktualisieren';
+  const buildLabel = selected ? `${selected.commit ?? 'unbekannt'} ${formatBuildDate(selected.publishedAt)}` : '';
+
+  const handleChannelChange = useCallback((next: BotChannel) => {
+    setChannel(next);
+    setCompatResult(null);
+    setUpdateDone(null);
+  }, []);
   const canUpdateBot = compatResult !== null &&
     (compatResult.overallStatus !== 'error' ||
       (compatResult.commands.length === 0 && compatResult.flags.length === 0));
@@ -148,6 +193,9 @@ export function AboutModal({ open, onClose }: Props) {
     compatResult.flags.some((f) => f.status !== 'ok') ||
     (compatResult.schemas?.some((s) => s.status !== 'ok') ?? false)
   );
+
+  const device = useDeviceInstall();
+  const appMode = device.installed ? 'Installiert' : !device.secure ? 'HTTPS fehlt' : 'Browser';
 
   const compatTitleClass = compatResult?.overallStatus === 'ok'
     ? styles.compatTitleOk
@@ -163,81 +211,112 @@ export function AboutModal({ open, onClose }: Props) {
 
   return (
     <>
-      <Modal open={open} onClose={onClose} title="Über Kleinanzeigen Bot UI">
-        <div className={styles.body}>
-          {/* Header */}
-          <div className={styles.header}>
-            <div className={styles.headerIcon}>K</div>
-            <div>
-              <div className={styles.headerTitle}>Kleinanzeigen Bot UI</div>
-              <div className={styles.headerSubtitle}>Web-Interface für kleinanzeigen-bot</div>
-            </div>
-          </div>
+      <Modal
+        open={open}
+        onClose={onClose}
+        title="Über Kleinanzeigen Bot UI"
+        description="Web-Interface für kleinanzeigen-bot"
+        icon={
+          <UiIcon name="info" size={null} />
+        }
+      >
+        <ModalStack>
 
           {/* Version block */}
           <div className={styles.versionBlock}>
-            <div className={styles.versionText}>
-              <span>Bot: {botVersion ?? 'Wird geladen…'}</span>
-              <span>GUI: v{process.env.NEXT_PUBLIC_APP_VERSION}</span>
+            <div className={styles.versionTop}>
+              <div className={styles.versionText}>
+                <span>Bot: {botVersion ?? 'Wird geladen…'}{installedChannel && ` · ${CHANNEL_LABEL[installedChannel]}`}</span>
+                <span>GUI: v{process.env.NEXT_PUBLIC_APP_VERSION}</span>
+                {legacyInactiveIds && (
+                  <span>Kompatibilitätsmodus: Bot älter als d211ca4 – inaktive Anzeigen werden für Aktionen per ID kurz aktiviert. Bot aktualisieren beendet ihn.</span>
+                )}
+              </div>
+              <div>
+                {isBotUpdate && !updateDone && compatResult === null ? (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    loading={checkingCompat}
+                    disabled={checkingCompat}
+                    onClick={handleCheckCompat}
+                  >
+                    Kompatibilität prüfen
+                  </Button>
+                ) : isBotUpdate && !updateDone && canUpdateBot ? (
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    loading={updatingBot}
+                    disabled={updatingBot}
+                    onClick={handleUpdateBot}
+                  >
+                    {installLabel}
+                  </Button>
+                ) : (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    loading={checkingAll}
+                    disabled={checkingAll}
+                    onClick={handleCheckAll}
+                  >
+                    Prüfen
+                  </Button>
+                )}
+              </div>
             </div>
-            {isBotUpdate && !updateDone && compatResult === null ? (
-              <Button
-                variant="outline"
-                size="sm"
-                loading={checkingCompat}
-                disabled={checkingCompat}
-                onClick={handleCheckCompat}
-              >
-                Kompatibilität prüfen
-              </Button>
-            ) : isBotUpdate && !updateDone && canUpdateBot ? (
-              <Button
-                variant="primary"
-                size="sm"
-                loading={updatingBot}
-                disabled={updatingBot}
-                onClick={handleUpdateBot}
-              >
-                Bot aktualisieren
-              </Button>
-            ) : (
-              <Button
-                variant="outline"
-                size="sm"
-                loading={checkingAll}
-                disabled={checkingAll}
-                onClick={handleCheckAll}
-              >
-                Prüfen
-              </Button>
+            {showChoice && (
+              <div>
+                <Select
+                  label="Bot-Version"
+                  value={channel}
+                  onChange={(e) => handleChannelChange(e.target.value as BotChannel)}
+                  options={CHANNEL_OPTIONS}
+                  disabled={updatingBot}
+                />
+                <span className={styles.channelHint}>ⓘ Vorschau enthält Fixes früher, kann aber instabil sein. Zurück auf Stabil geht jederzeit.</span>
+              </div>
             )}
           </div>
 
-          {/* Bot update result */}
-          {isBotUpdate && !updateDone && (
-            <div className={`${styles.resultRow} ${styles.resultUpdate}`}>
-              <span>
-                Bot-Update:{' '}
-                <a
-                  href="https://github.com/Second-Hand-Friends/kleinanzeigen-bot/releases"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className={styles.resultLink}
-                >
-                  {botUpdateVersion}
-                </a>
-              </span>
-              <button
-                className={styles.detailsBtn}
-                onClick={() => { onClose(); setJobId(botUpdateJobId!); }}
-              >
-                Details
-              </button>
+          {/* App mode of this device; the link opens the feature list on the „Profil“ page */}
+          <div className={`${styles.resultRow} ${styles.resultNeutral}`}>
+            <span>App-Modus: <strong>{appMode}</strong></span>
+            <TextLink href={`/account#${DEVICE_APP_SECTION_ID}`} onClick={onClose}>Funktionen auf diesem Gerät</TextLink>
+          </div>
+
+          {/* Bot channel result */}
+          {channelStatus === 'error' && (
+            <div className={`${styles.resultRow} ${styles.resultNeutral}`}>
+              Bot-Prüfung fehlgeschlagen – {channelError ?? 'GitHub nicht erreichbar.'}
             </div>
           )}
-          {botUpdateResult === 'ok' && (
+          {status && !showChoice && !updateDone && (
             <div className={`${styles.resultRow} ${styles.resultNeutral}`}>
-              Bot bereits aktuell
+              ✓ Bot aktuell – weder Stabil noch Vorschau haben einen anderen Build.
+            </div>
+          )}
+          {showChoice && selected?.state === 'current' && !updateDone && (
+            <div className={`${styles.resultRow} ${styles.resultNeutral}`}>
+              ✓ Der installierte Bot entspricht dem {CHANNEL_LABEL[channel]}-Build {buildLabel}.
+            </div>
+          )}
+          {showChoice && selected?.state === 'update' && !updateDone && (
+            <div className={`${styles.resultRow} ${styles.resultUpdate}`}>
+              Neuer {CHANNEL_LABEL[channel]}-Build verfügbar: {buildLabel}
+            </div>
+          )}
+          {showChoice && selected?.state === 'switch' && !updateDone && status?.installedChannel && (
+            <div className={`${styles.resultRow} ${styles.resultWarning}`}>
+              Wechsel von {CHANNEL_LABEL[status.installedChannel]} auf {CHANNEL_LABEL[channel]}: Build {buildLabel}. Das kann ein älterer Stand sein als der installierte.
+            </div>
+          )}
+          {showChoice && selected?.state === 'install' && !updateDone && (
+            <div className={`${styles.resultRow} ${styles.resultUpdate}`}>
+              {botVersion === 'Nicht verfügbar'
+                ? 'Es ist kein Bot installiert.'
+                : 'Der installierte Build gehört zu keinem aktuellen Kanal (älterer Stand).'}{' '}{CHANNEL_LABEL[channel]}-Build {buildLabel} ist verfügbar.
             </div>
           )}
           {updateDone && (
@@ -299,23 +378,9 @@ export function AboutModal({ open, onClose }: Props) {
               <div className={`${styles.resultRow} ${styles.resultUpdate}`}>
                 <span>
                   GUI-Update:{' '}
-                  <a
-                    href={guiUpdateResult.releaseUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className={styles.resultLink}
-                  >
-                    v{guiUpdateResult.latestVersion}
-                  </a>
+                  <TextLink href={guiUpdateResult.releaseUrl} external>v{guiUpdateResult.latestVersion}</TextLink>
                 </span>
-                <a
-                  href={guiUpdateResult.releaseUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className={styles.detailsBtn}
-                >
-                  Details
-                </a>
+                <TextLink href={guiUpdateResult.releaseUrl} external>Details</TextLink>
               </div>
             )
           )}
@@ -339,7 +404,7 @@ export function AboutModal({ open, onClose }: Props) {
               UI by BKD3sign
             </a>
           </div>
-        </div>
+        </ModalStack>
       </Modal>
 
       {jobId && <JobOutputModal jobId={jobId} onClose={() => setJobId(null)} />}

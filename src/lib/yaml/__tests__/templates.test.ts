@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import fs from 'fs';
 import path from 'path';
 import os from 'os';
-import { slugFromName, getTemplatesDir, findTemplateFiles } from '../templates';
+import { slugFromName, getTemplatesDir, findTemplateFiles, findTemplateFile } from '../templates';
 
 let tmpDir: string;
 
@@ -12,6 +12,24 @@ beforeEach(() => {
 
 afterEach(() => {
   fs.rmSync(tmpDir, { recursive: true, force: true });
+});
+
+describe('findTemplateFile', () => {
+  it('finds a directory-based template by slug', () => {
+    const dir = path.join(tmpDir, 'tpl_shoes');
+    fs.mkdirSync(dir);
+    fs.writeFileSync(path.join(dir, 'tpl_shoes.yaml'), 'title: x\n');
+    expect(findTemplateFile(tmpDir, 'shoes')).toBe(path.join(dir, 'tpl_shoes.yaml'));
+  });
+
+  it('never resolves a slug outside the templates dir', () => {
+    const templatesDir = path.join(tmpDir, 'templates');
+    fs.mkdirSync(templatesDir);
+    // tpl_x/../../secret.yaml resolves to <tmpDir>/secret.yaml, next to the templates dir
+    fs.writeFileSync(path.join(tmpDir, 'secret.yaml'), 'title: secret\n');
+    expect(findTemplateFile(templatesDir, '../secret')).toBeNull();
+    expect(findTemplateFile(templatesDir, 'x/../../secret')).toBeNull();
+  });
 });
 
 describe('slugFromName', () => {

@@ -1,6 +1,13 @@
 import { z } from 'zod';
 import { MAX_AI_IMAGES, MAX_AD_IMAGES } from '@/lib/images/formats';
 import { checkSellDirectly } from '@/lib/ads/sellDirectly';
+import { isPricelessType } from '@/lib/ads/category-rules';
+import { isSafeImagePattern } from '@/lib/images/pattern';
+import { isValidCategoryArg } from '@/lib/bot/category-arg';
+
+const imagePatternSchema = z.string().refine(isSafeImagePattern, {
+  message: 'Bildpfad muss relativ zum Anzeigenordner sein (kein „..“, kein absoluter Pfad)',
+});
 
 // Auth schemas
 export const loginSchema = z.object({
@@ -16,11 +23,6 @@ export const registerSchema = z.object({
   invite_token: z.string().min(1, 'Einladungscode erforderlich'),
 });
 
-export const profileUpdateSchema = z.object({
-  display_name: z.string().optional(),
-  password: z.string().min(8, 'Passwort muss mindestens 8 Zeichen haben').optional().or(z.literal('')),
-});
-
 export const adminUserUpdateSchema = z.object({
   role: z.enum(['admin', 'user']).optional(),
   display_name: z.string().optional(),
@@ -30,8 +32,8 @@ export const adminUserUpdateSchema = z.object({
 export const autoPriceReductionSchema = z.object({
   enabled: z.boolean(),
   strategy: z.enum(['PERCENTAGE', 'FIXED']).nullable().optional(),
-  amount: z.number({ invalid_type_error: 'Betrag muss eine Zahl sein' }).nullable().optional(),
-  min_price: z.number({ invalid_type_error: 'Mindestpreis muss eine Zahl sein' }).nullable().optional(),
+  amount: z.number({ error: 'Betrag muss eine Zahl sein' }).nullable().optional(),
+  min_price: z.number({ error: 'Mindestpreis muss eine Zahl sein' }).nullable().optional(),
   delay_reposts: z.number().int().min(0).nullable().optional().default(0),
   delay_days: z.number().int().min(0).nullable().optional().default(0),
   on_update: z.boolean().nullable().optional().default(false),
@@ -41,46 +43,71 @@ const specialAttributesSchema = z.record(
   z.string().max(200),
   z.union([z.string().max(200), z.number(), z.boolean()])
 ).transform((val) =>
-  // Coerce all values to strings — the bot requires string-type special_attributes
-  Object.fromEntries(Object.entries(val).map(([k, v]) => [k, String(v)]))
+  // Coerce all values to strings — the bot requires string-type special_attributes. Empty values
+  // are dropped: the bot skips a missing key, but fails on '' (e.g. Zustand left unset).
+  Object.fromEntries(Object.entries(val).map(([k, v]) => [k, String(v)]).filter(([, v]) => v !== ''))
 ).pipe(z.record(z.string().max(200), z.string())).refine(
   (val) => Object.keys(val).length <= 50,
   { message: 'Maximal 50 Einträge erlaubt' }
 );
 
-export const adCreateSchema = z.object({
-  type: z.enum(['OFFER', 'WANTED'], { required_error: 'Angebot/Gesuch ist erforderlich' }),
+// Ad fields without cross-field checks — adUpdateSchema derives its partial from this
+// (zod 4 rejects .partial() on a refined object).
+const adCreateBaseSchema = z.object({
+  type: z.enum(['OFFER', 'WANTED'], { error: 'Angebot/Gesuch ist erforderlich' }),
   title: z.string().min(10, 'Titel muss mindestens 10 Zeichen haben').max(65, 'Titel darf maximal 65 Zeichen haben'),
   description: z.string().min(10, 'Beschreibung muss mindestens 10 Zeichen haben').max(4000, 'Beschreibung darf maximal 4000 Zeichen haben'),
-  shipping_type: z.enum(['PICKUP', 'SHIPPING', 'NOT_APPLICABLE'], { required_error: 'Versandart ist erforderlich' }),
-  price: z.coerce.number({ required_error: 'Preis ist erforderlich', invalid_type_error: 'Preis muss eine Zahl sein' }).min(0, 'Preis darf nicht negativ sein'),
-  contact_name: z.string().min(1, 'Name darf nicht leer sein').optional(),
+  shipping_type: z.enum(['PICKUP', 'SHIPPING', 'NOT_APPLICABLE'], { error: 'Versandart ist erforderlich' }),
+  // Coerces the form's string; input typed as number (zod 4 would default it to unknown).
+  // Coercion turns NaN or a non-number into "keine Zahl"; a missing value is checked against the price type below.
+  // Exponent notation (1e21) never fits the bot's 8-character price field.
+  price: z.coerce.number<number>({ error: 'Preis muss eine Zahl sein' }).min(0, 'Preis darf nicht negativ sein')
+    .refine((n) => { const text = String(n); return text.length <= 8 && !/e/i.test(text); }, 'Preis darf maximal 8 Zeichen haben')
+    .optional(),
+  contact_name: z.string().min(1, 'Name darf nicht leer sein').max(30, 'Name darf maximal 30 Zeichen haben').optional(),
   contact_zipcode: z.string().min(1, 'PLZ darf nicht leer sein').optional(),
   contact_location: z.string().min(1, 'Ort darf nicht leer sein').optional(),
-  category: z.string({ required_error: 'Kategorie ist erforderlich' }).min(1, 'Kategorie darf nicht leer sein'),
-  price_type: z.enum(['FIXED', 'NEGOTIABLE', 'GIVE_AWAY']).default('NEGOTIABLE'),
-  shipping_costs: z.coerce.number({ invalid_type_error: 'Versandkosten müssen eine Zahl sein' }).positive('Versandkosten müssen positiv sein').nullable().optional(),
+  category: z.string({ error: 'Kategorie ist erforderlich' }).min(1, 'Kategorie darf nicht leer sein'),
+  price_type: z.enum(['FIXED', 'NEGOTIABLE', 'GIVE_AWAY', 'NOT_APPLICABLE']).default('NEGOTIABLE'),
+  shipping_costs: z.coerce.number<number>({ error: 'Versandkosten müssen eine Zahl sein' }).positive('Versandkosten müssen positiv sein').nullable().optional(),
   shipping_options: z.array(z.string()).nullable().optional().default([]),
   sell_directly: z.boolean().nullable().optional().default(false),
-  images: z.array(z.string()).max(MAX_AD_IMAGES, `Maximal ${MAX_AD_IMAGES} Bilder pro Anzeige`).nullable().optional().default([]),
+  images: z.array(imagePatternSchema).max(MAX_AD_IMAGES, `Maximal ${MAX_AD_IMAGES} Bilder pro Anzeige`).nullable().optional().default([]),
   contact_street: z.string().nullable().optional().default(''),
   contact_phone: z.string().nullable().optional().default(''),
-  republication_interval: z.number({ invalid_type_error: 'Intervall muss eine Zahl sein' }).int().positive('Intervall muss positiv sein').nullable().optional(),
+  republication_interval: z.number({ error: 'Intervall muss eine Zahl sein' }).int().positive('Intervall muss positiv sein').nullable().optional(),
   active: z.boolean().nullable().optional().default(true),
   description_prefix: z.string().max(500, 'Präfix darf maximal 500 Zeichen haben').nullable().optional().default(''),
   description_suffix: z.string().max(500, 'Suffix darf maximal 500 Zeichen haben').nullable().optional().default(''),
   special_attributes: specialAttributesSchema.nullable().optional().default({}),
   auto_price_reduction: autoPriceReductionSchema.nullable().optional(),
-}).superRefine((data, ctx) => {
-  if (data.shipping_type === 'SHIPPING') {
+});
+
+export const adCreateSchema = adCreateBaseSchema.superRefine((data, ctx) => {
+  // A wanted ad has no package sizes: only its shipping type counts.
+  if (data.shipping_type === 'SHIPPING' && data.type !== 'WANTED') {
     const hasOptions = data.shipping_options && data.shipping_options.length > 0;
     if (!hasOptions) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: 'custom',
         message: 'Bitte wähle eine Versandoption (Paketgröße)',
         path: ['shipping_options'],
       });
     }
+  }
+
+  // Price types with a price need one; GIVE_AWAY and NOT_APPLICABLE (price-less categories) are stored without.
+  if (data.price === undefined && !isPricelessType(data.price_type)) {
+    ctx.addIssue({ code: 'custom', message: 'Preis muss eine Zahl sein', path: ['price'] });
+  }
+
+  // A price reduction needs a price to reduce.
+  if (data.auto_price_reduction?.enabled && isPricelessType(data.price_type)) {
+    ctx.addIssue({
+      code: 'custom',
+      message: 'Preisreduktion braucht einen Preis: bei „Zu verschenken“ oder ohne Preis nicht möglich',
+      path: ['auto_price_reduction'],
+    });
   }
 
   // Direct-buy constraints — mirror the bot's Ad._validate_sell_directly so the
@@ -89,13 +116,28 @@ export const adCreateSchema = z.object({
   if (data.sell_directly) {
     const check = checkSellDirectly(data);
     if (!check.ok) {
-      ctx.addIssue({ code: z.ZodIssueCode.custom, message: check.reason, path: ['sell_directly'] });
+      ctx.addIssue({ code: 'custom', message: check.reason, path: ['sell_directly'] });
     }
   }
 });
 
-const adCreateBaseSchema = adCreateSchema.innerType();
-export const adUpdateSchema = adCreateBaseSchema.partial();
+type WithoutDefaults<T extends z.ZodRawShape> = {
+  [K in keyof T]: z.ZodOptional<T[K] extends z.ZodDefault<infer Inner> ? Inner : T[K]>;
+};
+
+/**
+ * Partial update: every field optional and NO defaults. Zod 4 applies .default() even inside
+ * .optional()/.partial(), so { active: true } would otherwise reset shipping_options, images, …
+ */
+function partialWithoutDefaults<T extends z.ZodRawShape>(schema: z.ZodObject<T>): z.ZodObject<WithoutDefaults<T>> {
+  const shape = Object.fromEntries(
+    Object.entries(schema.shape).map(([key, field]) => [key, z.optional(field instanceof z.ZodDefault ? field.unwrap() : field)]),
+  );
+  // Object.fromEntries loses the per-key types; the mapping above builds exactly WithoutDefaults<T>.
+  return z.object(shape) as unknown as z.ZodObject<WithoutDefaults<T>>;
+}
+
+export const adUpdateSchema = partialWithoutDefaults(adCreateBaseSchema);
 
 // Bot schemas
 export const publishOptionsSchema = z.object({
@@ -103,6 +145,19 @@ export const publishOptionsSchema = z.object({
   force: z.boolean().default(false),
   keep_old: z.boolean().default(false),
   verbose: z.boolean().default(false),
+  // Partial publish: workspace-relative ad files from the ads list (checked in the route against the workspace).
+  files: z.array(z.string().max(300, 'Dateipfad zu lang')).min(1, 'Keine Anzeigendatei ausgewählt').max(500, 'Zu viele Anzeigendateien').optional(),
+  // Send the publish although the free quota is used up („Trotzdem versuchen“ of the quota dialog).
+  ignore_quota: z.boolean().default(false),
+  // Send the publish although ads cost money on Kleinanzeigen („Trotzdem versuchen“ of the fee dialog).
+  ignore_fees: z.boolean().default(false),
+});
+
+// Save new ads as Kleinanzeigen drafts: `ads` can only be `new` (the bot has nothing else to draft); `files` narrows the run to those ad files.
+export const draftOptionsSchema = z.object({
+  ads: z.string().default('new'),
+  files: z.array(z.string().max(300, 'Dateipfad zu lang')).min(1, 'Keine Anzeigendatei ausgewählt').max(500, 'Zu viele Anzeigendateien').optional(),
+  verbose: z.boolean().optional(),
 });
 
 export const downloadOptionsSchema = z.object({
@@ -115,13 +170,23 @@ export const updateOptionsSchema = z.object({
   verbose: z.boolean().default(false),
 });
 
-export const extendOptionsSchema = z.object({
+// extend, delete, reserve, activate: commands on already-online ads
+export const allAdsOptionsSchema = z.object({
   ads: z.string().default('all'),
   verbose: z.boolean().default(false),
 });
 
-export const deleteOptionsSchema = z.object({
-  ads: z.string().default('all'),
+// delete --ads=online-all deletes every ad the account lists online: the phrase typed in the dialog is checked here too.
+export const DELETE_ONLINE_ALL_PHRASE = 'ALLE LÖSCHEN';
+export const deleteOnlineAllSchema = z.object({
+  confirm: z.literal(DELETE_ONLINE_ALL_PHRASE, { message: `Zum Bestätigen „${DELETE_ONLINE_ALL_PHRASE}“ eingeben` }),
+  verbose: z.boolean().default(false),
+});
+
+// fields --category=<id or name>: reads a category's ad-form fields from Kleinanzeigen.
+export const fieldsOptionsSchema = z.object({
+  category: z.string({ message: 'Kategorie angeben, z. B. 210/217/zubehoer' }).trim()
+    .refine(isValidCategoryArg, 'Kategorie: ID wie 210/217/zubehoer oder ein Kategoriename ohne Leerzeichen'),
   verbose: z.boolean().default(false),
 });
 
@@ -140,21 +205,31 @@ export const setupSchema = z.object({
 
 // Config schema
 export const configUpdateSchema = z.object({
-  ad_defaults: z.record(z.unknown()).optional(),
-  publishing: z.record(z.unknown()).optional(),
+  ad_defaults: z.record(z.string(), z.unknown()).superRefine((defaults, ctx) => {
+    const images = defaults.images;
+    if (images === undefined || images === null) return;
+    const ok = Array.isArray(images) && images.every((i) => typeof i === 'string' && isSafeImagePattern(i));
+    if (!ok) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'Standard-Bilder müssen relative Pfade im Anzeigenordner sein (kein „..“, kein absoluter Pfad)',
+      });
+    }
+  }).optional(),
+  publishing: z.record(z.string(), z.unknown()).optional(),
   deleting: z.object({
     after_delete: z.enum(['NONE', 'RESET', 'DISABLE']),
   }).optional(),
-  timeouts: z.record(z.unknown()).optional(),
-  download: z.record(z.unknown()).optional(),
-  update_check: z.record(z.unknown()).optional(),
-  ai: z.record(z.unknown()).optional(),
-  diagnostics: z.record(z.unknown()).optional(),
-  login: z.record(z.unknown()).optional(),
-  browser: z.record(z.unknown()).optional(),
+  timeouts: z.record(z.string(), z.unknown()).optional(),
+  download: z.record(z.string(), z.unknown()).optional(),
+  update_check: z.record(z.string(), z.unknown()).optional(),
+  ai: z.record(z.string(), z.unknown()).optional(),
+  diagnostics: z.record(z.string(), z.unknown()).optional(),
+  login: z.record(z.string(), z.unknown()).optional(),
+  browser: z.record(z.string(), z.unknown()).optional(),
   // Human-like browser pacing (typing jitter, action delays, viewport randomization).
-  // Upstream ships sane defaults; kept optional here so a hand-edited block survives GUI writes.
-  humanization: z.record(z.unknown()).optional(),
+  // The bot's defaults apply; kept optional here so a hand-edited block survives GUI writes.
+  humanization: z.record(z.string(), z.unknown()).optional(),
 });
 
 // Template schemas
@@ -162,14 +237,14 @@ export const templateCreateSchema = z.object({
   name: z.string().min(1, 'Name erforderlich'),
   description: z.string().default(''),
   locked_fields: z.array(z.string()).default([]),
-  ad_data: z.record(z.unknown()),
+  ad_data: z.record(z.string(), z.unknown()),
 });
 
 export const templateUpdateSchema = z.object({
   name: z.string().optional(),
   description: z.string().optional(),
   locked_fields: z.array(z.string()).optional(),
-  ad_data: z.record(z.unknown()).optional(),
+  ad_data: z.record(z.string(), z.unknown()).optional(),
 });
 
 // AI generation schema
@@ -178,9 +253,33 @@ export const aiGenerateSchema = z.object({
   images: z.array(z.string()).max(MAX_AI_IMAGES, `Maximal ${MAX_AI_IMAGES} Bilder erlaubt`).default([]),
 });
 
+// Largest accepted photo data URL: the browser shrinks photos to ≤ 1536 px JPEG (a few hundred KB).
+const AI_PHOTO_MAX_CHARS = 4_000_000;
+
+// Quick-edit category/attribute suggestion from the article text and, for a saved ad, its photos
+// (resized in the browser like the generator's; data URLs only, never file names).
+export const resolveCategorySchema = z.object({
+  title: z.string().max(200).default(''),
+  description: z.string().max(4000).default(''),
+  images: z
+    .array(z.string().max(AI_PHOTO_MAX_CHARS).regex(/^data:image\/(jpeg|png|gif);base64,/))
+    .max(MAX_AI_IMAGES)
+    .default([]),
+  // Kleinanzeigen's suggestions only: no AI call, nothing applied (title changed on an ad that has a category).
+  ka_only: z.boolean().default(false),
+});
+
+// Price comparison of Kleinanzeigen for the form's title, category and attributes.
+export const priceComparisonSchema = z.object({
+  title: z.string().max(200).default(''),
+  category: z.string().max(200).default(''),
+  special_attributes: z.record(z.string().max(200), z.union([z.string().max(500), z.number(), z.boolean()])).default({}),
+});
+
 // Inferred types
+/** Form values before parsing (defaults still optional) — for useForm's first generic. */
+export type LoginFormValues = z.input<typeof loginSchema>;
+export type AdFormValues = z.input<typeof adCreateSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;
 export type RegisterInput = z.infer<typeof registerSchema>;
 export type AdCreateInput = z.infer<typeof adCreateSchema>;
-export type AdUpdateInput = z.infer<typeof adUpdateSchema>;
-export type SetupInput = z.infer<typeof setupSchema>;

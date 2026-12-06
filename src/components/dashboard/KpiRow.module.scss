@@ -1,0 +1,16 @@
+// Four KPI tiles: 2×2 next to the hero card (tablet and phone: 2×2 as well), as far apart as the other cockpit cards.
+
+.kpis {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--cockpit-gap);
+  height: 100%;
+  align-content: stretch;
+}
+
+// Tablet: the tiles span the full width, so they fit in one row.
+@media (min-width: 561px) and (max-width: 1023px) {
+  .kpis {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}

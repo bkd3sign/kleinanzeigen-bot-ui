@@ -7,6 +7,8 @@ interface ToggleProps {
   onChange?: (checked: boolean) => void;
   disabled?: boolean;
   id?: string;
+  /** Field label above the panel, like Input/Select: the toggle then sits in a form row beside them, same label line and box height. */
+  fieldLabel?: ReactNode;
 }
 
 export function Toggle({
@@ -15,6 +17,7 @@ export function Toggle({
   onChange,
   disabled = false,
   id: externalId,
+  fieldLabel,
 }: ToggleProps): ReactElement {
   const internalId = useId();
   const toggleId = externalId ?? internalId;
@@ -23,7 +26,7 @@ export function Toggle({
     onChange?.(e.target.checked);
   }
 
-  const wrapperClasses = [styles.toggle, disabled && styles.toggleDisabled]
+  const wrapperClasses = [styles.toggle, label && styles.toggleRow, label && fieldLabel && styles.toggleRowField, disabled && styles.toggleDisabled]
     .filter(Boolean)
     .join(' ');
 
@@ -35,7 +38,7 @@ export function Toggle({
     .filter(Boolean)
     .join(' ');
 
-  return (
+  const toggle = (
     <label htmlFor={toggleId} className={wrapperClasses}>
       {label && <span className={styles.toggleLabel}>{label}</span>}
       <input
@@ -52,5 +55,13 @@ export function Toggle({
         <span className={thumbClasses} />
       </span>
     </label>
+  );
+
+  if (!fieldLabel) return toggle;
+  return (
+    <div className={styles.toggleField} role="group" aria-labelledby={`${toggleId}-field`}>
+      <span id={`${toggleId}-field`} className={styles.toggleFieldLabel}>{fieldLabel}</span>
+      {toggle}
+    </div>
   );
 }

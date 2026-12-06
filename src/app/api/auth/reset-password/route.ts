@@ -1,7 +1,8 @@
 import { handleApiError } from '@/lib/api/error-handler';
 import { NextRequest, NextResponse } from 'next/server';
 import { loadUsers, saveUsers, getUserWorkspace } from '@/lib/yaml/users';
-import { writeUserConfig } from '@/lib/yaml/config';
+import { writeUserConfig, isEnvPlaceholder } from '@/lib/yaml/config';
+import { revokeSessions } from '@/lib/auth/revoke-sessions';
 import bcrypt from 'bcryptjs';
 import crypto from 'crypto';
 
@@ -11,16 +12,16 @@ export async function POST(request: NextRequest) {
     const { token, password } = body as { token?: string; password?: string };
 
     if (!token || !password) {
-      return NextResponse.json({ detail: 'Token and password required' }, { status: 400 });
+      return NextResponse.json({ detail: 'Token und Passwort erforderlich' }, { status: 400 });
     }
 
     if (password.length < 8) {
-      return NextResponse.json({ detail: 'Password must be at least 8 characters' }, { status: 400 });
+      return NextResponse.json({ detail: 'Das Passwort muss mindestens 8 Zeichen lang sein' }, { status: 400 });
     }
 
     const data = await loadUsers();
     if (!data) {
-      return NextResponse.json({ detail: 'User store not found' }, { status: 500 });
+      return NextResponse.json({ detail: 'Nutzerverwaltung nicht gefunden' }, { status: 500 });
     }
 
     // Find user by reset token hash
@@ -31,7 +32,7 @@ export async function POST(request: NextRequest) {
     });
 
     if (!target) {
-      return NextResponse.json({ detail: 'Invalid or expired reset token' }, { status: 400 });
+      return NextResponse.json({ detail: 'Link zum Zurücksetzen ungültig oder abgelaufen' }, { status: 400 });
     }
 
     // Check expiry
@@ -42,17 +43,20 @@ export async function POST(request: NextRequest) {
       delete rec.reset_token_hash;
       delete rec.reset_token_expires;
       await saveUsers(data);
-      return NextResponse.json({ detail: 'Reset token expired' }, { status: 400 });
+      return NextResponse.json({ detail: 'Link zum Zurücksetzen abgelaufen' }, { status: 400 });
     }
-
+    // The bot expands ${VAR} login values from the server environment: admins only
+    if (target.role !== 'admin' && isEnvPlaceholder(password)) {
+      return NextResponse.json({ detail: 'Das Passwort darf kein ${…}-Platzhalter sein.' }, { status: 400 });
+    }
     // Set new password
     target.password_hash = await bcrypt.hash(password, 12);
 
     // Keep the KA bot login (config.yaml) 1:1 in sync with the app password.
     writeUserConfig(getUserWorkspace(target.id), { login: { password } });
 
-    // Invalidate all existing sessions by bumping token_version
-    target.token_version = (target.token_version ?? 0) + 1;
+    // Invalidate all sessions and push devices (lost-phone protection)
+    revokeSessions(target, getUserWorkspace(target.id));
 
     // Remove reset token
     delete rec.reset_token_hash;
@@ -60,7 +64,7 @@ export async function POST(request: NextRequest) {
 
     await saveUsers(data);
 
-    return NextResponse.json({ message: 'Password updated successfully' });
+    return NextResponse.json({ message: 'Passwort geändert' });
   } catch (error) {
     return handleApiError(error);
   }

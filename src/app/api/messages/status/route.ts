@@ -5,6 +5,8 @@ import { ensureSession, getMessagingStatus, listConversations, stopSession } fro
 import { isQueueBusy, getRunningJobId } from '@/lib/bot/queue';
 import { jobs } from '@/lib/bot/jobs';
 import { getVncSession } from '@/lib/vnc/lifecycle';
+import { getLoginLoop } from '@/lib/vnc/loop-state';
+import { resumeResponderNow } from '@/lib/messaging/responder';
 
 /**
  * GET: Check messaging session status + unread count.
@@ -15,18 +17,14 @@ export async function GET(request: NextRequest) {
   try {
     const user = await getCurrentUser(request);
     if (!user) {
-      return NextResponse.json({ detail: 'Authentication required' }, { status: 401 });
+      return NextResponse.json({ detail: 'Anmeldung erforderlich' }, { status: 401 });
     }
 
     let status = await getMessagingStatus(user.workspace);
 
-    // Try cookie-only session recovery: restore a session from valid disk cookies
-    // but NEVER launch a browser here. A real browser + login only happens on the
-    // explicit "Anmelden" action (POST), so merely opening the tab stays passive.
-    // Race with 3s timeout so cookie validation (a quick network call) can't hang.
-    // cookieOnly never launches a browser (it reads disk/VNC cookies or bails), so it is
-    // always safe to attempt — even while the bot is busy. In visible mode this auto-connects
-    // messaging from the warm VNC browser on page load.
+    // Cookie-only session recovery: restore a session from valid disk/VNC cookies without launching a browser (safe while the
+    // bot is busy; in visible mode it connects messaging from the warm VNC browser). Raced against a 3s timeout.
+    // A real browser login only happens on the explicit "Anmelden" action (POST).
     if (status.status === 'not_started' || status.status === 'error') {
       try {
         await Promise.race([
@@ -35,6 +33,8 @@ export async function GET(request: NextRequest) {
         ]);
       } catch { /* no valid cookies — stay not_started until user logs in */ }
       status = await getMessagingStatus(user.workspace);
+      // Session restored (e.g. after a login in the VNC browser) → end a paused auto-responder now.
+      if (status.status === 'ready') resumeResponderNow(user.workspace);
     }
 
     // Extract bot command name when in browserless mode (workspace-scoped)
@@ -62,7 +62,7 @@ export async function GET(request: NextRequest) {
       }
     }
 
-    return NextResponse.json({ ...status, numUnreadMessages, botCommand });
+    return NextResponse.json({ ...status, numUnreadMessages, botCommand, loginLoop: getLoginLoop(user.workspace) });
   } catch (error) {
     return handleApiError(error);
   }
@@ -76,7 +76,7 @@ export async function POST(request: NextRequest) {
   try {
     const user = await getCurrentUser(request);
     if (!user) {
-      return NextResponse.json({ detail: 'Authentication required' }, { status: 401 });
+      return NextResponse.json({ detail: 'Anmeldung erforderlich' }, { status: 401 });
     }
 
     // Block only when the bot is busy AND there is no VNC browser to read cookies from.
@@ -101,7 +101,7 @@ export async function DELETE(request: NextRequest) {
   try {
     const user = await getCurrentUser(request);
     if (!user) {
-      return NextResponse.json({ detail: 'Authentication required' }, { status: 401 });
+      return NextResponse.json({ detail: 'Anmeldung erforderlich' }, { status: 401 });
     }
 
     stopSession(user.workspace);

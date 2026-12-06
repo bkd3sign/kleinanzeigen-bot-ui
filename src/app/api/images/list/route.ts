@@ -9,18 +9,18 @@ export async function GET(request: NextRequest) {
   try {
     const user = await getCurrentUser(request);
     if (!user) {
-      return NextResponse.json({ detail: 'Authentication required' }, { status: 401 });
+      return NextResponse.json({ detail: 'Anmeldung erforderlich' }, { status: 401 });
     }
 
     const { searchParams } = new URL(request.url);
     const file = searchParams.get('file');
     if (!file) {
-      return NextResponse.json({ detail: 'file parameter required' }, { status: 400 });
+      return NextResponse.json({ detail: 'Parameter „file“ erforderlich' }, { status: 400 });
     }
 
     const result = await findAdByFile(file, user.workspace);
     if (!result) {
-      return NextResponse.json({ detail: `Ad file ${file} not found` }, { status: 404 });
+      return NextResponse.json({ detail: `Anzeigendatei ${file} nicht gefunden` }, { status: 404 });
     }
 
     const { path: filePath, ad } = result;

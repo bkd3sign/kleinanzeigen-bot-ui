@@ -1,0 +1,26 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-width: 0;
+  margin: 0 auto;
+}
+
+.subpage {
+  max-width: var(--subpage-max-width);
+}
+
+.wide {
+  max-width: var(--wide-page-max-width);
+}
+
+/* Blocks below the page head: 64px apart, 48px on phones */
+.sections {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-16);
+
+  @media (max-width: 560px) {
+    gap: var(--space-12);
+  }
+}

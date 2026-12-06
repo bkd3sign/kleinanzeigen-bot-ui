@@ -1,4 +1,4 @@
-/* Category Picker - matches legacy categoryPicker styles */
+/* Category Picker: the field and the „Kategorie wählen“ dialog */
 
 .wrapper {
   position: relative;
@@ -6,66 +6,171 @@
 
 .inputWrap {
   position: relative;
+  cursor: pointer;
+}
+
+/* The text ends before the chevron instead of running under it (class pair: wins over the Input's own padding). */
+.inputWrap .categoryInput {
+  padding-right: var(--space-10);
+  text-overflow: ellipsis;
 }
 
 .chevron {
   position: absolute;
   right: var(--space-3);
-  bottom: 10px;
+  bottom: calc(var(--control-height) / 2);
+  transform: translateY(50%);
   pointer-events: none;
   color: var(--text-muted);
   display: block;
 }
 
-
-.dropdown {
-  position: absolute;
-  top: calc(100% - 7px);
-  left: 0;
-  right: 0;
-  margin-top: var(--space-1);
-  background: var(--bg-elevated);
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-lg);
-  max-height: 300px;
-  overflow-y: auto;
-  z-index: var(--z-dropdown);
-}
-
-.group {
-  position: relative;
-}
-
-.groupLabel {
-  padding: var(--space-2) var(--space-3);
-  font-size: var(--font-size-xs);
-  font-weight: var(--font-semibold);
-  color: var(--text-muted);
-  text-transform: uppercase;
-  letter-spacing: var(--tracking-normal);
-  background: var(--bg-tertiary);
-  border-bottom: 1px solid var(--border-color);
-  position: sticky;
-  top: 0;
-  z-index: var(--z-local-1);
-}
-
-
-.item {
+/* Header row: icon tile + title block left, search + close right. */
+.header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  width: 100%;
-  text-align: left;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  padding: var(--space-5) var(--space-8);
+  border-bottom: 1px solid var(--border-color);
+  flex-shrink: 0;
+}
+
+.headerTitleBlock {
+  min-width: 0;
+}
+
+.headerTitle {
+  margin: 0;
+  font-size: var(--font-size-base);
+  font-weight: var(--font-semibold);
+  letter-spacing: var(--tracking-display);
+  color: var(--text-primary);
+}
+
+.headerSubtitle {
+  margin: var(--space-0-5) 0 0;
+  font-size: var(--font-size-xs);
+  color: var(--text-muted);
+}
+
+.headerActions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.search {
+  width: 18rem;
+}
+
+/* Body of the shared Modal (sheet): suggestion row, then the columns (or the search results). */
+.content {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+.suggestion {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  flex-shrink: 0;
+  padding: var(--space-2-5) var(--space-8);
+  background: var(--bg-tertiary);
+  border-bottom: 1px solid var(--border-color);
+  font-size: var(--font-size-xs);
+}
+
+.suggestionPath {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.suggestionStep {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.suggestionDot {
+  flex-shrink: 0;
+  width: var(--space-2);
+  height: var(--space-2);
+  border-radius: var(--radius-full);
+  background: var(--accent);
+}
+
+.suggestionLabel {
+  color: var(--text-secondary);
+}
+
+.suggestionName {
+  color: var(--text-primary);
+  font-weight: var(--font-medium);
+}
+
+.suggestionLast {
+  color: var(--text-primary);
+  font-weight: var(--font-semibold);
+}
+
+.suggestionSep {
+  color: var(--text-muted);
+}
+
+.suggestionApply {
+  flex-shrink: 0;
+}
+
+/* Path of the entered levels with a back step; only where columns are hidden (tablet, phone). */
+.crumbBar {
+  display: none;
+  align-items: center;
+  gap: var(--space-1);
+  flex-shrink: 0;
   padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--border-color);
+  overflow-x: auto;
+  color: var(--text-muted);
+}
+
+.crumbBack {
+  flex-shrink: 0;
+  margin-right: var(--space-1);
+}
+
+.crumbItem {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: var(--space-0-5);
+}
+
+.crumb,
+.crumbCurrent {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--space-9);
+  padding: 0 var(--space-2-5);
+  border-radius: var(--radius-full);
+  font-family: inherit;
+  font-size: var(--font-size-sm-minus);
+  font-weight: var(--font-semibold);
+  white-space: nowrap;
+}
+
+.crumb {
   background: transparent;
   border: none;
   color: var(--text-secondary);
-  font-size: var(--font-size-sm);
-  font-family: inherit;
   cursor: pointer;
-  transition: background var(--transition-fast);
 
   &:hover {
     background: var(--bg-hover);
@@ -73,57 +178,369 @@
   }
 }
 
-.itemHighlighted {
-  composes: item;
-  background: var(--bg-hover);
+.crumbCurrent {
+  background: var(--bg-active);
   color: var(--text-primary);
 }
 
-.itemSelected {
-  composes: item;
+/* One pixel gap on the border colour draws the dividers between the visible columns. */
+.columns {
+  display: flex;
+  gap: var(--space-px);
+  height: 30rem;
+  max-height: 60vh;
+  background: var(--border-color);
+  overflow: hidden;
+}
+
+/* The first columns are tinted with the page colour (40 %, then 20 %); the last one stays white.
+   Side padding + the rows' 14px inner padding = the header's 32px inset, so title, column titles and row text align. */
+.column {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-3) var(--space-4-5);
+  background: var(--bg-elevated);
+
+  &:nth-child(1) {
+    background: color-mix(in srgb, var(--bg-field) 40%, var(--bg-elevated));
+  }
+
+  &:nth-child(2),
+  &:nth-child(3) {
+    background: color-mix(in srgb, var(--bg-field) 20%, var(--bg-elevated));
+  }
+}
+
+.columnTitle {
+  margin-bottom: var(--space-1);
+  padding: var(--space-1-5) var(--space-3-5);
+  color: var(--text-muted);
+  font-size: var(--font-size-xs-plus);
+  font-weight: var(--font-medium);
+  letter-spacing: var(--tracking-normal);
+  text-transform: uppercase;
+}
+
+.columnList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: var(--space-1);
+}
+
+.option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  width: 100%;
+  /* Roomier hover area (12px × 14px padding, 40px minimum height) */
+  min-height: var(--space-10);
+  padding: var(--space-3) var(--space-3-5);
+  text-align: left;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-lg);
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: var(--font-size-xs);
+  cursor: pointer;
+  transition: background var(--transition-fast), color var(--transition-fast);
+
+  &:hover {
+    background: var(--bg-hover);
+    color: var(--text-primary);
+  }
+}
+
+/* A level on the shown path: grey row, accent text, count and chevron. */
+.optionActive {
+  composes: option;
   background: var(--bg-active);
   color: var(--text-primary);
   font-weight: var(--font-semibold);
+
+  &:hover {
+    background: var(--bg-active);
+  }
 }
 
-.itemSelectedHighlighted {
-  composes: item;
-  background: var(--bg-active);
-  color: var(--text-primary);
+/* The pending leaf: accent row with border and a check mark. */
+.optionLeafActive {
+  composes: option;
+  background: var(--accent-muted);
+  border-color: var(--accent-border);
+  color: var(--accent);
   font-weight: var(--font-semibold);
+
+  &:hover {
+    background: var(--accent-muted);
+    color: var(--accent);
+  }
 }
 
-
-.itemName {
+.optionName {
   flex: 1;
   min-width: 0;
 }
 
-.itemId {
-  font-size: var(--font-size-xs);
+.optionLabel {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex: 1;
+  min-width: 0;
+}
+
+.optionIcon {
+  flex-shrink: 0;
   color: var(--text-muted);
-  margin-left: var(--space-2);
+}
+
+.option:hover .optionIcon {
+  color: var(--text-secondary);
+}
+
+.optionActive .optionIcon,
+.optionLeafActive .optionIcon {
+  color: var(--accent);
+}
+
+.optionActive .optionName {
+  color: var(--accent);
+}
+
+.optionMeta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
   flex-shrink: 0;
 }
 
+.optionCount {
+  padding: var(--space-0-5) var(--space-2);
+  border-radius: var(--radius-full);
+  background: var(--bg-active);
+  color: var(--text-muted);
+  font-size: var(--font-size-xs-plus);
+  font-weight: var(--font-medium);
+}
+
+.optionActive .optionCount {
+  background: var(--accent-muted);
+  color: var(--accent);
+}
+
+.optionChevron {
+  color: var(--text-muted);
+}
+
+.option:hover .optionChevron {
+  color: var(--text-secondary);
+}
+
+.optionActive .optionChevron {
+  color: var(--accent);
+}
+
+.optionIconActive {
+  flex-shrink: 0;
+  color: var(--accent);
+}
+
+/* Search: results grouped by top-level category (left), the path of the highlighted one as columns (right).
+   The result list takes one column's width and the tree three, so every column keeps its normal (¼) width. */
+.columnSearch {
+  flex: 0 0 calc((100% - 3 * var(--space-px)) / 4);
+}
+
+.searchTree {
+  display: flex;
+  flex: 1 1 0;
+  min-width: 0;
+  gap: var(--space-px);
+  background: var(--border-color);
+}
+
+.hitGroup {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-0-5);
+}
+
+.hitGroup + .hitGroup {
+  margin-top: var(--space-2);
+}
+
+.groupHeader {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3-5) var(--space-1);
+  color: var(--text-secondary);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-semibold);
+}
+
+.groupCount {
+  color: var(--text-muted);
+}
+
+.hitText {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-0-5);
+  flex: 1;
+  min-width: 0;
+}
+
+.hitName {
+  color: var(--text-primary);
+  font-size: var(--font-size-sm-minus);
+  font-weight: var(--font-semibold);
+}
+
+.optionLeafActive .hitName {
+  color: var(--accent);
+}
+
+.hitPath {
+  color: var(--text-muted);
+  font-size: var(--font-size-xs-plus);
+  font-weight: var(--font-normal);
+}
+
+/* The query's occurrences inside names and paths */
+.match {
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+}
+
+/* The result the arrow keys stand on (the search field keeps the focus). */
+.optionHighlight {
+  composes: option;
+  background: var(--bg-active);
+  border-color: var(--border-color-hover);
+
+  &:hover {
+    background: var(--bg-active);
+  }
+}
+
+.footerHint {
+  margin-right: auto;
+  color: var(--text-muted);
+  font-size: var(--font-size-xs-plus);
+}
+
+/* Hints inside a column or the result list: left-aligned with the rows' text */
 .empty {
+  padding: var(--space-3) var(--space-3-5);
+  color: var(--text-muted);
+  font-size: var(--font-size-xs);
+}
+
+.notice {
   padding: var(--space-4);
   text-align: center;
   color: var(--text-muted);
   font-size: var(--font-size-sm);
 }
 
+/* Tablet and phone (≤960px): two panes instead of four columns, the level you are in (left) and its children (right). */
+@media (max-width: 960px) {
+  .crumbBar {
+    display: flex;
+  }
+
+  .columnHideNarrow {
+    display: none;
+  }
+
+  .column.paneLeft {
+    flex: 0 0 38%;
+    background: color-mix(in srgb, var(--bg-field) 40%, var(--bg-elevated));
+  }
+
+  .column.paneRight {
+    flex: 1 1 0;
+    background: var(--bg-elevated);
+  }
+
+  /* Names wrap between words only; the row grows to the longest word instead of running under the count. */
+  .optionLabel,
+  .optionName {
+    min-width: min-content;
+    overflow-wrap: normal;
+    word-break: normal;
+    hyphens: manual;
+  }
+
+  .searchTree {
+    display: none;
+  }
+
+  .columnSearch {
+    flex: 1 1 auto;
+  }
+}
+
 @media (max-width: 767px) {
-  .dropdown {
-    max-height: 50vh;
+  .header {
+    padding: var(--space-4);
   }
 
-  .item {
-    min-height: 44px;
-    padding: var(--space-3);
+  .headerActions {
+    width: 100%;
   }
 
-  .itemId {
+  .search {
+    flex: 1;
+    width: auto;
+  }
+
+  .suggestion {
+    padding: var(--space-2-5) var(--space-4);
+  }
+
+  .columns {
+    flex: 1;
+    height: auto;
+    max-height: none;
+  }
+
+  /* Header inset is 16px here: 2px + the rows' 14px keeps row text aligned with the title */
+  .column {
+    padding-left: var(--space-0-5);
+    padding-right: var(--space-0-5);
+  }
+
+  .option {
+    min-height: var(--space-11);
+  }
+}
+
+/* Phone: one column at full width, the level you are in; the crumbs above lead back. */
+@media (max-width: 560px) {
+  .columnHidePhone {
+    display: none;
+  }
+
+  .column.paneLeft,
+  .column.paneRight {
+    flex: 1 1 0;
+  }
+}
+
+@media (max-width: 767px), (hover: none) {
+  .footerHint {
     display: none;
   }
 }

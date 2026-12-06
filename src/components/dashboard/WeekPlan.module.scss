@@ -1,0 +1,97 @@
+.band {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: var(--space-2-5);
+  // Room for the ring of today's box: the row clips its overflow.
+  padding: var(--space-0-5);
+}
+
+.day {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  min-height: 96px;
+  padding: var(--space-3-5);
+  background: var(--bg-field);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-2xl);
+}
+
+.today {
+  border-color: var(--accent);
+  box-shadow: var(--ring-accent);
+}
+
+.dayHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.dayName {
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-semibold);
+  color: var(--text-muted);
+}
+
+.dayDate {
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-extrabold);
+  color: var(--text-primary);
+}
+
+.chips {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+/* A day with events is a button: same box, button reset, hover/focus like a card */
+.dayButton {
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color var(--transition-fast);
+
+  @media (hover: hover) {
+    &:hover {
+      border-color: var(--border-color-hover);
+    }
+  }
+
+  &:focus-visible {
+    outline: none;
+    box-shadow: var(--shadow-accent);
+  }
+}
+
+// Seven columns only where a day fits its longest chip on one line (~130 px); below that two rows of four.
+@media (max-width: 1279px) {
+  .band {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+// Phones: the days sit in one row that scrolls sideways instead of stacking into a tall block.
+@media (max-width: 560px) {
+  .band {
+    display: flex;
+    scrollbar-width: none;
+
+    &::-webkit-scrollbar {
+      display: none;
+    }
+  }
+
+  // Each day is as wide as its longest chip (at least 120 px), so the chips stay on one line.
+  .day {
+    flex: 0 0 auto;
+    min-width: var(--size-120);
+    padding: var(--space-3);
+  }
+}

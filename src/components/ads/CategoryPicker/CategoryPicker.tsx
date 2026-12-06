@@ -1,37 +1,53 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Input } from '@/components/ui';
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Input, Modal, UiIcon } from '@/components/ui';
+import { loadCatalog } from '@/lib/ads/category-attributes-client';
+import { categoryLabel } from '@/lib/ads/category-path';
+import {
+  buildPickerCatalog,
+  INITIAL_PICKER_STATE,
+  pickerColumns,
+  pickerKey,
+  pickerSuggestion,
+  pickerSearch,
+  searchNav,
+  reducePicker,
+  resolveOpenRequest,
+  type PickerAction,
+  type PickerCatalog,
+  type PickerState,
+} from '@/lib/ads/category-picker';
+import { CategoryPickerFooter, CategoryPickerHeader, CategoryPickerNotice, CategoryPickerPanel, hitId } from './CategoryPickerPanel';
 import styles from './CategoryPicker.module.scss';
-
-interface Category {
-  id: string;
-  name: string;
-  group?: string;
-}
 
 interface CategoryPickerProps {
   value: string;
   onChange: (value: string) => void;
   label?: ReactNode;
   disabled?: boolean;
+  /** ID prefix of the level to open (e.g. where the AI walk stopped, or a suggestion chip's level). */
+  startAt?: string;
+  /** Changes with every request to open at `startAt`, so the same level can be asked for twice. */
+  startAtSignal?: number;
+  /** The request came from the user (chip click), so the focus moves into the dialog; automatic opens keep it. */
+  startAtFocus?: boolean;
 }
 
-let categoriesCache: Category[] | null = null;
+type LoadState = 'idle' | 'loading' | 'error';
 
-async function loadCategories(): Promise<Category[]> {
-  if (categoriesCache) return categoriesCache;
+const MODAL_MAX_WIDTH = 1024;
+
+let catalogCache: PickerCatalog | null = null;
+
+// A failed load is not cached: the next open tries again.
+async function loadPickerCatalog(): Promise<PickerCatalog | null> {
+  if (catalogCache) return catalogCache;
   try {
-    const res = await fetch('/data/category_attributes.json');
-    const data = await res.json() as { categories: Record<string, { category_name: string; group: string }> };
-    categoriesCache = Object.entries(data.categories).map(([id, entry]) => ({
-      id,
-      name: entry.category_name,
-      group: entry.group,
-    }));
-    return categoriesCache;
+    catalogCache = buildPickerCatalog((await loadCatalog()).categories);
+    return catalogCache;
   } catch {
-    return [];
+    return null;
   }
 }
 
@@ -40,205 +56,208 @@ export function CategoryPicker({
   onChange,
   label = 'Kategorie',
   disabled = false,
+  startAt,
+  startAtSignal,
+  startAtFocus = false,
 }: CategoryPickerProps) {
-  const [categories, setCategories] = useState<Category[]>([]);
-  const [search, setSearch] = useState('');
+  const [catalog, setCatalog] = useState<PickerCatalog | null>(catalogCache);
+  const [state, setState] = useState<PickerState>(INITIAL_PICKER_STATE);
   const [isOpen, setIsOpen] = useState(false);
-  const [highlightIndex, setHighlightIndex] = useState(-1);
-  const wrapperRef = useRef<HTMLDivElement>(null);
-  const dropdownRef = useRef<HTMLDivElement>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
+  const [load, setLoad] = useState<LoadState>('idle');
+  // Level a suggestion (AI, chip) asked for; null when the user opened the dialog himself.
+  const [suggestedAt, setSuggestedAt] = useState<string | null>(null);
+  const [highlight, setHighlight] = useState<string | null>(null);
+  const listboxId = useId();
+  const [focusOnOpen, setFocusOnOpen] = useState(true);
+  const contentRef = useRef<HTMLDivElement>(null);
+  const lastRequest = useRef({ at: '', suggested: false });
+  const handledSignal = useRef<number | undefined>(startAtSignal);
 
   useEffect(() => {
-    loadCategories().then(setCategories);
+    loadPickerCatalog().then((c) => { if (c) setCatalog(c); });
   }, []);
 
-  // Resolve current value to display text
-  const displayValue = useMemo(() => {
-    if (!value) return '';
-    const cat = categories.find((c) => c.id === value);
-    if (!cat) return value;
-    return `${cat.name}  (${cat.id})`;
-  }, [value, categories]);
-
-  const filtered = useMemo(() => {
-    const q = search.toLowerCase().trim();
-    if (!q) return categories;
-    return categories.filter((c) => c.name.toLowerCase().includes(q) || c.id.toLowerCase().includes(q));
-  }, [categories, search]);
-
-  const handleSelect = useCallback(
-    (cat: Category) => {
-      onChange(cat.id);
-      setSearch('');
-      setIsOpen(false);
-      setHighlightIndex(-1);
-      inputRef.current?.blur();
-    },
-    [onChange],
+  const act = useCallback(
+    (action: PickerAction) => { if (catalog) setState((s) => reducePicker(catalog, s, action)); },
+    [catalog],
   );
 
-  const handleInputFocus = useCallback(async () => {
-    if (categories.length === 0) {
-      const cats = await loadCategories();
-      setCategories(cats);
-    }
+  // Opens at a level; without a catalog (load failed or still running) it loads it first and says so.
+  // `moveFocus`: the user asked for it (click, Enter, chip, retry), so the focus goes into the dialog.
+  const openAt = useCallback((at: string, moveFocus: boolean, suggested = false) => {
+    lastRequest.current = { at, suggested };
+    setFocusOnOpen(moveFocus);
+    setSuggestedAt(suggested ? at : null);
     setIsOpen(true);
-  }, [categories.length]);
-
-  const handleInputChange = useCallback(
-    (e: React.ChangeEvent<HTMLInputElement>) => {
-      setSearch(e.target.value);
-      // Clear selection when user types
-      if (value) onChange('');
-      if (!isOpen) setIsOpen(true);
-      setHighlightIndex(-1);
-    },
-    [value, onChange, isOpen],
-  );
-
-  const handleKeyDown = useCallback(
-    (e: React.KeyboardEvent) => {
-      if (!isOpen) {
-        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-          setIsOpen(true);
-          e.preventDefault();
-        }
-        if ((e.key === 'Backspace' || e.key === 'Delete') && value) {
-          e.preventDefault();
-          onChange('');
-          setSearch('');
-          setIsOpen(true);
-        }
+    if (catalog) {
+      setState((s) => reducePicker(catalog, s, { type: 'open', at }));
+      return;
+    }
+    setLoad('loading');
+    loadPickerCatalog().then((loaded) => {
+      if (!loaded) {
+        setLoad('error');
         return;
       }
+      setCatalog(loaded);
+      setState((s) => reducePicker(loaded, s, { type: 'open', at }));
+      setLoad('idle');
+    });
+  }, [catalog]);
 
-      switch (e.key) {
-        case 'ArrowDown':
-          e.preventDefault();
-          setHighlightIndex((prev) => Math.min(prev + 1, filtered.length - 1));
-          break;
-        case 'ArrowUp':
-          e.preventDefault();
-          setHighlightIndex((prev) => Math.max(prev - 1, 0));
-          break;
-        case 'Enter':
-          e.preventDefault();
-          if (highlightIndex >= 0 && highlightIndex < filtered.length) {
-            handleSelect(filtered[highlightIndex]);
-          }
-          break;
-        case 'Escape':
-          e.preventDefault();
-          setIsOpen(false);
-          break;
-      }
-    },
-    [isOpen, value, onChange, filtered, highlightIndex, handleSelect],
+  // The modal restores the focus to the field and closes on ESC and on a click beside the dialog.
+  const close = useCallback(() => setIsOpen(false), []);
+
+  // A new request to open at a level (failed AI walk, suggestion chip); never resets an open dialog.
+  useEffect(() => {
+    if (disabled || startAt === undefined) return;
+    const request = resolveOpenRequest(startAtSignal, handledSignal.current, isOpen);
+    handledSignal.current = request.handled;
+    if (request.open) openAt(startAt, startAtFocus, true);
+  }, [disabled, startAt, startAtSignal, startAtFocus, isOpen, openAt]);
+
+  // Resolve current value to display text; a level the catalog lacks shows under its known parent. The raw
+  // id stays out of the visible text (the ellipsis would cut it first) and goes into the tooltip.
+  const displayValue = useMemo(() => {
+    if (!value) return '';
+    return categoryLabel(value, (id) => catalog?.categories[id]?.category_name) || value;
+  }, [value, catalog]);
+
+  const columns = useMemo(() => (catalog ? pickerColumns(catalog, state) : []), [catalog, state]);
+  // The search runs over the whole catalog, whatever level is shown behind it.
+  const search = useMemo(() => (catalog ? pickerSearch(catalog, state.query) : null), [catalog, state.query]);
+  // The highlighted result: the arrow keys' / last click's, else the first one.
+  const activeLeaf = search ? (highlight ?? search.flat[0]?.leaf ?? null) : null;
+  // The path of the highlighted result as level columns (the chosen one when nothing is highlighted).
+  const pathColumns = useMemo(() => {
+    const leaf = activeLeaf ?? (search ? state.pending : null);
+    if (!catalog || !leaf) return [];
+    return pickerColumns(catalog, { within: leaf.split('/').slice(0, -1).join('/'), pending: leaf, query: '' });
+  }, [catalog, search, activeLeaf, state.pending]);
+  const suggestion = useMemo(
+    () => (catalog && suggestedAt !== null ? pickerSuggestion(catalog, suggestedAt) : null),
+    [catalog, suggestedAt],
   );
 
-  // Scroll highlighted item into view
-  useEffect(() => {
-    if (highlightIndex >= 0 && dropdownRef.current) {
-      const items = dropdownRef.current.querySelectorAll('[data-index]');
-      const target = items[highlightIndex];
-      if (target) {
-        target.scrollIntoView({ block: 'nearest' });
-      }
-    }
-  }, [highlightIndex]);
-
-  // Close on outside click
+  // The path, the pending leaf and the highlighted result stay in view in their (possibly long) lists.
   useEffect(() => {
     if (!isOpen) return;
-    const handleClick = (e: MouseEvent) => {
-      if (wrapperRef.current && !wrapperRef.current.contains(e.target as Node)) {
-        setIsOpen(false);
-      }
-    };
-    document.addEventListener('mousedown', handleClick);
-    return () => document.removeEventListener('mousedown', handleClick);
-  }, [isOpen]);
+    contentRef.current?.querySelectorAll('[data-active="true"], [data-highlight="true"]').forEach((el) => el.scrollIntoView?.({ block: 'nearest' }));
+  }, [isOpen, columns, pathColumns, activeLeaf]);
 
-  // Group categories so each group gets its own container for sticky headers
-  const grouped = useMemo(() => {
-    const groups: Array<{ group: string | null; items: Array<{ cat: Category; globalIndex: number }> }> = [];
-    let currentGroup: string | null = null;
+  const onSearch = (query: string) => {
+    setHighlight(null);
+    act({ type: 'search', query });
+  };
 
-    filtered.forEach((cat, i) => {
-      const g = cat.group ?? null;
-      if (g !== currentGroup || groups.length === 0) {
-        groups.push({ group: g, items: [] });
-        currentGroup = g;
+  // A result clicked in the list or in the path: it becomes the highlighted and the pending one.
+  const onSelect = (leaf: string) => {
+    setHighlight(leaf);
+    act({ type: 'select', leaf });
+  };
+
+  const apply = (leaf: string | null) => {
+    if (!leaf) return;
+    onChange(leaf);
+    close();
+  };
+
+  // React bubbles key events of the portal'd dialog up to this wrapper too (Escape is the modal's job).
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === 'Escape') return;
+    const onInput = (e.target as HTMLElement).tagName === 'INPUT';
+    // With results shown the search field walks them: arrows move the highlight, Enter marks, then applies.
+    if (isOpen && search && onInput) {
+      const nav = searchNav(e.key, { flat: search.flat.map((h) => h.leaf), active: activeLeaf, pending: state.pending });
+      if (nav.prevent) {
+        e.preventDefault();
+        setHighlight(nav.active);
+        if (nav.action === 'select' && nav.active) act({ type: 'select', leaf: nav.active });
+        else if (nav.action === 'apply') apply(state.pending);
+        return;
       }
-      groups[groups.length - 1].items.push({ cat, globalIndex: i });
+    }
+    const { action, prevent } = pickerKey(e.key, {
+      isOpen,
+      hasValue: value !== '',
+      hasPending: state.pending !== null,
+      onInput,
     });
+    if (prevent) e.preventDefault();
+    if (action === 'open') openAt(value, true);
+    else if (action === 'clear') onChange('');
+    else if (action === 'apply') apply(state.pending);
+  };
 
-    return groups;
-  }, [filtered]);
+  const status = !catalog ? (load === 'error' ? 'error' : 'loading') : 'ready';
 
   return (
-    <div className={styles.wrapper} ref={wrapperRef}>
+    <div className={styles.wrapper} onKeyDown={handleKeyDown}>
       <div className={styles.inputWrap}>
         <Input
-          ref={inputRef}
           label={label}
-          placeholder="Kategorie suchen…"
-          value={isOpen ? search : displayValue}
-          onChange={handleInputChange}
-          onFocus={disabled ? undefined : handleInputFocus}
-          onKeyDown={handleKeyDown}
+          placeholder="Kategorie wählen…"
+          value={displayValue}
+          title={value && displayValue !== value ? value : undefined}
+          className={styles.categoryInput}
+          readOnly
+          onClick={disabled || isOpen ? undefined : () => openAt(value, true)}
           autoComplete="off"
           disabled={disabled}
         />
-        <svg className={styles.chevron} width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-          <polyline points="6 9 12 15 18 9" />
-        </svg>
+        <UiIcon name="caretDownPoly" size={12} className={styles.chevron} />
       </div>
 
-      {isOpen && (
-        <div className={styles.dropdown} ref={dropdownRef} role="listbox">
-          {filtered.length === 0 ? (
-            <div className={styles.empty}>Keine Kategorien gefunden.</div>
-          ) : (
-            grouped.map((group, gi) => (
-              <div key={gi} className={styles.group}>
-                {group.group && (
-                  <div className={styles.groupLabel}>{group.group}</div>
-                )}
-                {group.items.map(({ cat, globalIndex: i }) => {
-                  let itemClass = styles.item;
-                  if (cat.id === value) itemClass = styles.itemSelected;
-                  if (i === highlightIndex) {
-                    itemClass = cat.id === value ? styles.itemSelectedHighlighted : styles.itemHighlighted;
-                  }
-
-                  return (
-                    <button
-                      key={cat.id}
-                      type="button"
-                      className={itemClass}
-                      data-index={i}
-                      role="option"
-                      aria-selected={cat.id === value}
-                      onMouseDown={(e) => {
-                        e.preventDefault();
-                        handleSelect(cat);
-                      }}
-                      onMouseEnter={() => setHighlightIndex(i)}
-                    >
-                      <span className={styles.itemName}>
-                        {cat.name}
-                      </span>
-                      <span className={styles.itemId}>{cat.id}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            ))
-          )}
-        </div>
-      )}
+      <Modal
+        open={isOpen}
+        onClose={close}
+        title="Kategorie wählen"
+        maxWidth={MODAL_MAX_WIDTH}
+        fullScreenMobile
+        autoFocus={focusOnOpen}
+        sheet
+        header={(
+          <CategoryPickerHeader
+            query={state.query}
+            searchDisabled={!catalog}
+            listboxId={search && search.flat.length > 0 ? listboxId : undefined}
+            activeOptionId={search && activeLeaf ? hitId(listboxId, activeLeaf) : undefined}
+            onSearch={onSearch}
+            onClose={close}
+          />
+        )}
+        footer={(
+          <CategoryPickerFooter
+            status={status}
+            canApply={state.pending !== null}
+            searching={search !== null}
+            onApply={() => apply(state.pending)}
+            onRetry={() => openAt(lastRequest.current.at, true, lastRequest.current.suggested)}
+            onCancel={close}
+          />
+        )}
+      >
+        {catalog ? (
+          <CategoryPickerPanel
+            ref={contentRef}
+            columns={columns}
+            search={search}
+            activeLeaf={activeLeaf}
+            pending={state.pending}
+            listboxId={listboxId}
+            pathColumns={pathColumns}
+            suggestion={suggestion}
+            canGoBack={state.within !== '' || state.query !== ''}
+            onEnter={(prefix) => { setHighlight(null); act({ type: 'enter', prefix }); }}
+            onPickLeaf={(leaf) => (search ? onSelect(leaf) : act({ type: 'open', at: leaf }))}
+            onSelect={onSelect}
+            onBack={() => { setHighlight(null); act({ type: 'back' }); }}
+            onApplySuggestion={apply}
+          />
+        ) : (
+          <CategoryPickerNotice status={status === 'error' ? 'error' : 'loading'} />
+        )}
+      </Modal>
     </div>
   );
 }

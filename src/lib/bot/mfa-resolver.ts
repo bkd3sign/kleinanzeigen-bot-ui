@@ -10,6 +10,7 @@ import {
   type CdpClient,
   createCdpClient,
   cdpHttpGet,
+  findFreePort,
   waitForCdp,
   waitForCondition,
   sleep,
@@ -18,13 +19,12 @@ import { STEALTH_ARGS, injectStealthScript } from '@/lib/browser/stealth';
 import {
   LOGIN_URL,
   MFA_CODE_INPUT_SELECTOR,
+  requestSmsCodeIfNeeded,
   dismissConsentBanner,
   fillLoginForm,
   fillInput,
   detectLoginState,
 } from '@/lib/browser/login';
-
-const CDP_PORT = 9222;
 
 
 interface MfaSession {
@@ -39,6 +39,10 @@ interface MfaSession {
 const globalMfa = globalThis as unknown as { __mfaSessions?: Map<string, MfaSession> };
 if (!globalMfa.__mfaSessions) globalMfa.__mfaSessions = new Map();
 const mfaSessions = globalMfa.__mfaSessions;
+
+// Returned when "Code senden" was only clicked on submit: the code the user typed
+// predates the SMS, so ask for the one that is now on its way.
+const SMS_REQUESTED_ERROR = 'Die SMS wurde gerade erst angefordert – bitte den neuen Code eingeben.';
 
 const SESSION_TTL = 5 * 60 * 1000;
 
@@ -87,26 +91,28 @@ export async function prepareMfaSession(
   await ensureProfileFreeForLaunch(workspace, { fullWipe: true });
 
   const browserBin = detectBrowserBin();
+  // Own debugging port per session: a fixed one would let a second user's login attach to the first user's browser.
+  const cdpPort = await findFreePort();
 
   const proc = spawn(browserBin, [
     ...STEALTH_ARGS,
     '--headless=new',
     '--no-sandbox',
     '--disable-gpu',
-    `--remote-debugging-port=${CDP_PORT}`,
+    `--remote-debugging-port=${cdpPort}`,
     '--remote-debugging-address=127.0.0.1',
     `--user-data-dir=${profileDir}`,
     'about:blank',
   ], { stdio: ['ignore', 'pipe', 'pipe'] });
 
   try {
-    await waitForCdp(CDP_PORT, 15000);
+    await waitForCdp(cdpPort, 15000);
 
-    const targets = await cdpHttpGet<{ id: string; url: string; type: string; webSocketDebuggerUrl?: string }[]>(CDP_PORT, '/json');
+    const targets = await cdpHttpGet<{ id: string; url: string; type: string; webSocketDebuggerUrl?: string }[]>(cdpPort, '/json');
     const page = targets.find(t => t.type === 'page');
     if (!page) throw new Error('Kein Browser-Tab gefunden');
 
-    const ws = new WebSocket(page.webSocketDebuggerUrl || `ws://127.0.0.1:${CDP_PORT}/devtools/page/${page.id}`);
+    const ws = new WebSocket(page.webSocketDebuggerUrl || `ws://127.0.0.1:${cdpPort}/devtools/page/${page.id}`);
     await new Promise<void>((resolve, reject) => {
       ws.on('open', () => resolve());
       ws.on('error', reject);
@@ -135,6 +141,8 @@ export async function prepareMfaSession(
     const state = await detectLoginState(cdp);
 
     if (state === 'mfa') {
+      // Request the SMS now, so the code is on its way when the user is asked for it.
+      await requestSmsCodeIfNeeded(cdp);
       mfaSessions.set(jobId, { proc, ws, cdp, workspace, createdAt: Date.now() });
       return { success: true };
     }
@@ -171,6 +179,8 @@ export async function submitMfaCode(
     const codeFilled = await fillInput(cdp, smsCode, MFA_CODE_INPUT_SELECTOR);
 
     if (!codeFilled) {
+      // Still on the request stage: the entered code cannot be valid — request one now.
+      if (await requestSmsCodeIfNeeded(cdp)) return { success: false, error: SMS_REQUESTED_ERROR };
       return { success: false, error: 'Code-Eingabefeld nicht mehr gefunden. Bitte neu starten.' };
     }
 
@@ -193,10 +203,8 @@ export async function submitMfaCode(
 }
 
 /**
- * Submit MFA code via CDP into the Chrome that the bot opened.
- * Works for two cases:
- *  - Bot still running (status=running): Chrome is live, bot waits at ainput() → inject code + send \n to stdin
- *  - Bot crashed at MFA (status=mfa_required): Chrome was kept alive by runner → inject code, no stdin needed
+ * Submit MFA code via CDP into the Chrome the bot opened: while the bot runs (status=running) Chrome is live and the bot waits at ainput()
+ * → inject the code + send \n to stdin; after a crash at MFA (status=mfa_required) Chrome was kept alive by the runner → inject only.
  */
 export async function submitMfaToRunningBot(
   jobId: string,
@@ -227,11 +235,13 @@ export async function submitMfaToRunningBot(
 
     const cdp = createCdpClient(ws);
 
-    // Find and fill the MFA code input on the Kleinanzeigen page
     const codeFilled = await fillInput(cdp, smsCode, MFA_CODE_INPUT_SELECTOR);
 
     if (!codeFilled) {
+      // Still on the request stage (the runner's request missed): request a code now.
+      const requested = await requestSmsCodeIfNeeded(cdp);
       ws.close();
+      if (requested) return { success: false, error: SMS_REQUESTED_ERROR };
       return { success: false, error: 'Code-Eingabefeld nicht gefunden — Bot evtl. nicht auf MFA-Seite' };
     }
 

@@ -1,0 +1,20 @@
+.table {
+  min-width: 500px;
+  table-layout: fixed;
+}
+
+.colName {
+  width: 32%;
+}
+
+.colEmail {
+  width: 38%;
+}
+
+.colActions {
+  width: var(--table-actions-width);
+}
+
+@media (max-width: 767px) {
+  .table { min-width: 0; }
+}

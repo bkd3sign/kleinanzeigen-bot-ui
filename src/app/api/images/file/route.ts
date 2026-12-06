@@ -1,11 +1,11 @@
 import { handleApiError } from '@/lib/api/error-handler';
 import { NextRequest, NextResponse } from 'next/server';
-import { loadUsers, ensureJwtSecret, getUserWorkspace } from '@/lib/yaml/users';
-import { decodeJwt } from '@/lib/auth/jwt';
+import { getUserFromToken } from '@/lib/auth/middleware';
 import { ACCESS_COOKIE } from '@/lib/auth/cookies';
 import { validatePathWithin } from '@/lib/security/validation';
 import { ALLOWED_IMAGE_EXTENSIONS } from '@/lib/images/upload';
 import { toNFC } from '@/lib/images/normalize';
+import { getThumbnail, isThumbWidth, type ThumbWidth } from '@/lib/images/thumbnails';
 import { resolveExistingPath } from '@/lib/fs/resolve-path';
 import { readFile, stat } from 'fs';
 import { promisify } from 'util';
@@ -28,7 +28,7 @@ export async function GET(request: NextRequest) {
     const name = searchParams.get('name');
 
     if (!file || !name) {
-      return NextResponse.json({ detail: 'file and name parameters required' }, { status: 400 });
+      return NextResponse.json({ detail: 'Parameter „file“ und „name“ erforderlich' }, { status: 400 });
     }
 
     // Authenticate via httpOnly access cookie (sent automatically by browser with <img> requests)
@@ -39,19 +39,22 @@ export async function GET(request: NextRequest) {
       null;
 
     if (!jwtToken) {
-      return NextResponse.json({ detail: 'Authentication required' }, { status: 401 });
+      return NextResponse.json({ detail: 'Anmeldung erforderlich' }, { status: 401 });
     }
 
-    // loadUsers() has mtime-based in-memory cache — no disk I/O on cache hit
-    const data = loadUsers();
-    if (!data) {
-      return NextResponse.json({ detail: 'Setup required' }, { status: 401 });
-    }
+    // Live-user validation (existence + token_version) instead of trusting JWT claims
+    const ws = getUserFromToken(jwtToken).workspace;
 
-    const secret = ensureJwtSecret(data);
-    const payload = await decodeJwt(jwtToken, secret);
-    const userId = payload.sub as string;
-    const ws = getUserWorkspace(userId);
+    // Thumbnail width: validated only after authentication
+    const wParam = searchParams.get('w');
+    let width: ThumbWidth | null = null;
+    if (wParam !== null) {
+      const requested = Number(wParam);
+      if (!isThumbWidth(requested)) {
+        return NextResponse.json({ detail: '„w“ muss 160, 320 oder 640 sein' }, { status: 400 });
+      }
+      width = requested;
+    }
 
     // Derive adDir from the relative file path — no YAML parse needed
     const normalizedFile = toNFC(file);
@@ -64,29 +67,46 @@ export async function GET(request: NextRequest) {
 
     const ext = path.extname(nfcName).toLowerCase();
     if (!ALLOWED_IMAGE_EXTENSIONS.has(ext)) {
-      return NextResponse.json({ detail: `Image ${nfcName} not found` }, { status: 404 });
+      return NextResponse.json({ detail: `Bild ${nfcName} nicht gefunden` }, { status: 404 });
     }
 
     const resolvedPath = resolveExistingPath(imagePath);
     if (!resolvedPath) {
-      return NextResponse.json({ detail: `Image ${nfcName} not found` }, { status: 404 });
+      return NextResponse.json({ detail: `Bild ${nfcName} nicht gefunden` }, { status: 404 });
     }
 
-    // ETag from mtime+size — enables 304 on repeat visits
+    // ETag from mtime+size — enables 304 on repeat visits (thumbnails: per width; GIFs are never resized, so never per width)
     const fileStat = await statAsync(resolvedPath);
-    const etag = `"${fileStat.mtimeMs.toString(36)}-${fileStat.size.toString(36)}"`;
+    const baseTag = `${fileStat.mtimeMs.toString(36)}-${fileStat.size.toString(36)}`;
+    let etag = `"${baseTag}${width && ext !== '.gif' ? `-w${width}` : ''}"`;
 
     if (request.headers.get('if-none-match') === etag) {
       return new Response(null, { status: 304 });
     }
 
-    const content = await readFileAsync(resolvedPath);
-    const contentType = MIME_MAP[ext] ?? 'application/octet-stream';
+    let filePath = resolvedPath;
+    let contentType = MIME_MAP[ext] ?? 'application/octet-stream';
+    let cacheControl = 'private, max-age=3600';
+    if (width !== null) {
+      // Only after the auth + workspace checks above; cache lives in the user's workspace.
+      const thumb = await getThumbnail(ws, resolvedPath, width);
+      if (thumb.path !== resolvedPath) {
+        filePath = thumb.path;
+        contentType = thumb.mime;
+        cacheControl = 'private, max-age=86400';
+      } else {
+        // Fallback to the original (generation failed, or a GIF): never under the thumbnail ETag or the
+        // long cache time, so a later successful thumbnail replaces it on the next request.
+        etag = `"${baseTag}"`;
+      }
+    }
+
+    const content = await readFileAsync(filePath);
 
     return new Response(content, {
       headers: {
         'Content-Type': contentType,
-        'Cache-Control': 'private, max-age=3600',
+        'Cache-Control': cacheControl,
         'ETag': etag,
         'Last-Modified': new Date(fileStat.mtimeMs).toUTCString(),
       },

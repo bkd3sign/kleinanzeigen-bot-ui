@@ -1,27 +1,58 @@
-/* Collapsible section — shared by Account + Settings pages (same pattern as AdForm) */
+@use '../../../styles/mixins' as *;
+
+/* Collapsible section — accordion card (Account, Settings, device/notification sections) */
 .section {
-  border-bottom: 1px solid var(--border-color);
+  @include card-surface;
+}
+
+/* Framed sub-section inside another section */
+.sectionNested {
+  background: var(--bg-field);
+  border-radius: var(--radius-xl);
+  box-shadow: none;
+
+  .sectionHeader { padding: var(--space-3-5) var(--space-4); }
+  .sectionTitle { font-size: var(--font-size-sm); }
+  .sectionBody { padding: var(--space-3) var(--space-4) var(--space-4); }
 }
 
 .sectionHeader {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-3);
+  gap: var(--card-gap);
   width: 100%;
-  padding: var(--space-4) 0;
+  padding: var(--card-pad-y) var(--card-pad-x);
   background: none;
   border: none;
   cursor: pointer;
   font-family: inherit;
   text-align: left;
   color: var(--text-primary);
+  transition: background-color var(--transition-fast);
+
+  @media (hover: hover) {
+    &:hover {
+      background: var(--bg-hover);
+    }
+  }
+
+  &[aria-expanded='true'] {
+    border-bottom: 1px solid var(--border-color);
+  }
+}
+
+.sectionLead {
+  display: flex;
+  align-items: center;
+  gap: var(--card-gap);
+  min-width: 0;
 }
 
 .sectionTitleCol {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
+  gap: var(--space-0-5);
   // Allow the title/description to wrap instead of pushing the chevron out
   min-width: 0;
 }
@@ -29,23 +60,39 @@
 .sectionTitle {
   font-size: var(--font-size-base);
   font-weight: var(--font-semibold);
+  letter-spacing: var(--tracking-tight-display);
   color: var(--text-primary);
 }
 
 .sectionDesc {
-  font-size: var(--font-size-sm);
-  color: var(--text-muted);
-  font-weight: var(--font-normal);
+  @include text-desc;
 }
 
-.sectionChevron {
-  color: var(--text-muted);
-  transition: transform var(--transition-fast);
+.sectionTrail {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
   flex-shrink: 0;
 }
 
-.sectionChevronCollapsed {
-  transform: rotate(-90deg);
+.sectionMeta {
+  padding: var(--space-1) var(--space-2-5);
+  border-radius: var(--radius-full);
+  background: var(--bg-meta-pill);
+  color: var(--text-primary);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-medium);
+  white-space: nowrap;
+}
+
+.sectionChevron {
+  display: flex;
+  color: var(--text-secondary);
+  transition: transform var(--transition-medium);
+}
+
+.sectionChevronOpen {
+  transform: rotate(180deg);
 }
 
 .sectionBodyWrap {
@@ -60,12 +107,122 @@
 
 .sectionBody {
   overflow: hidden;
-  padding: 0 0 var(--space-5);
+  padding: var(--card-pad-y) var(--card-pad-x) var(--card-pad-x);
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
+  gap: var(--card-gap);
 }
 
 .sectionBodyWrapCollapsed .sectionBody {
+  padding-top: 0;
   padding-bottom: 0;
+}
+
+/* Editor card (ad form, bulk edit): token spacing on every width (beats the phone override below), field gap between the groups */
+.sectionForm {
+  .sectionHeader {
+    padding: var(--card-pad-y) var(--card-pad-x);
+
+    &:hover {
+      background: var(--bg-hover);
+    }
+  }
+
+  // Form variant: the chevron turns without a transition
+  .sectionChevron {
+    align-items: center;
+    flex-shrink: 0;
+    transition: none;
+  }
+
+  .sectionBody {
+    padding: var(--card-pad-y) var(--card-pad-x) var(--card-pad-x);
+    gap: var(--form-gap);
+  }
+
+  .sectionBodyWrapCollapsed .sectionBody {
+    padding-top: 0;
+    padding-bottom: 0;
+  }
+}
+
+/* Destructive card: red border (the icon tile switches to the danger tone) */
+.sectionDanger {
+  border-color: var(--red-500-translucent);
+}
+
+/* A section between fields (price comparison): framed by a line, no card */
+.sectionCompact {
+  background: none;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  overflow: visible;
+  border-top: 1px solid var(--border-color);
+
+  .sectionHeader {
+    padding: var(--space-3) 0;
+    border-bottom: none;
+
+    &:hover {
+      background: none;
+    }
+  }
+
+  .sectionBody {
+    padding: 0 0 var(--space-4);
+  }
+
+  .sectionBodyWrapCollapsed .sectionBody {
+    padding-bottom: 0;
+  }
+}
+
+.sectionTitleRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+  padding: 0 var(--space-1);
+}
+
+.toolbarInfo {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text-muted);
+  font-size: var(--font-size-xs);
+}
+
+.toolbarCount {
+  color: var(--text-primary);
+  font-weight: var(--font-medium);
+}
+
+@media (max-width: 560px) {
+  .sectionHeader {
+    padding: var(--space-4);
+  }
+
+  .sectionBody {
+    padding: var(--space-4);
+  }
+
+  .sectionMeta {
+    display: none;
+  }
+}
+
+@media (max-width: 767px) {
+  .sectionForm .sectionMeta {
+    display: none;
+  }
 }

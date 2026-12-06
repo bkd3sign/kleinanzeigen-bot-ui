@@ -15,7 +15,7 @@ export async function GET(
     const record = stats.ads[adId];
 
     if (!record) {
-      return NextResponse.json({ detail: 'No stats for this ad' }, { status: 404 });
+      return NextResponse.json({ detail: 'Keine Statistik für diese Anzeige' }, { status: 404 });
     }
 
     return NextResponse.json({ current: record.current, history: record.history });

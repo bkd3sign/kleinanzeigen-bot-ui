@@ -1,63 +1,40 @@
-.metaSection {
-  max-width: 680px;
-  margin: 0 auto var(--space-6);
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-lg);
-  background: var(--bg-tertiary);
-  overflow: hidden;
-}
+@use '../../styles/mixins' as *;
 
-.metaHeader {
-  padding: var(--space-4) var(--space-5);
-  border-bottom: 1px solid var(--border-color);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
+/* Template editor: head + meta card above the embedded ad form (inside a subpage PageContainer) */
 
-.metaBadge {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1-5);
-  font-size: var(--font-size-xs);
-  font-weight: var(--font-semibold);
-  text-transform: uppercase;
-  letter-spacing: var(--tracking-wide);
-  color: var(--accent);
-}
-
-.metaTitle {
-  font-size: var(--font-size-xl);
-  font-weight: var(--font-semibold);
-  color: var(--text-primary);
-  margin: 0;
+.metaCard {
+  @include card-surface;
 }
 
 .metaBody {
-  padding: var(--space-5);
+  padding: var(--space-6);
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
+  gap: var(--space-4-5);
 }
 
 .fieldset {
   border: 1px solid var(--border-color);
-  border-radius: var(--radius-md);
-  padding: var(--space-4);
+  border-radius: var(--radius-panel);
+  background: var(--bg-field);
+  padding: var(--space-4-5);
   margin: 0;
+  min-width: 0;
 }
 
 .legend {
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-semibold);
-  color: var(--text-primary);
-  padding: 0 var(--space-1);
+  font-size: var(--font-size-xs-plus);
+  font-weight: var(--font-bold);
+  letter-spacing: var(--tracking-normal);
+  text-transform: uppercase;
+  color: var(--text-muted);
+  padding: 0 var(--space-1-5);
 }
 
 .hint {
   font-size: var(--font-size-xs);
-  color: var(--text-secondary);
-  margin: 0 0 var(--space-3);
+  color: var(--text-muted);
+  margin: 0 0 var(--space-3-5);
 }
 
 .checkboxGrid {
@@ -69,24 +46,27 @@
 .checkboxLabel {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--space-2-5);
   font-size: var(--font-size-sm);
   color: var(--text-primary);
   cursor: pointer;
-  padding: var(--space-1-5) var(--space-2);
-  border-radius: var(--radius-sm);
-  transition: background var(--transition-fast);
+  padding: var(--space-2-5) var(--space-3);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-xl);
+  background: var(--bg-elevated);
+  transition: background var(--transition-fast), border-color var(--transition-fast);
 
   &:hover {
     background: var(--bg-hover);
+    border-color: var(--border-color-hover);
   }
 }
 
 .checkbox {
   appearance: none;
-  width: 16px;
-  height: 16px;
-  border: 1.5px solid var(--border-color);
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+  border: var(--border-width-medium) solid var(--border-color);
   border-radius: var(--radius-sm);
   background: var(--bg-secondary);
   cursor: pointer;
@@ -102,20 +82,19 @@
   &:checked::after {
     content: '';
     position: absolute;
-    left: 4px;
-    top: 1px;
-    width: 5px;
-    height: 9px;
+    left: var(--space-1);
+    top: var(--space-px);
+    width: var(--size-5);
+    height: var(--size-9);
     border: solid var(--on-overlay);
-    border-width: 0 2px 2px 0;
+    border-width: 0 var(--border-width-thick) var(--border-width-thick) 0;
     transform: rotate(45deg);
   }
 }
 
 // Divider between meta and ad form
 .divider {
-  max-width: 680px;
-  margin: var(--space-10) auto var(--space-12);
+  margin: var(--space-8) 0;
   display: flex;
   align-items: center;
   gap: var(--space-3);
@@ -130,8 +109,8 @@
 }
 
 .dividerLabel {
-  font-size: var(--font-size-xs);
-  font-weight: var(--font-semibold);
+  font-size: var(--font-size-xs-plus);
+  font-weight: var(--font-bold);
   text-transform: uppercase;
   letter-spacing: var(--tracking-wide);
   color: var(--text-muted);
@@ -139,7 +118,15 @@
 }
 
 @media (max-width: 767px) {
+  .metaBody {
+    padding: var(--space-4);
+  }
+
   .checkboxGrid {
     grid-template-columns: 1fr;
+  }
+
+  .checkboxLabel {
+    min-height: var(--space-11);
   }
 }

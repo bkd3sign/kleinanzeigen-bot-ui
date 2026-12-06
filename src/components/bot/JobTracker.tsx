@@ -1,40 +1,51 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { useJobs, useCancelJob, useRepeatJob, useResumeJob } from '@/hooks/useJobs';
+import { useJobs, useCancelJob, useRepeatJob, useResumeJob, JOBS_MAX, JOBS_PAGE } from '@/hooks/useJobs';
 import { useAuth } from '@/hooks/useAuth';
 import { useSort } from '@/hooks/useSort';
 import { useResponderStatus, useMessagingStatus } from '@/hooks/useMessages';
 import { getResponderBadge, canLoadInbox, type ResponderMode } from '@/lib/messaging/responderBadge';
 import { useVncLogin } from '@/hooks/useVncLogin';
 import { useQuery } from '@tanstack/react-query';
-import { Badge, Button, DropdownMenu, showConfirm, useToast } from '@/components/ui';
+import { Badge, Button, CountBadge, DropdownMenu, MetricGrid, MetricTile, PageLoader, SectionHeading, Segmented, SegmentButton, ShowMoreButton, ShowMoreList, Table, TableActions, TableCard, Td, Th, Tr, UiIcon, showConfirm, useToast } from '@/components/ui';
 import type { DropdownMenuItem } from '@/components/ui';
+import { isRepeatable } from '@/lib/bot/ads-selector';
+import { repeatErrorMessage } from '@/lib/bot/repeat-error';
 import { JobOutputModal } from './JobOutputModal';
 import { VncLoginModal } from './VncLoginModal';
 import { jobStatusShortLabel } from '@/lib/bot/job-status';
+import { jobStatusVariant, type JobStatusVariant } from '@/lib/bot/job-status-variant';
+import { formatDateTime, formatDayMonthTime } from '@/lib/format-date';
+import { formatPercent1 } from '@/lib/format-number';
+import { formatCron } from '@/lib/bot/cron-label';
 import type { Job, JobStatus, Schedule } from '@/types/bot';
+import { GROUP_STATUSES, jobGroup, summarizeJobs, formatRelativeTime, type JobGroup } from './jobSummary';
 import { api } from '@/lib/api/client';
 import styles from './JobTracker.module.scss';
 
-type FilterValue = JobStatus | 'scheduled' | 'ki_messaging' | null;
+type View = 'jobs' | 'scheduled' | 'ki_messaging';
 type JobSortKey = 'job_id' | 'command' | 'status' | 'started_at' | 'duration';
+type GroupFilter = 'all' | JobGroup;
 
-interface FilterDef { label: string; value: FilterValue; view?: boolean }
-
-const FILTERS: FilterDef[] = [
-  { label: 'Alle', value: null },
-  { label: 'Laufend', value: 'running' },
-  { label: 'Wartend', value: 'queued' },
-  { label: 'Abgeschlossen', value: 'completed' },
-  { label: 'Mit Fehlern', value: 'completed_with_errors' },
-  { label: 'Fehlgeschlagen', value: 'failed' },
-  { label: 'MFA ausstehend', value: 'mfa_required' },
-  { label: 'Login erforderlich', value: 'login_required' },
-  { label: 'Wartet auf Anmeldung', value: 'waiting_for_user' },
-  { label: 'Automatisierung', value: 'scheduled', view: true },
-  { label: 'KI-Nutzung', value: 'ki_messaging', view: true },
+// What the section shows: the job history, or one of the two special tables
+const VIEWS: { value: View; label: string }[] = [
+  { value: 'jobs', label: 'Aufträge' },
+  { value: 'scheduled', label: 'Zeitpläne' },
+  { value: 'ki_messaging', label: 'KI-Nutzung' },
 ];
+
+// Sub-pills under a group: one exact status each, filtered server-side like before
+const STATUS_FILTER_LABEL: Record<JobStatus, string> = {
+  running: 'Laufend',
+  queued: 'Wartend',
+  completed: 'Abgeschlossen',
+  completed_with_errors: 'Mit Fehlern',
+  failed: 'Fehlgeschlagen',
+  mfa_required: 'MFA ausstehend',
+  login_required: 'Login erforderlich',
+  waiting_for_user: 'Wartet auf Anmeldung',
+};
 
 function formatDuration(startIso: string, endIso?: string): string {
   const start = new Date(startIso).getTime();
@@ -68,33 +79,75 @@ function compareJobs(a: Job, b: Job, key: JobSortKey): number {
   return 0;
 }
 
-function statusVariant(status: JobStatus): 'success' | 'danger' | 'running' | 'warning' {
-  if (status === 'completed') return 'success';
-  if (status === 'completed_with_errors') return 'warning';
-  if (status === 'failed') return 'danger';
-  if (status === 'mfa_required') return 'warning';
-  if (status === 'login_required') return 'warning';
-  if (status === 'waiting_for_user') return 'warning';
-  if (status === 'queued') return 'warning';
-  return 'running';
+const STATUS_DOT: Record<JobStatusVariant, string> = {
+  success: styles.statusDotSuccess,
+  danger: styles.statusDotDanger,
+  warning: styles.statusDotWarning,
+  running: styles.statusDotRunning,
+};
+
+/** Overview tiles above the job history (same tiles as the automation page). */
+export function JobMetrics() {
+  const { data } = useJobs();
+  const { total, active, action, errors, successRate, lastStartedAt } = useMemo(() => summarizeJobs(data?.jobs ?? []), [data?.jobs]);
+  // Same buckets as the group bar: running/queued, and paused until the user acts
+  const busy = [active > 0 && `${active} aktiv`, action > 0 && `${action} warten auf dich`].filter(Boolean).join(' · ');
+  return (
+    <MetricGrid label="Übersicht">
+      <MetricTile label="Aufträge" value={total} hint={busy || 'keiner aktiv'} />
+      <MetricTile
+        label="Erfolgreich"
+        value={successRate === null ? '–' : formatPercent1(successRate)}
+        tone={successRate === null ? undefined : 'success'}
+      />
+      <MetricTile label="Fehler" value={errors} tone={errors > 0 ? 'danger' : undefined} hint={errors > 0 ? 'prüfen' : 'alles ok'} />
+      <MetricTile label="Letzter Lauf" value={lastStartedAt ? formatRelativeTime(lastStartedAt) : '–'} small />
+    </MetricGrid>
+  );
 }
 
 export function JobTracker() {
-  const [filter, setFilter] = useState<FilterValue>(null);
+  const [view, setView] = useState<View>('jobs');
+  const [group, setGroup] = useState<GroupFilter>('all');
+  // One exact status inside the chosen group (sub-pill); null = the whole group
+  const [status, setStatus] = useState<JobStatus | null>(null);
   const [selectedJobId, setSelectedJobId] = useState<string | null>(null);
   const [schedules, setSchedules] = useState<Schedule[]>([]);
-  const apiFilter = filter === 'scheduled' || filter === 'ki_messaging' ? undefined : (filter ?? undefined);
-  const { data } = useJobs(apiFilter);
+  // Each load-more click asks the server for another page of the history (it caps at JOBS_MAX).
+  const [limit, setLimit] = useState(JOBS_PAGE);
+  const { data } = useJobs(status ?? undefined, false, limit);
+  // Unfiltered history: the segmented control counts from it (same query as the page header, deduplicated).
+  const { data: allData } = useJobs();
   const { user } = useAuth();
   const isAdmin = user?.role === 'admin';
   const jobs = useMemo(() => data?.jobs ?? [], [data?.jobs]);
+  const counts = useMemo(() => summarizeJobs(allData?.jobs ?? []), [allData?.jobs]);
+  const visibleJobs = useMemo(
+    () => (group === 'all' ? jobs : jobs.filter((j) => jobGroup(j.status) === group)),
+    [jobs, group],
+  );
+
+  // Counts render as a round bubble next to the label (yellow: needs the user, red: errors), never as „(n)“ text
+  const segments: { value: GroupFilter; label: string; count?: number; tone?: 'warning' | 'danger' }[] = [
+    { value: 'all', label: 'Alle' },
+    { value: 'success', label: 'Erfolgreich' },
+    { value: 'active', label: 'In Arbeit', count: counts.active },
+    { value: 'action', label: 'Aktion nötig', count: counts.action, tone: 'warning' },
+    { value: 'error', label: 'Fehler', count: counts.errors, tone: 'danger' },
+  ];
+  const subStatuses = group === 'all' ? [] : GROUP_STATUSES[group];
+
+  const selectGroup = useCallback((next: GroupFilter) => {
+    setGroup(next);
+    setStatus(null);
+  }, []);
 
   useEffect(() => {
-    if (filter !== 'scheduled') return;
+    if (view !== 'scheduled') return;
     api.get<{ schedules: Schedule[] }>('/api/schedules?view=active')
       .then((d) => setSchedules(d.schedules))
       .catch(() => {});
-  }, [filter]);
+  }, [view]);
 
   const cancelJob = useCancelJob();
   const repeatJob = useRepeatJob();
@@ -109,6 +162,8 @@ export function JobTracker() {
       `Soll der Job „${command}" wirklich abgebrochen werden?`,
       'Abbrechen',
       'Zurück',
+      undefined,
+      'dangerSolid',
     );
     if (confirmed) {
       try {
@@ -122,24 +177,24 @@ export function JobTracker() {
 
   const handleRepeat = useCallback(async (jobId: string, command: string) => {
     try {
-      await repeatJob.mutateAsync(jobId);
-      toast('success', `„${command}" erneut gestartet`);
-    } catch {
-      toast('error', 'Befehl konnte nicht wiederholt werden');
+      // null: the quota dialog was declined — nothing started, nothing to report.
+      if (await repeatJob.mutateAsync(jobId)) toast('success', `„${command}" erneut gestartet`);
+    } catch (err) {
+      toast('error', repeatErrorMessage(err));
     }
   }, [repeatJob, toast]);
 
-  const { sorted: sortedJobs, handleSort, sortIcon } = useSort<Job, JobSortKey>(jobs, 'started_at', compareJobs);
+  const { sorted: sortedJobs, handleSort, sortIcon } = useSort<Job, JobSortKey>(visibleJobs, 'started_at', compareJobs);
 
   // Once the manual login succeeds: a paused job (waiting_for_user) just needs to resume
-  // (the bot is still running, attached to this browser); a finished login_required job
+  // (the bot is still running in its own browser on the VNC display); a finished login_required job
   // needs a fresh retry. Resume wins — repeating a paused job would orphan it.
   const handleVncSuccess = useCallback(() => {
     const waitingJob = jobs.find((j) => j.status === 'waiting_for_user');
     if (waitingJob) { resumeJob.mutate(waitingJob.job_id); return; }
     const loginJob = jobs.find((j) => j.status === 'login_required');
-    if (loginJob) repeatJob.mutate(loginJob.job_id);
-  }, [jobs, repeatJob, resumeJob]);
+    if (loginJob) repeatJob.mutate(loginJob.job_id, { onError: (err) => toast('error', repeatErrorMessage(err)) });
+  }, [jobs, repeatJob, resumeJob, toast]);
 
   const vnc = useVncLogin(handleVncSuccess);
 
@@ -168,22 +223,47 @@ export function JobTracker() {
         </div>
       )}
 
-      <div className={`${styles.filters} scrollRowX`}>
-        {FILTERS.map((f, i) => (
-          <React.Fragment key={f.label}>
-            {f.view && !FILTERS[i - 1]?.view && <span className={styles.filterSep} />}
-            <button
-              type="button"
-              className={`${f.view ? styles.filterBtnView : styles.filterBtn} ${f.value === filter ? (f.view ? styles.filterBtnViewActive : styles.filterBtnActive) : ''}`}
-              onClick={() => setFilter(f.value)}
-            >
-              {f.label}
-            </button>
-          </React.Fragment>
-        ))}
-      </div>
+      <SectionHeading
+        title="Letzte Ausführungen"
+        desc="Übersicht aller ausgeführten Bot-Befehle und deren Status."
+        aside={
+          <Segmented label="Ansicht">
+            {VIEWS.map((v) => (
+              <SegmentButton key={v.value} active={view === v.value} onClick={() => setView(v.value)}>
+                {v.label}
+              </SegmentButton>
+            ))}
+          </Segmented>
+        }
+      />
 
-      {filter === 'scheduled' ? (
+      {view === 'jobs' && (
+        <div className={styles.filterRows}>
+          <Segmented label="Verlauf filtern">
+            {segments.map((s) => (
+              <SegmentButton key={s.value} active={group === s.value} onClick={() => selectGroup(s.value)}>
+                {s.label}
+                <CountBadge count={s.count ?? 0} label="Aufträge" tone={s.tone} />
+              </SegmentButton>
+            ))}
+          </Segmented>
+
+          {subStatuses.length > 1 && (
+            <Segmented label="Status filtern" size="sm">
+              <SegmentButton size="sm" active={status === null} onClick={() => setStatus(null)}>
+                Alle
+              </SegmentButton>
+              {subStatuses.map((s) => (
+                <SegmentButton key={s} size="sm" active={status === s} onClick={() => setStatus((prev) => (prev === s ? null : s))}>
+                  {STATUS_FILTER_LABEL[s]}
+                </SegmentButton>
+              ))}
+            </Segmented>
+          )}
+        </div>
+      )}
+
+      {view === 'scheduled' ? (
         schedules.length === 0 ? (
           <div className={styles.empty}>
             <div className={styles.emptyTitle}>Keine aktiven Zeitpläne</div>
@@ -192,109 +272,111 @@ export function JobTracker() {
             </div>
           </div>
         ) : (
-          <div className={styles.tableWrapper}>
-            <table className={styles.table}>
+          <ShowMoreList items={schedules}>
+            {(shown, listId) => (
+          <TableCard>
+            {/* Same column order as the job table: Befehl, Benutzer, details, time (only active schedules, so no status) */}
+            <Table id={listId} className={styles.table}>
               <thead>
                 <tr>
-                  <th className={styles.th}>Name</th>
-                  {isAdmin && <th className={`${styles.th} ${styles.hideMobile}`}>Benutzer</th>}
-                  <th className={styles.th}>Befehl</th>
-                  <th className={`${styles.th} ${styles.hideMobile}`}>Zeitplan</th>
-                  <th className={styles.th}>Nächste Ausf.</th>
-                  <th className={`${styles.th} ${styles.hideMobile}`}>Letzte Ausf.</th>
-                  <th className={styles.th}>Ergebnis</th>
+                  <Th>Befehl</Th>
+                  {isAdmin && <Th>Benutzer</Th>}
+                  <Th>Name</Th>
+                  <Th>Zeitplan</Th>
+                  <Th>Nächste Ausf.</Th>
+                  <Th>Letzte Ausf.</Th>
                 </tr>
               </thead>
               <tbody>
-                {schedules.map((s, i) => (
-                  <tr key={s.id} className={`${styles.row} animRow`} style={{ '--anim-delay': `${i * 30}ms` } as React.CSSProperties}>
-                    <td className={styles.td}>{s.name}</td>
-                    {isAdmin && <td className={`${styles.tdMuted} ${styles.hideMobile}`}>{s.created_by === 'system' ? 'System' : s.created_by_label || s.created_by || '–'}</td>}
-                    <td className={styles.tdMono}>{s.command}</td>
-                    <td className={`${styles.td} ${styles.hideMobile}`}>{s.cron}</td>
-                    <td className={styles.td}>
-                      {s.next_run ? new Date(s.next_run).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '–'}
-                    </td>
-                    <td className={`${styles.tdMuted} ${styles.hideMobile}`}>
-                      {s.last_run ? new Date(s.last_run).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '–'}
-                    </td>
-                    <td className={styles.td}>
-                      {s.last_status ? (
-                        <Badge variant={statusVariant(s.last_status)}>
-                          {jobStatusShortLabel(s.last_status)}
-                        </Badge>
-                      ) : '–'}
-                    </td>
-                  </tr>
+                {shown.map((s, i) => (
+                  <Tr key={s.id} animateDelay={i * 30}>
+                    <Td nowrap><span className={styles.cmd}>{s.command}</span></Td>
+                    {isAdmin && <Td nowrap>{s.created_by === 'system' ? 'System' : s.created_by_label || s.created_by || '–'}</Td>}
+                    <Td nowrap>{s.name}</Td>
+                    <Td nowrap>{formatCron(s.cron)}</Td>
+                    <Td nowrap>
+                      {s.next_run ? formatDayMonthTime(s.next_run) : '–'}
+                    </Td>
+                    <Td nowrap>
+                      {s.last_run ? formatDayMonthTime(s.last_run) : '–'}
+                    </Td>
+                  </Tr>
                 ))}
               </tbody>
-            </table>
-          </div>
+            </Table>
+          </TableCard>
+            )}
+          </ShowMoreList>
         )
-      ) : filter === 'ki_messaging' ? (
+      ) : view === 'ki_messaging' ? (
         <KiMessagingTable />
-      ) : jobs.length === 0 ? (
+      ) : visibleJobs.length === 0 ? (
         <div className={styles.empty}>
           <div className={styles.emptyIcon}>
-            <svg viewBox="0 0 24 24" width="40" height="40" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83" />
-            </svg>
+            <UiIcon name="loaderPath" size={40} strokeWidth={1.5} />
           </div>
-          <div className={styles.emptyTitle}>Noch keine Aufträge ausgeführt</div>
+          <div className={styles.emptyTitle}>
+            {jobs.length === 0 ? 'Noch keine Aufträge ausgeführt' : 'Keine Aufträge in dieser Ansicht'}
+          </div>
           <div className={styles.emptyDesc}>
-            Wähle oben einen Bot-Befehl aus, um loszulegen.
+            {jobs.length === 0 ? 'Wähle oben einen Bot-Befehl aus, um loszulegen.' : 'Wähle oben „Alle“, um den ganzen Verlauf zu sehen.'}
           </div>
         </div>
       ) : (
-        <div className={styles.tableWrapper}>
-          <table className={styles.table}>
+        <>
+        <TableCard>
+          {/* Same table look as /admin and the ads list view: uppercase sortable head, hairline rows */}
+          <Table className={styles.table}>
             <thead>
               <tr>
-                <th className={`${styles.th} ${styles.hideMobile} thSortable`} onClick={() => handleSort('job_id')}>Job ID {sortIcon('job_id')}</th>
-                {isAdmin && <th className={`${styles.th} ${styles.hideMobile}`}>Benutzer</th>}
-                <th className={`${styles.th} thSortable`} onClick={() => handleSort('command')}>Befehl {sortIcon('command')}</th>
-                <th className={`${styles.th} thSortable`} onClick={() => handleSort('status')}>Status {sortIcon('status')}</th>
-                <th className={`${styles.th} ${styles.hideMobile} thSortable`} onClick={() => handleSort('started_at')}>Gestartet {sortIcon('started_at')}</th>
-                <th className={`${styles.th} ${styles.hideMobile} thSortable`} onClick={() => handleSort('duration')}>Dauer {sortIcon('duration')}</th>
-                <th className={`${styles.th} ${styles.thActions}`}>Aktion</th>
+                <Th onSort={() => handleSort('status')} sortIcon={sortIcon('status')}>Status</Th>
+                <Th onSort={() => handleSort('command')} sortIcon={sortIcon('command')}>Befehl</Th>
+                {isAdmin && <Th>Benutzer</Th>}
+                <Th hideNarrow onSort={() => handleSort('job_id')} sortIcon={sortIcon('job_id')}>Job ID</Th>
+                <Th hideNarrow onSort={() => handleSort('duration')} sortIcon={sortIcon('duration')}>Dauer</Th>
+                <Th onSort={() => handleSort('started_at')} sortIcon={sortIcon('started_at')}>Gestartet</Th>
+                <Th actions>Aktion</Th>
               </tr>
             </thead>
             <tbody>
               {sortedJobs.map((job, i) => (
-                <tr
+                <Tr
                   key={job.job_id}
-                  className={`${styles.row} animRow`}
-                  style={{ '--anim-delay': `${Math.min(i * 30, 450)}ms` } as React.CSSProperties}
+                  data-job-row=""
+                  animateDelay={Math.min(i * 30, 450)}
+                  clickable
                   onClick={() => setSelectedJobId(job.job_id)}
                 >
-                  <td className={styles.tdMono}>{job.job_id}</td>
-                  {isAdmin && <td className={styles.tdMuted}>{job.user_label || job.user_id || '–'}</td>}
-                  <td className={styles.td}>{job.command}</td>
-                  <td className={styles.td}>
-                    <Badge variant={statusVariant(job.status)}>
-                      {jobStatusShortLabel(job.status, job.queue_position, job.retry_at)}
-                    </Badge>
-                  </td>
-                  <td className={styles.tdMuted}>
-                    {new Date(job.started_at).toLocaleString('de-DE')}
-                  </td>
-                  <td className={styles.tdMono}>
-                    {formatDuration(job.started_at, job.finished_at)}
-                  </td>
-                  <td className={`${styles.td} ${styles.tdActions}`}>
+                  <Td>
+                    <span className={styles.statusCell}>
+                      <span className={`${styles.statusDot} ${STATUS_DOT[jobStatusVariant(job.status)]}`} aria-hidden="true" />
+                      <Badge variant={jobStatusVariant(job.status)}>{jobStatusShortLabel(job.status, job.queue_position, job.retry_at)}</Badge>
+                    </span>
+                  </Td>
+                  <Td nowrap><span className={styles.cmd}>{job.command}</span></Td>
+                  {isAdmin && <Td nowrap>{job.user_label || job.user_id || '–'}</Td>}
+                  <Td hideNarrow nowrap mono>{job.job_id}</Td>
+                  <Td hideNarrow nowrap>{formatDuration(job.started_at, job.finished_at)}</Td>
+                  <Td nowrap title={formatDateTime(job.started_at)}>{formatRelativeTime(job.started_at)}</Td>
+                  <Td actions nowrap onClick={(e) => e.stopPropagation()}>
                     <JobActionMenu
                       job={job}
+                      onDetails={setSelectedJobId}
                       onRepeat={handleRepeat}
                       onCancel={handleCancel}
                       showOpenChrome={vnc.mode === 'visible' && job.status === 'running'}
                       onOpenChrome={vnc.openWindow}
                     />
-                  </td>
-                </tr>
+                  </Td>
+                </Tr>
               ))}
             </tbody>
-          </table>
-        </div>
+          </Table>
+        </TableCard>
+        {(data?.total ?? 0) > jobs.length && limit < JOBS_MAX && (
+          <ShowMoreButton label="Mehr laden" onClick={() => setLimit((n) => Math.min(n + JOBS_PAGE, JOBS_MAX))} />
+        )}
+        </>
       )}
 
       {selectedJobId && (
@@ -302,7 +384,7 @@ export function JobTracker() {
       )}
 
       {vnc.modalOpen && (
-        <VncLoginModal open={vnc.modalOpen} token={vnc.token} onClose={vnc.close} />
+        <VncLoginModal open={vnc.modalOpen} token={vnc.token} onClose={vnc.close} scaleToFit={vnc.jobRunning} />
       )}
     </div>
   );
@@ -310,12 +392,14 @@ export function JobTracker() {
 
 function JobActionMenu({
   job,
+  onDetails,
   onRepeat,
   onCancel,
   showOpenChrome,
   onOpenChrome,
 }: {
   job: Job;
+  onDetails: (jobId: string) => void;
   onRepeat: (jobId: string, command: string) => void;
   onCancel: (jobId: string, command: string) => void;
   showOpenChrome: boolean;
@@ -324,53 +408,46 @@ function JobActionMenu({
   const [menuPos, setMenuPos] = useState<{ top: number; right: number } | null>(null);
 
   const items: DropdownMenuItem[] = [
-    ...(job.status !== 'running' && job.status !== 'queued' ? [{
+    {
+      label: 'Details ansehen',
+      icon: <UiIcon name="eyeFeather" size={14} />,
+      onClick: () => onDetails(job.job_id),
+    },
+    ...(job.status !== 'running' && job.status !== 'queued' && isRepeatable(job) ? [{
       label: 'Wiederholen',
-      icon: (
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <polyline points="1 4 1 10 7 10" /><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10" />
-        </svg>
-      ),
+      icon: <UiIcon name="rotateCcw" size={14} />,
       onClick: () => onRepeat(job.job_id, job.command),
     }] : []),
-    // Visible mode only: open the attached Chrome to watch the bot live.
+    // Visible mode only: open the bot's display to watch it live.
     ...(showOpenChrome ? [{
       label: 'Chrome öffnen',
-      icon: (
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <rect x="2" y="3" width="20" height="14" rx="2" /><line x1="8" y1="21" x2="16" y2="21" /><line x1="12" y1="17" x2="12" y2="21" />
-        </svg>
-      ),
+      icon: <UiIcon name="monitor" size={14} />,
       onClick: () => onOpenChrome(),
     }] : []),
     ...(job.status === 'running' || job.status === 'queued' || job.status === 'waiting_for_user' ? [{
       label: 'Abbrechen',
-      icon: (
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <circle cx="12" cy="12" r="10" /><line x1="15" y1="9" x2="9" y2="15" /><line x1="9" y1="9" x2="15" y2="15" />
-        </svg>
-      ),
+      icon: <UiIcon name="closeCircle" size={14} />,
       onClick: () => onCancel(job.job_id, job.command),
       danger: true,
     }] : []),
   ];
 
-  if (items.length === 0) return null;
-
   return (
-    <div style={{ position: 'relative', display: 'inline-block' }}>
-      <button
-        className={styles.menuBtn}
+    <TableActions>
+      <Button
+        variant="ghost"
+        size="iconSm"
+        aria-label="Aktionen"
         onClick={(e) => {
           e.stopPropagation();
           const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
           setMenuPos(menuPos ? null : { top: rect.bottom + 4, right: window.innerWidth - rect.right });
         }}
-      >⋮</button>
+      ><UiIcon name="more" size={16} /></Button>
       {menuPos && (
         <DropdownMenu items={items} pos={menuPos} onClose={() => setMenuPos(null)} />
       )}
-    </div>
+    </TableActions>
   );
 }
 
@@ -413,18 +490,13 @@ function KiMessagingTable() {
         aiAdGen: responder?.aiAdGen ?? { adGenerations: 0, adImageAnalyses: 0 },
       }];
 
-  // Show loading while admin data is being fetched
-  if (isAdmin && !adminData) {
-    return <div style={{ padding: 'var(--space-4)', textAlign: 'center', color: 'var(--text-muted)' }}>Lade KI-Status...</div>;
-  }
+  if (isAdmin && !adminData) return <PageLoader />;
 
   if (users.every(u => u.messaging.mode === 'off')) {
     return (
       <div className={styles.empty}>
         <div className={styles.emptyIcon}>
-          <svg viewBox="0 0 24 24" width="40" height="40" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83" />
-          </svg>
+          <UiIcon name="loaderPath" size={40} strokeWidth={1.5} />
         </div>
         <div className={styles.emptyTitle}>KI-Nutzung ist deaktiviert</div>
         <div className={styles.emptyDesc}>Aktiviere den KI-Modus unter Einstellungen → KI-Nachrichten.</div>
@@ -433,35 +505,37 @@ function KiMessagingTable() {
   }
 
   return (
-    <div className={styles.tableWrapper}>
-      <table className={styles.table}>
+    <ShowMoreList items={users}>
+      {(shown, listId) => (
+    <TableCard>
+      <Table id={listId} className={styles.table}>
         <thead>
           <tr>
-            <th className={styles.th}>Benutzer</th>
-            <th className={styles.th}>KI-Modus</th>
-            <th className={styles.th}>Nachrichten</th>
-            <th className={`${styles.th} ${styles.hideMobile}`}>Letzter Poll</th>
-            <th className={styles.th}>Ausstehend</th>
-            <th className={styles.th}>OOO-Antworten</th>
-            <th className={styles.th}>KI-Antworten</th>
-            <th className={styles.th}>KI-Anzeigen</th>
-            <th className={styles.th}>KI-Bilder</th>
+            <Th>Benutzer</Th>
+            <Th>KI-Modus</Th>
+            <Th>Nachrichten</Th>
+            <Th>Letzter Poll</Th>
+            <Th>Ausstehend</Th>
+            <Th>OOO-Antworten</Th>
+            <Th>KI-Antworten</Th>
+            <Th>KI-Anzeigen</Th>
+            <Th>KI-Bilder</Th>
           </tr>
         </thead>
         <tbody>
-          {users.map((u, i) => {
+          {shown.map((u, i) => {
             const modeBadge = getResponderBadge(u.messaging.mode as ResponderMode, true, canLoadInbox(u.messaging.sessionStatus));
             return (
-            <tr key={u.id} className={`${styles.row} animRow`} style={{ '--anim-delay': `${i * 30}ms` } as React.CSSProperties}>
-              <td className={styles.tdMuted}>{u.email || u.id}</td>
-              <td className={styles.td}>
+            <Tr key={u.id} animateDelay={i * 30}>
+              <Td nowrap>{u.email || u.id}</Td>
+              <Td>
                 {modeBadge ? (
                   <Badge variant={modeBadge.variant}>{modeBadge.short}</Badge>
                 ) : (
                   <Badge variant="muted">Aus</Badge>
                 )}
-              </td>
-              <td className={styles.td}>
+              </Td>
+              <Td>
                 <Badge variant={
                   u.messaging.sessionStatus === 'ready' ? 'success'
                   : u.messaging.sessionStatus === 'error' ? 'danger'
@@ -477,23 +551,25 @@ function KiMessagingTable() {
                   : u.messaging.sessionStatus === 'starting' || u.messaging.sessionStatus === 'logging_in' ? 'Startet'
                   : 'Aus'}
                 </Badge>
-              </td>
-              <td className={`${styles.td} ${styles.hideMobile}`} style={{ whiteSpace: 'nowrap' }}>
+              </Td>
+              <Td nowrap>
                 {u.messaging.lastPoll ? `vor ${Math.round((Date.now() - u.messaging.lastPoll) / 1000)}s` : '–'}
-              </td>
-              <td className={styles.td}>{u.messaging.mode === 'off' ? '–' : u.messaging.pendingCount > 0 ? (
+              </Td>
+              <Td>{u.messaging.mode === 'off' ? '–' : u.messaging.pendingCount > 0 ? (
                   <Badge variant="warning">{u.messaging.pendingCount}</Badge>
                 ) : 0}
-              </td>
-              <td className={styles.td}>{u.messaging.oooSentCount}</td>
-              <td className={styles.td}>{u.messaging.mode === 'off' ? '–' : u.messaging.sentCount}</td>
-              <td className={styles.td}>{u.aiAdGen.adGenerations}</td>
-              <td className={styles.td}>{u.aiAdGen.adImageAnalyses}</td>
-            </tr>
+              </Td>
+              <Td>{u.messaging.oooSentCount}</Td>
+              <Td>{u.messaging.mode === 'off' ? '–' : u.messaging.sentCount}</Td>
+              <Td>{u.aiAdGen.adGenerations}</Td>
+              <Td>{u.aiAdGen.adImageAnalyses}</Td>
+            </Tr>
             );
           })}
         </tbody>
-      </table>
-    </div>
+      </Table>
+    </TableCard>
+      )}
+    </ShowMoreList>
   );
 }

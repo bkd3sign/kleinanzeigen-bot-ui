@@ -13,20 +13,20 @@ import {
 import { buildConfig, buildServerConfig, readConfig, writeConfig } from '@/lib/yaml/config';
 import { BOT_DIR } from '@/lib/bot/runner';
 import { ensureExtensionsDir } from '@/lib/bot/cdp-scripts';
-import { setupLimiter } from '@/lib/auth/rate-limiter';
+import { setupLimiter, getClientIp } from '@/lib/auth/rate-limiter';
 import crypto from 'crypto';
 
 export async function POST(request: NextRequest) {
   try {
     // Rate limit setup attempts by IP to prevent brute-force account creation
-    const clientIp = request.headers.get('x-forwarded-for')?.split(',')[0] ?? 'unknown';
+    const clientIp = getClientIp(request);
     setupLimiter.check(clientIp);
 
     // Block re-setup if ANY users exist — isMultiUser() would miss single-user mode
     const existingData = loadUsers();
     if (existingData && existingData.users.length > 0) {
       return NextResponse.json(
-        { detail: 'Setup already completed. Users already exist.' },
+        { detail: 'Einrichtung bereits abgeschlossen – es gibt schon Nutzer' },
         { status: 409 },
       );
     }
@@ -35,7 +35,7 @@ export async function POST(request: NextRequest) {
     const parsed = setupSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(
-        { detail: parsed.error.issues[0]?.message ?? 'Invalid input' },
+        { detail: parsed.error.issues[0]?.message ?? 'Ungültige Eingabe' },
         { status: 400 },
       );
     }
@@ -64,7 +64,7 @@ export async function POST(request: NextRequest) {
     };
     if (!initUsersFile(usersData)) {
       return NextResponse.json(
-        { detail: 'Setup already completed. Users already exist.' },
+        { detail: 'Einrichtung bereits abgeschlossen – es gibt schon Nutzer' },
         { status: 409 },
       );
     }
@@ -82,9 +82,8 @@ export async function POST(request: NextRequest) {
       writeConfig(BOT_DIR, existingRoot);
     }
 
-    // Create workspace and user config (login, ad_defaults).
-    // In single-user mode ws === BOT_DIR — merge into the root config instead of
-    // replacing it, so browser/ai/publishing settings written above are preserved.
+    // Create workspace and user config (login, ad_defaults); in single-user mode ws === BOT_DIR, so merge into the
+    // root config to keep the browser/ai/publishing settings written above.
     const ws = createUserWorkspace(userId);
     const userConfig = buildConfig(data);
     if (ws === BOT_DIR) {

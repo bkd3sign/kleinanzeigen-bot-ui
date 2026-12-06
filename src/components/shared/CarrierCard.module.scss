@@ -1,7 +1,8 @@
-/* Selectable shipping-carrier card — shared by ShippingPicker + settings exclusion picker */
+/* Selectable shipping-carrier card — shared by ShippingPicker + settings exclusion picker.
+   Check, text block and price centred on the card's height. */
 .carrierCard {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: var(--space-3);
   padding: var(--space-4);
   border: 1px solid var(--border-color);
@@ -28,16 +29,15 @@
 }
 
 .carrierCheck {
-  width: 18px;
-  height: 18px;
-  border: 2px solid var(--border-color);
+  width: var(--icon-md);
+  height: var(--icon-md);
+  border: var(--border-width-thick) solid var(--border-color);
   border-radius: var(--radius-sm);
   flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: center;
   transition: all var(--transition-fast);
-  margin-top: var(--space-px);
 }
 
 .carrierCheckActive {

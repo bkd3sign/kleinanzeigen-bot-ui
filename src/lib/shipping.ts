@@ -42,6 +42,11 @@ export function allCarriersOf(sizeId: ShippingSizeId): string[] {
   return group.carriers.map((c) => c.value);
 }
 
+/** Option values the bot cannot map to a carrier (it knows exactly the carriers above); a run with one fails at publish. */
+export function unknownShippingOptions(opts: readonly string[] | null | undefined): string[] {
+  return (opts ?? []).filter((o) => !SHIPPING_SIZES.some((size) => size.carriers.some((c) => c.value === o)));
+}
+
 /** Returns the OptionItem description for a size group: example text + cheapest carrier price. */
 export function sizeDescOf(sizeId: ShippingSizeId): string {
   const group = SHIPPING_SIZES.find((s) => s.id === sizeId);

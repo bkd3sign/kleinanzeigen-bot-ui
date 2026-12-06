@@ -1,0 +1,367 @@
+.fieldRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--border-color);
+}
+.fieldRow:last-child {
+  border-bottom: none;
+}
+
+.fieldLabel {
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-medium);
+  color: var(--text-primary);
+}
+
+.fieldValue {
+  font-size: var(--font-size-sm);
+  color: var(--text-secondary);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.groupTitle {
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-medium);
+  color: var(--text-primary);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.timeRow {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.deviceList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.device {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--bg-tertiary);
+}
+.device + .device {
+  margin-top: var(--space-2);
+}
+
+.deviceName {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--font-size-sm);
+  color: var(--text-primary);
+}
+
+.deviceMeta {
+  font-size: var(--font-size-xs);
+  color: var(--text-muted);
+}
+
+.explanations {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.explanation {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.explanationWhen {
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-medium);
+  color: var(--text-primary);
+}
+
+.explanationWhat {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  line-height: var(--leading-normal);
+  color: var(--text-secondary);
+}
+
+.featureList {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.feature {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: var(--space-2);
+  align-items: baseline;
+  font-size: var(--font-size-sm);
+  line-height: var(--leading-normal);
+}
+
+.featureMark {
+  font-weight: var(--font-semibold);
+}
+
+.featureOk {
+  color: var(--text-success);
+}
+
+.featureMissing {
+  color: var(--text-danger);
+}
+
+.featureLabel {
+  color: var(--text-primary);
+  font-weight: var(--font-medium);
+}
+
+.featureHint {
+  color: var(--text-secondary);
+}
+
+/* Shared shell for the Account + Settings form pages */
+.settingsPage {
+  max-width: 680px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+
+.stickyHeader {
+  position: sticky;
+  top: 0;
+  z-index: var(--z-elevated);
+  background: var(--bg-primary);
+  padding-bottom: var(--space-4);
+}
+
+.title {
+  font-size: var(--font-size-2xl);
+  font-weight: var(--font-semibold);
+  color: var(--text-primary);
+  margin: 0;
+}
+
+.subtitle {
+  font-size: var(--font-size-sm);
+  color: var(--text-muted);
+  margin: var(--space-1) 0 0;
+}
+
+/* Grouped option list (e.g. shipping carriers by size) */
+.optionGroup {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+
+/* Summary of excluded shipping options across all size groups (sits above the cards) */
+.exclSummary {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: var(--space-2) 0 0;
+  font-size: var(--font-size-sm);
+  color: var(--text-secondary);
+}
+.exclSummary strong {
+  color: var(--text-primary);
+  font-weight: var(--font-semibold);
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+
+/* Row for side-by-side fields */
+.row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-4);
+}
+
+/* Inline info/alert box (e.g. "AI not configured" hint) */
+.infoBox {
+  margin-bottom: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  background: var(--bg-tertiary);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  font-size: var(--font-size-sm);
+  color: var(--text-muted);
+}
+
+/* Short explanatory sentence at the top of a section */
+.sectionIntro {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  color: var(--text-muted);
+  line-height: var(--leading-relaxed);
+}
+
+/* One-line live status (e.g. responder active / paused) */
+.statusLine {
+  margin-bottom: var(--space-4);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  font-size: var(--font-size-xs);
+}
+
+.statusLineOk {
+  background: var(--green-muted);
+  color: var(--text-success);
+}
+
+.statusLineDanger {
+  background: var(--red-muted);
+  color: var(--text-danger);
+}
+.statusLineDanger a {
+  color: inherit;
+  text-decoration: underline;
+}
+
+/* Availability schedule builder: days | from | to | remove-button */
+.availabilityRow {
+  display: grid;
+  grid-template-columns: 2fr 1fr 1fr var(--control-height);
+  gap: var(--space-2);
+  align-items: start;
+  margin-bottom: var(--space-2);
+}
+
+.availabilityHeader {
+  composes: availabilityRow;
+  margin-bottom: var(--space-1);
+}
+
+.availabilityRemove {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+  width: var(--control-height);
+  height: var(--control-height);
+  padding: 0;
+  background: none;
+  border: none;
+  color: var(--text-muted);
+  font-size: var(--font-size-sm);
+  cursor: pointer;
+}
+
+/* Save button */
+.saveBtn {
+  width: 100%;
+  margin-top: var(--space-6);
+  padding: var(--space-3) var(--space-4);
+}
+
+.availabilityField {
+  min-width: 0;
+}
+
+/* Per-field label: only on phones, where the header row is hidden */
+.availabilityFieldLabel {
+  display: none;
+}
+
+@media (max-width: 767px) {
+  .availabilityHeader {
+    display: none;
+  }
+  .availabilityFieldLabel {
+    display: block;
+    margin-bottom: var(--space-1-5);
+  }
+  .availabilityRow {
+    grid-template-columns: 1fr 1fr var(--control-height);
+    align-items: end;
+  }
+  .availabilityRow > :first-child {
+    grid-column: 1/-1;
+  }
+  .availabilityRemove {
+    margin-bottom: var(--space-3);
+  }
+  .row {
+    grid-template-columns: 1fr;
+  }
+  .title {
+    font-size: var(--font-size-xl);
+  }
+}
+
+.field {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  background: var(--bg-tertiary);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  padding: var(--space-2);
+}
+.field:focus-within {
+  border-color: var(--accent);
+}
+
+.label {
+  font-size: var(--font-size-xs);
+  color: var(--text-muted);
+}
+
+.segment {
+  width: 2.2em;
+  border: none;
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: var(--font-size-base);
+  font-weight: var(--font-medium);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  padding: 0;
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+.segment::-webkit-outer-spin-button, .segment::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.colon {
+  color: var(--accent);
+  font-weight: var(--font-semibold);
+}

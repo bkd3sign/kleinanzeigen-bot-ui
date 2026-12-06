@@ -7,10 +7,10 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useAuth } from '@/hooks/useAuth';
 import { api } from '@/lib/api/client';
 import { registerSchema, type RegisterInput } from '@/validation/schemas';
-import { Button, Input } from '@/components/ui';
+import { BrandMark, Button, Input } from '@/components/ui';
 import type { AuthResponse } from '@/types/auth';
-import Link from 'next/link';
 import styles from '../auth.module.scss';
+import { errorStatus } from '../error-status';
 
 export default function RegisterPage() {
   return (
@@ -25,7 +25,8 @@ function RegisterForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const inviteToken = searchParams.get('token') ?? '';
-  const [error, setError] = useState<string | null>(null);
+  const [emailTaken, setEmailTaken] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
 
   const {
     register: registerField,
@@ -40,14 +41,16 @@ function RegisterForm() {
 
   const onSubmit = useCallback(
     async (data: RegisterInput) => {
-      setError(null);
+      setEmailTaken(false);
+      setFormError(null);
       try {
         const result = await api.post<AuthResponse>('/api/auth/register', data);
         login(result.token, result.user);
         localStorage.setItem('welcomeConfetti', '1');
         setTimeout(() => router.push('/ads'), 300);
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Registrierung fehlgeschlagen');
+        if (errorStatus(err) === 409) setEmailTaken(true);
+        else setFormError(err instanceof Error ? err.message : 'Registrierung fehlgeschlagen');
       }
     },
     [login, router],
@@ -58,14 +61,15 @@ function RegisterForm() {
     return (
       <div className={styles.authPage}>
         <div className={styles.authCard}>
-          <div className={styles.authLogo}>K</div>
+          <BrandMark size="md" className={styles.authLogo} />
+          <span className={styles.authEyebrow}><span className={styles.authEyebrowDot} />Einladung</span>
           <h2 className={styles.authTitle}>Registrieren</h2>
           <p className={styles.authMessage}>
             Du benötigst einen Einladungslink, um ein Konto zu erstellen.
           </p>
-          <Link href="/login" className={styles.authLink}>
+          <Button variant="primary" className={styles.authSubmitBtn} onClick={() => router.push('/login')}>
             Zur Anmeldung
-          </Link>
+          </Button>
         </div>
       </div>
     );
@@ -74,10 +78,10 @@ function RegisterForm() {
   return (
     <div className={styles.authPage}>
       <div className={styles.authCard}>
-        <div className={styles.authLogo}>K</div>
+        <BrandMark size="md" className={styles.authLogo} />
+        <span className={styles.authEyebrow}><span className={styles.authEyebrowDot} />Einladung</span>
         <h2 className={styles.authTitle}>Registrieren</h2>
-
-        {error && <div className={styles.authError}>{error}</div>}
+        {formError && <div className={styles.authError} role="alert">{formError}</div>}
 
         <form onSubmit={handleSubmit(onSubmit)} className={styles.authForm}>
           <Input
@@ -85,7 +89,7 @@ function RegisterForm() {
             type="email"
             placeholder="name@beispiel.de"
             autoComplete="email"
-            error={errors.email?.message}
+            error={errors.email?.message ?? (emailTaken ? 'Diese E-Mail-Adresse ist bereits registriert.' : undefined)}
             {...registerField('email')}
           />
 
@@ -103,7 +107,6 @@ function RegisterForm() {
           <Button
             type="submit"
             variant="primary"
-            size="lg"
             loading={isSubmitting}
             disabled={isSubmitting}
             className={styles.authSubmitBtn}

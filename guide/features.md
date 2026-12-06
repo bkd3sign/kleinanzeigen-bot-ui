@@ -1,0 +1,279 @@
+# Features in detail
+
+[← README](../README.md)
+
+- [Ad Management](#ad-management)
+  - [Ad Status System](#ad-status-system)
+  - [Ad Sync & Orphan Detection](#ad-sync--orphan-detection)
+  - [Ad Quota (free listings)](#ad-quota-free-listings)
+  - [AI-Powered Ad Generation](#ai-powered-ad-generation)
+- [Bot Control](#bot-control)
+  - [Job Queue](#job-queue)
+  - [Browser Mode & Live View](#browser-mode--live-view)
+  - [MFA / Two-Factor Authentication](#mfa--two-factor-authentication)
+  - [Scheduling & Automation](#scheduling--automation)
+  - [Auto Price Reduction](#auto-price-reduction)
+- [Multi-User & Authentication](#multi-user--authentication)
+- [Templates](#templates)
+- [Dashboard & Analytics](#dashboard--analytics)
+- [Messaging](#messaging)
+- [Account (Profile)](#account-profile)
+- [Settings (Global, admin only)](#settings-global-admin-only)
+- [Browser Extensions (CDP Injection)](#browser-extensions-cdp-injection)
+
+---
+
+## Ad Management
+
+- **Full CRUD** — Create, edit, duplicate, and delete ad listings via YAML
+- **Grid & Table views** — Toggle between card layout and sortable table; table has sticky title/action columns, scroll shadows, and columns for APR status, visitors, watchlist, and expiry date
+- **Bulk actions** — Select multiple ads for publish, delete, update, activate, or deactivate in one operation
+- **Image management** — Drag-drop upload, reorder, preview thumbnails, automatic Sharp compression
+- **Search, filter & sort** — Search titles and categories; filter by status, category, shipping, price, price reduction or interval. Sort by price, date, views, watchlist, distance to the minimum price or due date; tap again to flip the direction
+- **Category picker** — Hierarchical browser with 582 categories, search, and breadcrumb navigation
+- **Live stats** — Visitor count, watchlist count, state and expiry date fetched live from the KA management API after every bot run, including `verify`/`status` (which never log in), so an ad extended directly on kleinanzeigen.de shows its new end date. The job log reports the result, or that the saved KA session expired
+- **Live sync** — The dashboard shows "Stand vor N Min · Aktualisieren". Stale data refreshes itself in the background (at most every 15 min, never while a bot job runs); "Aktualisieren" forces one sync, and a refusal by Kleinanzeigen never locks it. While a bot run or the login window holds the browser, the line says "Abgleich folgt, sobald der Browser frei ist" and the sync runs as soon as the browser is free. End dates without a live value from Kleinanzeigen carry "(geschätzt)"
+- **Manual sync** — "Aktualisieren" runs at most once a minute per workspace
+- **Reserved detection** — Ads paused on kleinanzeigen.de (`state: paused`, e.g. via the bot's `reserve`) are marked `active: false` locally (the bot then leaves them alone) and shown as "Reserviert"; they stay in `ads/`/`downloaded-ads/` instead of moving to `archive/`. Lifting the reservation restores `active: true` only once the bot confirms it — otherwise the ad is set back to reserved. A title containing "reserviert" no longer counts as reserved — the status badge shows a hint to reserve it on KA instead
+- **Drafts from the app** — Bot command `download --ads=drafts` (bot ≥ #1382) fetches drafts started online, e.g. in the Kleinanzeigen app, into `<download.dir>/drafts/<id>/*.yaml.draft`. They are listed above the ad list under "Entwürfe zum Übernehmen" (badge "App", together with the offline drafts a device uploaded, badge "Offline" — stored under `<workspace>/.offline-drafts/<id>/`, kept until adopted or deleted): "Übernehmen" opens the new-ad form prefilled with text and photos, saving turns it into a regular local draft in `ads/` (an adopted offline draft is deleted once the ad and all its photos are saved); "Verwerfen"/"Löschen" drops it. The draft folder of an app draft stays behind with a marker, so the next import does not fetch the same draft again (the draft itself stays in the account). The option only appears when the installed bot supports it
+- **Legacy category names** — Ads still using one of the 145 category aliases the bot removed in #1397 (e.g. `Handy_Apple`) are rewritten to the category ID when the ad list loads, with a notice; names you define yourself under `categories:` in `config.yaml` are left alone
+- **Drafts on Kleinanzeigen** — "Als Entwurf zu Kleinanzeigen" in the ⋮ menu of a new ad runs the bot's `draft` (bot ≥ #1400): the ad is saved as a draft on kleinanzeigen.de without publishing and gets the badge "KA-Entwurf <Tag>". A second run creates a second draft, so the menu asks first, and a run over all new ads (bot panel, "Wiederholen") skips ads already saved as a draft; after the ad is published the job log reminds you to delete the draft on Kleinanzeigen
+- **Status from `sync-status`** — The bot's `sync-status` (bot ≥ #1412) writes `online_state` and `expires_on` into the ad files. As long as the app's own sync has never run in the workspace, badges, filters and menus use these values; the badge tooltip says "Laut letztem sync-status-Lauf"
+- **Category fields from Kleinanzeigen** — For a category the catalog lacks, the ad form offers "Merkmale von Kleinanzeigen laden" (bot `fields`, ≥ #1402). It runs as a normal queued bot job; choice fields can then be set, free-text fields are shown for information. The result is kept per workspace in `.temp/category-fields.json`
+- **Old copy after a republish** — With `delete_old_ads: AFTER_PUBLISH` the bot (≥ #1408) keeps the old ad until the new one is confirmed active. The job dialog says so, and the dashboard and the ad list remind you to delete the old copy once the new ad is active (until Kleinanzeigen no longer lists it)
+- **Category without shipping** — An ad with shipping in a category that offers none shows "Unvollständig" with the reason and a "Versand entfernen" fix (the newest bot rejects such ads)
+- **APR price-jump warning** — When a published ad's price already sits at its minimum, the bot keeps counting reductions without lowering it further. Changing the minimum price then warns what the next repost will set (all counted reductions replay against the new minimum at once); a single normal step stays silent. Raising the minimum above the current price warns that the price goes UP. The reduction preview marks when the floor was reached and how many reposts ran without a reduction, and offers the counter reset. Changing strategy or amount in the same edit shows that the next repost replays the count with the new values
+- **Bot info panel** — The Bot-Informationen card shows every bot-managed field of a published ad: timestamps, both hashes, both counters, the KA id and the end date. The status badge in its header follows the central status rules (paused = "Reserviert"); with an id but no `sync-status` run it says "Status unbekannt", and drafts without an id show no badge. At zero counters the reset tile stays visible as "Nichts zu tun"
+- **Counter reset** — "Zähler auf 0 setzen" in the Bot-Informationen card of a published ad resets the repost and/or reduction counters (typed confirmation). After a reset the next publish computes the price from the base price again (one step below it), so the price may rise
+
+### Ad Status System
+
+Each ad has exactly one status, determined by priority:
+
+| Priority | Status | Badge | Condition |
+|----------|--------|-------|-----------|
+| 1 | **Entwurf** | `muted` (gray) | No kleinanzeigen.de ID and not archived (never published) |
+| 2 | **Reserviert** | `reserved` (violet) | KA state is `paused` |
+| 3 | **Verwaist** | `warning` (orange) | Has ID but no longer found online (grayscale image) |
+| 4 | **Veraltet** | `warning` (orange) | Category, attribute or value no longer in the Kleinanzeigen catalog |
+| 5 | **Unvollständig** | `warning` (orange) | A required field of the category is empty |
+| 6 | **Inaktiv** | `danger` (red) | Manually deactivated, automatically deactivated, or archived |
+| 7 | **Abgelaufen** | `danger` (red) | End date passed (live from Kleinanzeigen, otherwise 60 days after publishing) |
+| 8 | **Läuft bald ab** | `warning` (orange) | Ends within 7 days |
+| 9 | **Geändert** | `info` (blue) | Content hash differs from stored hash |
+| 10 | **Aktiv** | `success` (green) | Published and active |
+
+When a higher status wins (e.g. an outdated „Entwurf“), „Veraltet“ or „Unvollständig“ shows as a second small badge.
+
+An extra `warning` badge **Versand prüfen** marks ads the bot downloaded without a predefined shipping option (bot ≥ #1346: direct purchase switched off, shipping costs kept). The GUI reads the bot's per-ad warning after `download`; ads whose local shipping option was restored by the sync are not flagged. The badge disappears once the ad's shipping settings are saved.
+
+### Ad Sync & Orphan Detection
+
+After every bot run that uses Chrome (login required), the system automatically:
+
+1. **Fetches online state** — Queries the KA management API (`m-meine-anzeigen-verwalten.json`) for all pages in parallel
+2. **Syncs online IDs** — Writes the current set of online IDs to `.last_download_all.json`
+3. **Syncs reserved state** — Ads with `state: paused` on KA get `active: false` in the local YAML (they are not archived; reserved ads archived by older versions are moved back); un-paused ads get `active: true` restored
+4. **Detects orphans** — Any local ad with an ID not in the online set is shown as "Verwaist"
+
+After a successful `download --ads=all`, the system additionally (if the bot reports failed ads in its `FERTIG:`/`DONE:` summary, step 7 is skipped and the previous online IDs are kept, so a failed download never marks a still-online ad as orphaned):
+
+5. **Migrates settings** — If an orphaned ad has a title+category match in the new downloads (re-published with new ID), user settings are transferred:
+   - `auto_price_reduction`, `republication_interval`, `description_prefix/suffix`, `repost_count`/`price_reduction_count` (when > 0), `updated_on`
+   - Shipping (`shipping_type`, `shipping_costs`, `shipping_options`, `sell_directly`) only when the bot could not read it from the ad's edit form; with bot ≥ #1399 the selection read from kleinanzeigen.de wins, so shipping changed online is not reset to the local state
+   - `content_hash` is NOT migrated
+6. **Removes duplicates** — The old orphaned file is deleted after successful migration
+7. **Deactivates remaining orphans** — Ads without a match are set to `active: false`. Ads the KA management API listed as online during the same run are never treated as orphans, even if the bot did not download them (e.g. older bots stopped after 10 overview pages); the job log names them
+
+This ensures local state always matches what's online — no manual cleanup needed.
+
+### Ad Quota (free listings)
+
+Kleinanzeigen allows a limited number of new ads per 30 days before it charges a fee. The app reads the count from the sync and shows it before the bot hits the order form:
+
+- **Dashboard card & status bar** — "48 von ca. 100" with a colored bar; from 90 % a status bar under the header, at 100 % a stop bar
+- **Hiding the bar** — "Details" opens the quota card on the dashboard; "Ausblenden" hides the blue bar for 24 hours, the red stop bar stays
+- **Publish dialog** — From 80 % every publish (form, bulk, ⋮ menu, bot commands, "Wiederholen") shows the numbers and syncs first when they are older than 2 minutes
+- **Partial publish** — When only some ads are free, "N veröffentlichen" starts exactly those (selected ads first, then the list order); "Trotzdem versuchen" sends the rest anyway, the bot never pays
+- **Server-side stop** — `POST /api/bot/publish` answers `409 quota_full` when a run would cross the limit; the scheduler checks the same rule
+
+### AI-Powered Ad Generation
+
+- **Quick create** — One-line prompt above the ad list („Mit KI erstellen, z. B. „iPhone 14, 128 GB, 400 €““), optionally with photos; Enter generates the ad
+- **Vision analysis** — Upload product photos, AI extracts details and generates a complete listing
+- **Text generation** — Title (max 65 chars), structured description with bullet points, price estimation
+- **Category auto-selection** — AI picks the best matching category from 582 categories
+- **Kleinanzeigen category suggestions** — If the AI fails or is not configured, Kleinanzeigen's own category suggestions fill in: as a fallback after a failed AI run and while typing a title without AI
+- **Attribute suggestions** — AI fills special attributes (color, size, condition) based on category and description
+- **Shipping suggestions** — Carrier and cost recommendations based on item size
+- **Price estimation** — Condition-based pricing derived from image analysis
+- **Provider** — OpenRouter API (GPT-4.1-nano for text, GPT-4.1-mini for vision)
+
+## Bot Control
+
+- **All CLI commands** — Publish, draft, download (new, all, IDs, app drafts), update, extend, reserve/activate, delete, list, status, sync-status, fields, verify, diagnose
+- **Per-ad results** — delete, extend, reserve, activate and sync-status report each ad; a run where some ads failed ends as "completed with errors", and the job dialog lists the failed and skipped ads with the reason (e.g. "Nicht in deinem Kleinanzeigen-Konto")
+- **Reserve / lift reservation** — Per ad from the ⋮ menu: "Reservieren" for active listings, "Reservierung aufheben" for reserved ones (keeps ID, age and views). Reserved ads hide the publish/update/activate actions — the bot skips them anyway. Bot-panel runs with `--ads=all` (reserve, activate, delete, extend) ask for confirmation
+- **Live logs** — The log view refreshes automatically every few seconds; the merged log of all users is admin-only
+- **Job management** — Cancel running/queued jobs, repeat completed jobs with one click; at most 5 waiting jobs per user (more are refused with HTTP 429)
+- **Bot self-update** — Update the bot binary directly from the UI (admin only), stable or preview channel; a new binary is test-run before it replaces the working one
+- **Version info** — About modal shows GUI version, bot version, and GitHub release details; context-sensitive button guides through update vs. compatibility check
+- **Compatibility mode** — With a bot older than `d211ca4`, "Über" says so: inactive ads are activated briefly for actions by ID; updating the bot ends the mode
+- **Crash hints** — A bot that dies at start (e.g. exit code 132 on CPUs without AVX) is explained in the job dialog instead of an empty log
+
+### Job Queue
+
+The bot uses a **single-concurrency FIFO queue** — only one job runs at a time, additional jobs wait with a visible queue position. This is intentional:
+
+- Each job opens a **Chromium browser** (headless by default — see Browser Mode below) and logs into kleinanzeigen.de
+- Parallel sessions would cause login conflicts, browser crashes, and YAML write races
+- After each job completes, **post-job hooks** run automatically (orphan detection, duplicate migration)
+- The next job starts only after hooks finish
+
+Each job has one of eight states, shown in the job list and pill:
+
+| Status | When it occurs |
+|--------|----------------|
+| `queued` | Waiting in the FIFO queue (shows position, e.g. `queued (#2)`) |
+| `running` | Currently executing |
+| `completed` | Finished successfully |
+| `completed with errors` | Finished, but some ads failed |
+| `failed` | Aborted with an error |
+| `login required` | Hit a login wall and could not log in automatically |
+| `mfa required` | Kleinanzeigen.de requested an SMS/email code — awaiting input |
+| `waiting for login` | Paused at a manual-login step (visible/VNC mode) — awaiting the user to sign in, then the job resumes |
+
+"Logs & Verlauf" sums the jobs up in four tiles ("Aufträge", "Erfolgreich", "Fehler", "Letzter Lauf"); the filter "Aktion nötig" lists the jobs waiting for you (MFA code, login). A job opens its output in the same coloured terminal as the log.
+
+### Browser Mode & Live View
+
+Set how the bot's browser runs under **Settings → Browser**:
+
+- **Auto** (default) — runs headless; if a login is required, a one-time **manual login window** (embedded noVNC) opens automatically, then the job re-runs. If Kleinanzeigen turns the headless browser away, the job is retried visibly once and Auto starts visible for the next 7 days
+- **Always headless** — no login fallback; a login wall fails the job
+- **Always visible (VNC)** — the bot opens its own visible Chromium on the VNC display, which you can **watch live** via "Chrome öffnen" while it works (image uploads and window sizing work as in a normal browser)
+
+The login window auto-stops after 10 min idle in Auto mode (or via "Beenden"); in visible mode only the display stays up between jobs. Login sessions persist across runs via the refresh token, so re-login is rarely needed.
+
+- **Login loop self-heal** — If Kleinanzeigen sends the login window into a redirect loop, the app resets the login data once and reloads the start page; if it still loops, the window says so. **Kleinanzeigen-Login zurücksetzen** (Settings and the login window) does the same by hand
+
+> **Security note:** the noVNC stream (`/bot-browser/`) is guarded by a per-session random token in its URL, not by the app's JWT. The token is same-origin and short-lived — but on a **shared multi-user** instance, run behind HTTPS so the token can't be intercepted.
+
+### MFA / Two-Factor Authentication
+
+- **Automatic detection** — Bot detects when kleinanzeigen.de requires SMS or email verification
+- **In-app MFA flow** — Banner notification + overlay modal for code submission
+- **Session continuity** — Bot pauses at MFA prompt, resumes after code entry
+- **Job status tracking** — Dedicated `mfa_required` state visible in job list and pill
+
+### Scheduling & Automation
+
+- **Cron-based schedules** — Create recurring bot jobs with cron expressions
+- **Schedule builder** — Every X hours, daily, weekly, every X days, monthly, or a custom cron expression, with a time picker
+- **All commands** — Schedule any bot command (publish, download, update, extend, verify); commands and flags are allowlisted (`--ads=…`, `--verbose`, `--force`/`--keep-old` for publish only)
+- **Status tracking** — Last run, last status, next scheduled execution
+- **Automation page** — "Automatisierung" shows "Aktive Zeitpläne", "Nächster Lauf", "Letzter Lauf" and "Fehlgeschlagen"; bot commands run one after another (max. 1 at a time)
+- **Enable/disable** — Toggle schedules without deleting them
+- **Quota-aware** — A scheduled `publish` at a full quota is skipped (with a log line and a warning job) or, when other categories have ads, narrowed to those; quota numbers older than 24 h are not trusted
+
+### Auto Price Reduction
+
+Automatically lower prices on each republication cycle:
+
+- **Strategies** — Percentage-based (e.g., -10% per repost) or fixed amount (e.g., -15 EUR per repost)
+- **Minimum price floor** — Price never drops below configured minimum (required when enabled)
+- **Delay options** — Start reduction after N reposts or N days since first publication
+- **Rounding** — All prices rounded to whole euros (commercial rounding, ROUND_HALF_UP)
+- **Live preview** — Compact chip view or full timeline showing dates, repost numbers, and calculated prices
+- **Validation warnings** — Alerts when reduction is ineffective due to rounding or config issues
+
+
+## Multi-User & Authentication
+
+- **JWT-based auth** — 15-minute access tokens + httpOnly refresh cookies; silent renewal keeps sessions alive without re-login
+- **"Stay signed in"** — Optional 30-day persistent session via httpOnly refresh cookie; without it the session ends when the browser closes
+- **Role system** — Admin (full access) and User (personal workspace only)
+- **Workspace isolation** — Each user gets their own ads, config, templates, schedules, and browser profile
+- **Invite system** — Admin generates invite links (7-day expiry) for registration
+- **User management** — Admin can edit roles, reset passwords, delete users
+- **Password change** — Signs out all other devices and removes their push subscriptions
+- **Rate limiting** — Login, registration, and setup endpoints are rate-limited per client IP (taken from the `X-Forwarded-For` entry added by the bundled nginx; behind an extra reverse proxy set `TRUSTED_PROXY_HOPS=2`, otherwise all clients share one limit). `TRUSTED_PROXY_HOPS=0` (app without nginx in front, set only by the install script's emergency fallback) is not supported for normal operation: the app then cannot see client IPs, so all clients share one limit and failed logins from anyone can lock everyone out for a while — keep a proxy in front
+- **Security headers** — CSP (incl. `base-uri`, `form-action`, `object-src`), HSTS, X-Frame-Options, Cross-Origin-Resource-Policy; no server or framework version in the response headers
+
+## Templates
+
+- **Save as template** — Turn any ad into a reusable template with one click
+- **Template CRUD** — Create, edit, delete templates with slug-based naming
+- **Quick creation** — Create new ads pre-filled from template values (title, description, category, price, shipping)
+
+## Dashboard & Analytics
+
+- **Sales value** — Sum of the current prices of the active and reserved ads (drafts, orphaned, deactivated and expired ads stay out; a note says how many), with the sum of the listed prices struck through when price reductions lowered it; a hint counter and live counts: online (from the last sync, "–" without one; opens the ad list with the same number), favorites, unread messages, active price reductions
+- **KPI tiles** — Jobs running or waiting (jobs per day, last 7 days), expiring within 7 days (expiries per day ahead), active price reductions with the average drop below the original price, and total views (views per day, change versus the previous 7 days)
+- **Heute bearbeiten** — Work list of ads that need attention next, each linking to the editor
+- **Nächste 7 Tage** — Week plan of republications, price reductions and expiry dates; a day opens a dialog with all its ads (inactive ads excluded)
+- **Preisprojektion** — Projected sales value of the ads with auto price reduction over a selectable number of days; arrow keys step through the single days
+- **Charts** — Category treemap by value, views per weekday, conversion bars (views → favorites → inquiries), average bot job duration per command, top ads by views, category counts, status donut
+- **Kontingent** — Free-listing quota card (see [Ad Quota](#ad-quota-free-listings))
+- **Anzeigen auf Kleinanzeigen** — Per-ad status, views and runtime in a sortable, searchable table; a row opens the last 14 days
+
+KPI tiles, price projection and charts count the same ads as the sales value; the work list, week plan and status donut show every ad.
+
+## Messaging
+
+- **Inbox** — Conversation list and chat side by side (mobile-optimized); filters "Alle", "Ungelesen", "KI-Review"; ad photo and ad menu per conversation
+- **Real-time chat** — Send and receive messages with optimistic rendering (instant feedback)
+- **AI auto-responder** — Automatic or review-mode reply generation via LLM (OpenRouter)
+- **AI mode switch** — Pill next to "Nachrichten" in the header: "Aus", "Abwesenheitsnotiz", "Review", "Automatisch"
+- **Out-of-office note** — Fixed away message sent once per conversation while you're on vacation (no API key required)
+- **AI message tracking** — AI-sent messages shown with purple bubble and icon to distinguish from manual messages
+- **Escalation detection** — Custom keywords (in any unanswered buyer message, not only the last one) and scheduling requests trigger manual review
+- **Escalation keywords** — Separate several with a comma or a line break; upper and lower case do not matter
+- **While the browser is busy** — During a bot run or with the login window open the inbox shows "Messaging nicht verfügbar" and loads by itself afterwards; "Login-Fenster schließen" ends the login window
+- **Pending review** — Edit, approve, or reject AI-generated replies before sending
+- **Anti-bot detection** — Random response delays (30–120s) and poll jitter (20–35s)
+- **Reply protection** — Limits for automatic replies (default 30 per hour and 10 per conversation), automatic re-login off by default and capped at 3 logins per day; the responder pauses when a limit is hit, "Limit aufheben" lifts the hourly limit
+
+## Account (Profile)
+
+Per-user settings (each user in multi-user mode has their own):
+
+- **Login credentials** — kleinanzeigen.de username/password
+- **Contact defaults** — Name, phone, address, zip/location with PLZ autocomplete
+- **Ad defaults** — Type, price type, shipping type, direct sell
+- **Republication & price reduction** — Repost interval (default: 7 days) and auto price reduction
+- **Description prefix/suffix** — Text prepended/appended to all ad descriptions
+- **AI messaging** — Mode (off / out-of-office / review / auto), out-of-office note, escalation keywords, availability, personality, custom rules
+- **Notifications** — Saved at once, per device: kinds of notifications, quiet hours, icon number, device list — see [App (PWA)](app.md#app-pwa)
+- **App on this device** — Installation status, offline drafts, storage and the feature list of this device (✓ / ✗ with reason)
+- **Danger zone** — Deletes every ad your Kleinanzeigen account lists online, also ads without a local file (bot ≥ #1414, `delete --ads=online-all`); only after typing „ALLE LÖSCHEN“. Local ad files stay; the deleted ads then show as "Verwaist"
+
+## Settings (Global, admin only)
+
+Bot-wide settings that apply to all workspaces:
+
+- **Publishing / deleting / download** — Default behavior for the `publish`, `delete`, and `download` commands
+- **Browser mode** — Auto / always headless / always visible (VNC) — see [Browser Mode & Live View](#browser-mode--live-view). Changing the mode resets what Auto has learned
+- **Timeout factor** — Multiplier for the bot's timeouts on slow hosts
+- **AI** — OpenRouter API key with the model choice beside it, and prompt templates for AI ad generation (shared across all workspaces). An empty answer from a model with thinking mode is retried once with more room; otherwise the error asks for a model without it
+
+
+
+## Browser Extensions (CDP Injection)
+
+Chrome extensions don't work with the bot's automation library (nodriver sets `--test-type` which disables extension loading). As a workaround, JavaScript fixes are injected directly via Chrome DevTools Protocol.
+
+**How it works:** When the bot starts Chrome, the runner detects the CDP WebSocket port from the bot output and injects all enabled scripts via `Page.addScriptToEvaluateOnNewDocument`. Scripts run on every page navigation automatically.
+
+**Configuration** (`extensions.yaml`):
+```yaml
+extensions:
+  - name: Shipping Dialog Fix
+    file: shipping-dialog-fix.js
+    enabled: true        # set to false to disable
+    description: Fixes shipping dialog selectors
+```
+
+**Adding a new script:** Place a `.js` file in `extensions/` and add an entry to `extensions.yaml`. **Removing:** Delete the entry and the file, or set `enabled: false`.
+
+If `extensions.yaml` or the `extensions/` directory don't exist, the system is completely inactive and the bot runs normally.

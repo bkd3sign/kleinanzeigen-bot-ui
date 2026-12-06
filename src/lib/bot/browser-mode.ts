@@ -1,6 +1,13 @@
+import { HEADLESS_REJECTION } from '@/lib/bot/diagnostics';
+import { isVncStackAvailable } from '@/lib/vnc/stack';
+
 export type BrowserMode = 'auto' | 'headless' | 'visible';
 
 const VALID: ReadonlySet<string> = new Set(['auto', 'headless', 'visible']);
+
+// Commands that actually launch a browser; non-browser commands must never
+// trigger VNC start/stop, acquire the browser lock, or switch to a visible browser.
+export const BROWSER_COMMANDS: ReadonlySet<string> = new Set(['publish', 'draft', 'delete', 'update', 'download', 'extend', 'reserve', 'activate', 'list', 'fields', 'sync-status']);
 
 /** Read browser.mode from a (merged) config; default 'auto'. */
 export function resolveBrowserMode(config: Record<string, unknown>): BrowserMode {
@@ -19,65 +26,71 @@ export function hasNativeDisplay(): boolean {
   return !!process.env.DISPLAY;
 }
 
+/** A visible browser can be shown here: native desktop display or an installed VNC stack. */
+export function canRunVisible(): boolean {
+  return hasNativeDisplay() || isVncStackAvailable();
+}
+
 /**
- * Whether the bot ATTACHES to a running Xvnc/noVNC browser instead of launching its own.
- * True only for visible mode on a headless server (no native display) — there the VNC
- * browser owns the shared profile on purpose, so the queue must NOT free the profile,
- * clear its locks, or wipe it on retry (all of which would break the attach).
- * Headless/auto, and visible-on-desktop, launch their own browser → this is false and the
- * normal clean-profile preparation applies unchanged.
+ * Whether visible runs happen on the VNC display (headless server: no native display). There the bot launches its OWN visible browser on the
+ * Xvnc screen the noVNC viewer shows and never attaches to the login (kiosk) browser. Also tells the viewer to keep the display alive when closed.
  */
-export function isVncAttachMode(mode: BrowserMode): boolean {
+export function runsOnVncDisplay(mode: BrowserMode): boolean {
   return mode === 'visible' && !hasNativeDisplay();
 }
 
+/** Where a run's browser goes: invisible, a native desktop window, or the VNC display. */
+export type RunTarget = 'headless' | 'native' | 'display';
+
 /**
- * Whether a specific RUN attaches to the VNC browser instead of launching its own — the
- * single source of truth for that decision. True when the run is forced visible (AUTO retry
- * after login_required) OR the configured mode attaches (visible on a headless server).
- * Both the queue (to skip the profile teardown that would kill the VNC browser) and the
- * runner (to actually attach) must agree on this, so they call the same predicate rather
- * than each re-deriving it.
+ * Single source of truth for the queue (profile prep) and the runner (launch): a run is visible
+ * in visible mode or when forced (AUTO retry / learned preference), and then opens on the
+ * desktop when one exists, else on the VNC display.
  */
-export function isAttachRun(mode: BrowserMode, forceVisible: boolean): boolean {
-  return forceVisible || isVncAttachMode(mode);
+export function visibleRunTarget(mode: BrowserMode, forceVisible: boolean): RunTarget {
+  if (mode !== 'visible' && !forceVisible) return 'headless';
+  return hasNativeDisplay() ? 'native' : 'display';
+}
+
+/**
+ * AUTO mode: when Kleinanzeigen turned the invisible browser away (IP_RANGE_BLOCKED or a captcha,
+ * i.e. headless detection), retry the run ONCE visibly (desktop window or VNC display), where a
+ * login usually passes. Only when a visible browser can be shown, and never a second time.
+ */
+export function shouldRetryVisible(opts: {
+  mode: BrowserMode;
+  forceVisible: boolean;
+  status: string;
+  output: string;
+  /** A visible browser can be shown: native desktop display or an installed VNC stack. */
+  visibleAvailable: boolean;
+}): boolean {
+  return opts.mode === 'auto'
+    && !opts.forceVisible
+    && opts.visibleAvailable
+    && (opts.status === 'failed' || opts.status === 'login_required')
+    && HEADLESS_REJECTION.test(opts.output);
 }
 
 interface BuildOpts {
-  mode: BrowserMode;
+  /** Visible run (desktop window or VNC display) — else an invisible --headless browser. */
+  visible: boolean;
   profilePath: string;
-  attachPort?: number;
-  /** Desktop visible mode: launch a real non-headless window (no Xvnc, no attach). */
-  nativeVisible?: boolean;
   baseArguments: string[];
 }
 
 /**
- * Build the effective browser config block for the bot.
- * - headless/auto: own headless browser on the shared login profile.
- * - visible + attachPort: connect to a running (Xvnc/noVNC) browser via remote debugging.
- * - visible + nativeVisible: launch a real visible window on the host display (desktop).
- * Documented Chrome 136+ requirement: --user-data-dir must accompany --remote-debugging-port.
+ * Build the effective browser config block for the bot: it always launches its own browser on
+ * the shared login profile, visible (the display comes from the DISPLAY env) or headless.
+ * Stale headless/remote-debugging/profile flags from config.yaml are dropped.
  */
 export function buildBrowserConfig(opts: BuildOpts): { arguments: string[]; user_data_dir: string; use_private_window: boolean } {
-  const { mode, profilePath, attachPort, nativeVisible, baseArguments } = opts;
+  const { visible, profilePath, baseArguments } = opts;
   const args = baseArguments.filter(
     a => !a.startsWith('--headless') && !a.startsWith('--remote-debugging-port=') &&
          !a.startsWith('--remote-debugging-host=') && !a.startsWith('--user-data-dir='),
   );
-  if (attachPort !== undefined) {
-    // Attach to the running (Xvnc/noVNC) browser via remote debugging. attachPort is set by
-    // the runner ONLY when it has decided to attach — visible mode on a headless server, OR a
-    // forceVisible AUTO retry. Must NOT also require mode === 'visible' here: a forceVisible
-    // retry runs with mode === 'auto' but still needs to attach. Gating on mode launched a
-    // second --headless browser on the shared profile instead → it collided with the VNC
-    // browser's lock and the bot died with "Failed to connect to browser".
-    args.push(`--remote-debugging-port=${attachPort}`, '--remote-debugging-host=127.0.0.1', `--user-data-dir=${profilePath}`);
-  } else if (mode === 'visible' && nativeVisible) {
-    // Desktop: real visible window — no --headless, no Xvnc; bot launches it directly.
-    args.push(`--user-data-dir=${profilePath}`);
-  } else {
-    args.push('--headless=new', `--user-data-dir=${profilePath}`);
-  }
+  if (!visible) args.push('--headless=new');
+  args.push(`--user-data-dir=${profilePath}`);
   return { arguments: args, user_data_dir: profilePath, use_private_window: false };
 }

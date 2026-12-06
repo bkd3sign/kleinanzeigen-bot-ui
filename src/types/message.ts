@@ -66,3 +66,55 @@ export interface ConversationsResponse {
     attachmentsEnabled: boolean;
   };
 }
+
+// ─── Auto-responder status and protection ───────────────────────────────────
+
+/** Responder protection settings; `null` limits mean unlimited. */
+export interface ResponderProtection {
+  autoRelogin: boolean;
+  maxLoginsPerDay: number;
+  maxRepliesPerHour: number | null;
+  maxRepliesPerConversation: number | null;
+}
+
+/** needs_login: no valid session and automatic login off; daily_limit: automatic login cap reached; login_failed: automatic login failed (cooldown); mfa: code required. */
+export type PauseReason = 'needs_login' | 'daily_limit' | 'login_failed' | 'mfa';
+
+export interface ResponderPauseInfo {
+  reason: PauseReason;
+  since: number;
+  message: string;
+  nextAttemptAt?: number;
+}
+
+export interface ResponderBackoffInfo {
+  kind: 'transient' | 'rate_limit';
+  consecutiveErrors: number;
+  lastError: string;
+  nextPollAt: number;
+}
+
+export interface PendingReplySummary {
+  conversationId: string;
+  buyerName: string;
+  adTitle: string | null;
+  suggestedReply: string;
+  status: string;
+  createdAt: number;
+  /** Set when a send limit turned an automatic reply into a suggestion. */
+  limitReason?: 'hourly' | 'conversation';
+}
+
+export interface ResponderStatus {
+  mode: 'auto' | 'review' | 'off' | 'out_of_office';
+  running: boolean;
+  lastPoll: number;
+  sentCount: number;
+  oooSentCount: number;
+  pendingCount: number;
+  pendingReplies: PendingReplySummary[];
+  protection: ResponderProtection;
+  pause: ResponderPauseInfo | null;
+  backoff: ResponderBackoffInfo | null;
+  hourly: { sent: number; limit: number | null; resetAt: number | null };
+}

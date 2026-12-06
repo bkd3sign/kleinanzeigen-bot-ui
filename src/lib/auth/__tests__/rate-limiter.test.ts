@@ -28,7 +28,7 @@ describe('RateLimiter', () => {
       limiter.check('key1');
     } catch (err) {
       expect((err as ApiError).statusCode).toBe(429);
-      expect((err as ApiError).message).toContain('Too many attempts');
+      expect((err as ApiError).message).toContain('Zu viele Versuche');
     }
   });
 

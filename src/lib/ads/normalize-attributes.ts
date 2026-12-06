@@ -1,48 +1,29 @@
-// Translates internal API values to display text for attributes that the bot
-// sets via a text-search input combobox (web_select_combobox / input[role="combobox"]).
-// That handler types the value as search text and matches by display-text normalization,
-// so "jack_jones" fails to match "Jack & Jones" — the YAML must store the display text.
-//
-// Scope: ONLY brand_s and marke_s short keys. These are confirmed text-search fields
-// with 100+ resp. 21-65 options. All other attributes (art_s, condition_s, color_s,
-// groesse_s, …) use button[role="combobox"] or <select> and require the API value.
-// condition_s has its own bot handler (_normalize_condition) that expects API values.
+// Translates internal API values to display text for attributes the bot sets via a text-search input combobox: the handler types the
+// value as search text, so "jack_jones" would not match "Jack & Jones" and the YAML must store the display text.
+// Scope: only brand_s and marke_s; all other attributes use button/select comboboxes (or condition_s' own handler) and need the API value.
 
 import path from 'path';
 import { readFileSync, existsSync } from 'fs';
 import { shortKey, INPUT_COMBOBOX_KEYS } from './category-attributes';
-
-export interface AttrOption { value: string; text: string; }
-export interface SharedAttrDef { options?: AttrOption[]; type?: string; text?: string; }
-export interface CatAttrEntry {
-  category_name: string;
-  attributes: Array<{ attribute_key: string; options?: AttrOption[] }>;
-  shared: string[];
-}
-export interface CatAttrsData {
-  categories: Record<string, CatAttrEntry>;
-  shared_attributes: Record<string, SharedAttrDef>;
-}
+import type { Catalog, CatalogOption } from '@/types/catalog';
 
 export { INPUT_COMBOBOX_KEYS };
 
-let _cached: CatAttrsData | null | undefined;
+let _cached: Catalog | null | undefined;
 
-export function loadCatAttrsData(): CatAttrsData | null {
+export function loadCatAttrsData(): Catalog | null {
   if (_cached !== undefined) return _cached ?? null;
   const p = path.join(process.cwd(), 'public', 'data', 'category_attributes.json');
   if (!existsSync(p)) { _cached = null; return null; }
-  try { _cached = JSON.parse(readFileSync(p, 'utf-8')) as CatAttrsData; } catch { _cached = null; }
+  try { _cached = JSON.parse(readFileSync(p, 'utf-8')) as Catalog; } catch { _cached = null; }
   return _cached ?? null;
 }
 
 const normAttr = (s: string) => s.replace(/_+/g, ' ').trim().toLowerCase();
 
-// Returns true if this attribute uses a text-search input combobox AND has at least
-// one option where normalize(value) differs from normalize(text). Both conditions
-// must hold: the attribute must be a known text-search field (brand_s / marke_s),
-// and the mismatch must actually exist (otherwise no translation is needed).
-export function needsDisplayText(attrShortKey: string, options: AttrOption[]): boolean {
+// True when this attribute uses a text-search input combobox AND has at least one option where normalize(value) differs from
+// normalize(text): it must be a known text-search field (brand_s / marke_s) and the mismatch must exist.
+export function needsDisplayText(attrShortKey: string, options: CatalogOption[]): boolean {
   if (!INPUT_COMBOBOX_KEYS.has(attrShortKey)) return false;
   return options.some(o => normAttr(o.value) !== normAttr(o.text));
 }
@@ -52,7 +33,7 @@ export function needsDisplayText(attrShortKey: string, options: AttrOption[]): b
 export function translateAttrValues(
   attrs: Record<string, string>,
   category: string,
-  catAttrsData: CatAttrsData,
+  catAttrsData: Catalog,
 ): Record<string, string> {
   const catEntry = catAttrsData.categories[category];
   if (!catEntry) return attrs;

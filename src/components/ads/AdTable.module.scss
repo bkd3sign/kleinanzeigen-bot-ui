@@ -1,64 +1,33 @@
-/* Table view for ad list - matches legacy styles exactly */
+@use '../../styles/mixins' as *;
 
-.wrapper {
-  overflow-x: auto;
-  -webkit-text-size-adjust: 100%;
-  text-size-adjust: 100%;
-}
+/* Ads table layout: column widths, title cell with thumbnail, row states. Look comes from ui/DataTable. */
 
 .table {
-  width: 100%;
   min-width: 1360px;
   table-layout: fixed;
-  border-collapse: collapse;
-}
-
-.th {
-  padding: var(--space-2) clamp(var(--space-2), 2vw, var(--space-4));
-  text-align: left;
-  font-size: var(--font-size-xs);
-  font-weight: var(--font-medium);
-  color: var(--text-muted);
-  border-bottom: 1px solid var(--border-color);
-  white-space: nowrap;
 }
 
 /* Desktop column widths — fixed px so scrollable columns have breathing room */
-@media (min-width: 640px) {
-  .thTitle { width: 320px; min-width: 0; position: sticky; left: 0; z-index: var(--z-local-3); background-color: var(--bg-primary); }
-  .thPrice, .tdPrice { width: 88px; }
-  .thApr { width: 88px; text-align: center; }
-  .tdApr { text-align: center; white-space: nowrap; }
+@media (min-width: 768px) {
+  .thTitle { width: 320px; min-width: 0; }
+  .thPrice { width: 88px; }
+  .thApr { width: 88px; }
   .thCategory { width: 190px; }
-  .thShipping, .tdShipping { width: 110px; white-space: nowrap; }
-  .thViews, .tdViews { width: 80px; text-align: center; white-space: nowrap; }
-  .thWatchlist, .tdWatchlist { width: 80px; text-align: center; white-space: nowrap; }
-  .thCreated, .tdCreated { width: 105px; white-space: nowrap; }
-  .thUpdated, .tdUpdated { width: 105px; white-space: nowrap; }
-  .thExpires, .tdExpires { width: 105px; white-space: nowrap; }
-  .thInterval, .tdInterval { width: 88px; text-align: center; white-space: nowrap; }
+  .thShipping { width: 110px; }
+  .thViews { width: 80px; }
+  .thWatchlist { width: 80px; }
+  .thCreated { width: 105px; }
+  .thUpdated { width: 105px; }
+  .thExpires { width: 105px; }
+  .thInterval { width: 88px; }
   .thStatus { width: 112px; }
-  .thActions { width: 56px; text-align: center; position: sticky; right: 0; z-index: var(--z-local-3); background-color: var(--bg-primary); }
-}
-
-
-.row {
-  border-bottom: 1px solid var(--border-color);
-  cursor: pointer;
-  transition: background-color var(--transition-fast);
-
-  &:last-child { border-bottom: none; }
-  &:hover {
-    background-color: var(--bg-tertiary);
-    .tdTitle, .tdActions { background-color: var(--bg-tertiary); background-image: none; }
-  }
 }
 
 /* Sticky cells need an opaque background so scrolled content doesn't bleed through.
-   Use bg-primary as solid base + accent-muted as overlay image — cell stays opaque but tinted. */
-.tdTitle.tdStickySelected,
-.tdActions.tdStickySelected {
-  background-color: var(--bg-primary);
+   Use bg-elevated as solid base + accent-muted as overlay image — cell stays opaque but tinted. */
+.rowSelected .tdTitle.tdStickySelected,
+.rowSelected .tdActions.tdStickySelected {
+  background-color: var(--bg-elevated);
   background-image: linear-gradient(var(--accent-muted), var(--accent-muted));
 }
 
@@ -75,38 +44,27 @@
     opacity: 1;
   }
 }
-.rowDraft { opacity: 0.6; }
+.rowDraft { opacity: var(--opacity-medium); }
 .rowChanged { }
 .rowExpiring { }
 .rowReserved { }
 
 .rowExpired {
-  opacity: 0.7;
-  .thumb img { filter: grayscale(1) brightness(0.85); }
+  opacity: var(--opacity-strong);
+  .thumb img { @include photo-gone; }
 }
 .rowInactive {
-  opacity: 0.5;
-  .thumb img { filter: grayscale(1) brightness(0.85); }
+  opacity: var(--opacity-disabled);
+  .thumb img { @include photo-gone; }
 }
 .rowOrphaned {
-  opacity: 0.7;
-  .thumb img { filter: grayscale(1) brightness(0.85); }
-}
-
-.td {
-  padding: var(--space-2) clamp(var(--space-2), 2vw, var(--space-4));
-  font-size: var(--font-size-sm);
-  color: var(--text-secondary);
-  vertical-align: middle;
+  opacity: var(--opacity-strong);
+  .thumb img { @include photo-gone; }
 }
 
 .tdTitle {
   width: 40%;
   min-width: 0;
-  position: sticky;
-  left: 0;
-  z-index: var(--z-local-1);
-  background-color: var(--bg-primary);
 
   &::before {
     content: '';
@@ -114,7 +72,7 @@
     left: 0;
     top: 0;
     bottom: 0;
-    width: 2px;
+    width: var(--selection-bar-width);
   }
 }
 
@@ -122,18 +80,6 @@
   display: flex;
   align-items: center;
   gap: var(--space-3);
-}
-
-.thumb {
-  position: relative;
-  width: 40px;
-  height: 40px;
-  border-radius: var(--radius-md);
-  overflow: hidden;
-  background-color: var(--bg-tertiary);
-  flex-shrink: 0;
-
-  img { width: 100%; height: 100%; object-fit: cover; }
 }
 
 .thumbCount {
@@ -153,126 +99,55 @@
 
 .titleText { flex: 1; min-width: 0; }
 
-.name {
-  font-weight: var(--font-semibold);
-  font-size: var(--font-size-sm);
-  color: var(--text-primary);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.nameRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  min-width: 0;
 }
 
-.metaChip {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  flex-shrink: 0;
-
-  svg {
-    opacity: 0.7;
-  }
+.name {
+  @include truncate;
+  min-width: 0;
 }
 
 .mobileMeta {
   display: none;
 }
 
-
-.tdPrice { white-space: nowrap; }
-
-.priceReduced {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-px);
-  line-height: var(--leading-tight);
-}
-
-.priceOriginal {
-  text-decoration: line-through;
+.titleSub {
+  @include truncate;
+  margin-top: var(--space-px);
   color: var(--text-muted);
   font-size: var(--font-size-xs);
-}
+  font-weight: var(--font-normal);
 
-.tdCategory {
-  max-width: 140px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.tdCreated { white-space: nowrap; }
-.tdStatus { white-space: nowrap; width: 110px; }
-
-
-.tdActions {
-  width: 56px;
-  text-align: center;
-  position: sticky;
-  right: 0;
-  z-index: var(--z-local-1);
-  background-color: var(--bg-primary);
-}
-
-.menuBtn {
-  background: none;
-  border: none;
-  color: var(--text-muted);
-  font-size: var(--font-size-lg);
-  cursor: pointer;
-  padding: var(--space-1) var(--space-2);
-  border-radius: var(--radius-md);
-  line-height: var(--leading-none);
-
-  &:hover {
-    background-color: var(--bg-tertiary);
-    color: var(--text-primary);
+  &:empty {
+    display: none;
   }
 }
 
-/* Scroll shadows — absolute overlays outside the scroll container, unaffected by border-collapse */
-.outer {
-  position: relative;
+.tdCategory {
+  max-width: var(--size-140);
 }
 
-.shadowLeftOverlay,
-.shadowRightOverlay {
-  position: absolute;
-  top: 0;
-  height: 100%;
-  width: 12px;
-  pointer-events: none;
-  z-index: var(--z-local-4);
+.estimateMark {
+  display: block;
+  font-size: var(--font-size-2xs);
+  color: var(--text-muted);
+}
+.statusStack {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
 }
 
-.shadowLeftOverlay {
-  left: 320px;
-  background: linear-gradient(to right, var(--overlay-faint), transparent);
-}
-
-.shadowRightOverlay {
-  right: 56px;
-  background: linear-gradient(to left, var(--overlay-faint), transparent);
-}
-
-:global([data-theme="dark"]) .shadowLeftOverlay {
-  background: linear-gradient(to right, var(--overlay-soft), transparent);
-}
-
-:global([data-theme="dark"]) .shadowRightOverlay {
-  background: linear-gradient(to left, var(--overlay-soft), transparent);
-}
-
-
-@media (max-width: 639px) {
-  .tdCategory, .thCategory, .tdCreated, .thCreated, .tdUpdated, .thUpdated,
-  .tdViews, .thViews, .tdWatchlist, .thWatchlist, .tdExpires, .thExpires,
-  .tdShipping, .thShipping, .tdInterval, .thInterval, .tdStatus, .thStatus { display: none; }
-
+@media (max-width: 767px) {
   .table { min-width: 0; }
-  .tdTitle { position: relative; background-color: transparent; }
   /* Order matches badge display priority (lowest first, highest last) so the
      correct color wins when multiple status classes are present on one row. */
-  .tdTitle::before { width: 2px; background-color: var(--green); }       /* Active (default) */
+  .tdTitle::before { background-color: var(--green); }                     /* Active (default) */
   .rowChanged .tdTitle::before { background-color: var(--blue); }         /* priority 7 */
   .rowOrphaned .tdTitle::before { background-color: var(--yellow); }      /* priority 6 */
   .rowExpiring .tdTitle::before { background-color: var(--yellow); }      /* priority 5 */
@@ -280,30 +155,37 @@
   .rowInactive .tdTitle::before { background-color: var(--red); }         /* priority 3 */
   .rowReserved .tdTitle::before { background-color: var(--purple); }      /* priority 2 */
   .rowDraft .tdTitle::before { background-color: var(--text-muted); }     /* priority 1 */
-  .tdActions { position: static; background-color: transparent; }
-  .shadowLeftOverlay, .shadowRightOverlay { display: none; }
+  /* Narrow tables have no status column: something to check (fee, catalog, shipping) tints the whole row yellow.
+     From 768px the labels in the status column say it instead. */
+  .rowWarning { background-color: var(--yellow-muted); }
+  .rowWarning.rowSelected { background-color: var(--accent-muted); }
+  .rowWarning .tdTitle,
+  .rowWarning .tdActions {
+    background-color: var(--bg-elevated);
+    background-image: linear-gradient(var(--yellow-muted), var(--yellow-muted));
+  }
+  .rowWarning .tdTitle::before { background-color: var(--yellow); }
+  .rowSelected .tdTitle::before { background-color: var(--accent); }      /* selection wins */
 
-  .thTitle, .tdTitle { width: 50%; overflow: hidden; }
-  .thPrice, .tdPrice { width: 20%; white-space: nowrap; }
-  .thApr, .tdApr { width: 15%; text-align: center; white-space: nowrap; }
-  .thActions, .tdActions { width: 15%; }
-  .thumb { width: 40px; height: 40px; }
+  .thTitle, .tdTitle { width: 47%; overflow: hidden; }
+  .thPrice { width: 20%; }
+  .thApr { width: 15%; }
+  .titleWrap .thumb { width: var(--space-10); height: var(--space-10); }
   .titleWrap { gap: var(--space-2); min-width: 0; }
   .titleText { min-width: 0; overflow: hidden; }
-  .name { font-size: var(--font-size-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .meta { display: none; }
+  .titleSub { display: none; }
   .mobileMeta {
     display: flex;
     align-items: center;
     gap: var(--space-1-5);
     margin-top: var(--space-px);
     font-size: var(--font-size-2xs);
+    font-weight: var(--font-normal);
     color: var(--text-muted);
-    opacity: 0.75;
+    opacity: var(--opacity-subtle);
 
     svg { width: 9px; height: 9px; }
   }
-  .td, .th { padding: var(--space-2); font-size: var(--font-size-xs); }
 }
 
 /* Shipping cell */

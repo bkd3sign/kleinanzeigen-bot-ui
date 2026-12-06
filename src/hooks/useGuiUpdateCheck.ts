@@ -23,10 +23,8 @@ interface UseGuiUpdateCheck {
   dismiss: () => void;
 }
 
-// Checks the GUI version against its GitHub release at most once per day and
-// caches the latest release version in localStorage. Only runs when `enabled`
-// (admin). Named distinctly from the bot `update-check` mutation (useUpdateCheck
-// in lib/api/queries/bot.ts) to avoid a same-name hook collision.
+// Checks the GUI version against its latest release at most once per day and caches the version in localStorage.
+// Only runs when `enabled` (admin); independent of the bot's own update check (Über dialog).
 export function useGuiUpdateCheck(enabled: boolean): UseGuiUpdateCheck {
   const [latestVersion, setLatestVersion] = useState<string | null>(null);
   const [dismissed, setDismissed] = useState<string | null>(null);
@@ -55,7 +53,7 @@ export function useGuiUpdateCheck(enabled: boolean): UseGuiUpdateCheck {
         setLatestVersion(result.latestVersion);
       })
       .catch(() => {
-        // GitHub unreachable or 403 (non-admin) — stay silent, use cache.
+        // Release host unreachable or 403 (non-admin) — stay silent, use cache.
         if (!cancelled) {
           setLatestVersion(parseStoredVersion(localStorage.getItem(UPDATE_CHECK_RESULT_KEY)));
         }

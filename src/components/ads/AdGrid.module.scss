@@ -1,14 +1,23 @@
-/* Grid layout for ad cards - matches legacy .adListGrid */
+/* Card grid: 340px min columns, 20px gap — three columns in the 1200px /ads column, two on narrower screens;
+   phones and small tablets get two compact tiles */
 
 .grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr));
-  gap: var(--space-4);
+  grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr));
+  gap: var(--space-5);
 }
 
+@media (max-width: 767px) {
+  .grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-2-5);
+  }
+}
 
-@media (max-width: 480px) {
+/* Phones: one compact list card per row (photo left, text right) */
+@media (max-width: 560px) {
   .grid {
     grid-template-columns: 1fr;
+    gap: var(--space-3);
   }
 }

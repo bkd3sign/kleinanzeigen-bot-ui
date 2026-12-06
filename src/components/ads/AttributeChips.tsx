@@ -1,8 +1,11 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { getLabel, HIDDEN_ATTR_SUFFIXES } from '@/lib/ads/category-attributes';
-import { loadAttributeData, buildAttrDisplayMap } from '@/lib/ads/category-attributes-client';
+import { getLabel, formatAttrValue, DERIVED_ATTRIBUTES, shortKey } from '@/lib/ads/category-attributes';
+import { loadCatalog, buildAttrDisplayMap, buildAttrMeta, type AttrMeta } from '@/lib/ads/category-attributes-client';
+import { requiredMissing } from '@/lib/ads/attribute-checks';
+import type { Catalog } from '@/types/catalog';
+import { UiIcon } from '@/components/ui';
 import styles from './AttributeChips.module.scss';
 
 interface Props {
@@ -13,37 +16,37 @@ interface Props {
 
 export function AttributeChips({ attrs, categoryId, plainAttrs }: Props) {
   const [displayMap, setDisplayMap] = useState<Record<string, Record<string, string>>>({});
+  const [meta, setMeta] = useState<AttrMeta>({ units: {}, labels: {} });
+  const [catalog, setCatalog] = useState<Catalog | null>(null);
 
   useEffect(() => {
     if (!categoryId) return;
-    loadAttributeData()
-      .then((data) => setDisplayMap(buildAttrDisplayMap(categoryId, data)))
+    loadCatalog()
+      .then((data) => {
+        setCatalog(data);
+        setDisplayMap(buildAttrDisplayMap(categoryId, data));
+        setMeta(buildAttrMeta(categoryId, data));
+      })
       .catch(() => {});
   }, [categoryId]);
 
-  const entries = Object.entries(attrs).filter(
-    ([k, v]) => v != null && v !== '' && !HIDDEN_ATTR_SUFFIXES.some((s) => k.endsWith(s)),
-  );
+  // Derived attributes (Versand) come from a regular ad field, not from special_attributes.
+  const isShown = (k: string) => !(shortKey(k) in DERIVED_ATTRIBUTES);
+  const entries = Object.entries(attrs).filter(([k, v]) => v != null && v !== '' && isShown(k));
 
-  const filledKeys = useMemo(
-    () =>
-      new Set(
-        Object.keys(attrs).filter(
-          (k) => attrs[k] != null && attrs[k] !== '' && !HIDDEN_ATTR_SUFFIXES.some((s) => k.endsWith(s)),
-        ),
-      ),
-    [attrs],
-  );
+  // Required fields left empty are flagged as gaps: the same rule as the form and the API (dependencies and
+  // pinned values count), without Versand, which comes from a regular ad field. A month/year pair is one gap,
+  // named by the pair's label (e.g. „Erstzulassung“).
+  const missing = useMemo(() => {
+    if (!catalog || !categoryId) return [];
+    return requiredMissing({ category: categoryId, special_attributes: attrs }, catalog)
+      .filter((a) => !(shortKey(a.key) in DERIVED_ATTRIBUTES))
+      .map((a) => ({ key: shortKey(a.key), label: a.label }));
+  }, [catalog, categoryId, attrs]);
 
-  const missingKeys = useMemo(
-    () =>
-      Object.keys(displayMap).filter(
-        (k) => !filledKeys.has(k) && !HIDDEN_ATTR_SUFFIXES.some((s) => k.endsWith(s)),
-      ),
-    [displayMap, filledKeys],
-  );
+  const labelOf = (k: string) => meta.labels[shortKey(k)] ?? getLabel(k);
 
-  if (!entries.length && !plainAttrs?.length && !missingKeys.length) return null;
+  if (!entries.length && !plainAttrs?.length && !missing.length) return null;
 
   return (
     <div className={styles.root}>
@@ -71,31 +74,26 @@ export function AttributeChips({ attrs, categoryId, plainAttrs }: Props) {
           const isTrue = rawVal === 'true';
           return (
             <span key={k} className={styles.chip}>
-              <span className={styles.chipLabel}>{getLabel(k)}</span>
+              <span className={styles.chipLabel}>{labelOf(k)}</span>
               {isTrue ? (
-                <svg className={styles.chipBoolTrue} width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                  <polyline points="1.5 6.5 4.5 9.5 10.5 2.5" />
-                </svg>
+                <UiIcon name="tick12" size={11} viewBox="0 0 12 12" className={styles.chipBoolTrue} />
               ) : (
-                <svg className={styles.chipBoolFalse} width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                  <line x1="2" y1="2" x2="10" y2="10" />
-                  <line x1="10" y1="2" x2="2" y2="10" />
-                </svg>
+                <UiIcon name="close12" size={11} viewBox="0 0 12 12" className={styles.chipBoolFalse} />
               )}
             </span>
           );
         }
-        const displayVal = displayMap[k]?.[rawVal] ?? rawVal;
+        const displayVal = displayMap[k]?.[rawVal] ?? formatAttrValue(rawVal, meta.units[shortKey(k)]);
         return (
           <span key={k} className={styles.chip}>
-            <span className={styles.chipLabel}>{getLabel(k)}:</span>
+            <span className={styles.chipLabel}>{labelOf(k)}:</span>
             {displayVal}
           </span>
         );
       })}
-      {missingKeys.map((k) => (
-        <span key={`missing-${k}`} className={`${styles.chip} ${styles.chipMissing}`}>
-          <span className={`${styles.chipLabel} ${styles.chipLabelMissing}`}>{getLabel(k)}:</span>
+      {missing.map(({ key, label }) => (
+        <span key={`missing-${key}`} className={`${styles.chip} ${styles.chipMissing}`}>
+          <span className={`${styles.chipLabel} ${styles.chipLabelMissing}`}>{label}:</span>
           –
         </span>
       ))}

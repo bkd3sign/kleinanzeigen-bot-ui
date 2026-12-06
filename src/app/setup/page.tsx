@@ -4,8 +4,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/hooks/useAuth';
 import { api } from '@/lib/api/client';
-import { useToast } from '@/components/ui';
-import { Button, Input } from '@/components/ui';
+import { useToast, ChoiceList, ChoiceItem, UiIcon } from '@/components/ui';
+import { BrandMark, Button, Input } from '@/components/ui';
 import { PlzLocationPicker } from '@/components/shared/PlzLocationPicker';
 import type { AuthResponse } from '@/types/auth';
 import styles from './setup.module.scss';
@@ -160,7 +160,7 @@ export default function SetupPage() {
                   <h2 className={styles.setupWizardTitle}>KI-Funktion (optional)</h2>
                   <p className={styles.setupWizardDesc}>
                     Für KI-gestützte Anzeigenerstellung wird ein OpenRouter API-Key benötigt.
-                    Kostenlose Modelle verfügbar auf openrouter.ai — kann auch später in config.yaml eingetragen werden.
+                    Kostenlose Modelle verfügbar auf openrouter.ai — kann auch später unter Einstellungen → KI eingetragen werden.
                   </p>
                   <Input
                     label="OpenRouter API-Key"
@@ -183,7 +183,6 @@ export default function SetupPage() {
               )}
               <Button
                 variant="primary"
-                size="lg"
                 onClick={handleNext}
                 loading={isSubmitting}
                 disabled={isSubmitting}
@@ -206,15 +205,15 @@ function WelcomeStep({ onStart }: { onStart: () => void }) {
   return (
     <div className={styles.setupWizardBody}>
       <div className={styles.setupWizardBrand}>
-        <div className={styles.setupWizardBrandIcon}>K</div>
+        <BrandMark size="lg" />
       </div>
       <h1 className={styles.setupWizardTitle}>Willkommen beim Kleinanzeigen Bot UI</h1>
       <p className={styles.setupWizardDesc}>
         In wenigen Schritten richtest du deinen Bot ein. Du brauchst deine
         Kleinanzeigen-Zugangsdaten und optional deine Kontaktdaten für Anzeigen.
       </p>
-      <div style={{ textAlign: 'center' }}>
-        <Button variant="primary" size="lg" onClick={onStart}>
+      <div className={styles.setupWizardCenter}>
+        <Button variant="primary" onClick={onStart}>
           Los geht&apos;s
         </Button>
       </div>
@@ -226,7 +225,7 @@ function StepIndicator({ current, total }: { current: number; total: number }) {
   return (
     <div className={styles.setupWizardSteps}>
       {Array.from({ length: total }, (_, i) => (
-        <div key={i} style={{ display: 'contents' }}>
+        <div key={i} className={styles.setupWizardStepGroup}>
           {i > 0 && (
             <div
               className={`${styles.setupWizardStepLine} ${i <= current ? styles.setupWizardStepLineDone : ''}`}
@@ -242,16 +241,7 @@ function StepIndicator({ current, total }: { current: number; total: number }) {
             }`}
           >
             {i < current ? (
-              <svg viewBox="0 0 24 24" width="14" height="14">
-                <polyline
-                  points="20 6 9 17 4 12"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2.5"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </svg>
+              <UiIcon name="tick" size={14} strokeWidth={2.5} />
             ) : (
               i + 1
             )}
@@ -284,79 +274,37 @@ function DoneStep({ router, toast, hasAiKey }: DoneStepProps) {
     <>
     <div className={styles.setupWizardBody}>
       <div className={styles.setupWizardSuccess}>
-        <svg
-          width="48"
-          height="48"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="var(--green)"
-          strokeWidth="2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        >
-          <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
-          <polyline points="22 4 12 14.01 9 11.01" />
-        </svg>
+        <UiIcon name="checkCircle" size={48} stroke="var(--green)" />
       </div>
       <h2 className={styles.setupWizardTitle}>Einrichtung abgeschlossen!</h2>
       <p className={styles.setupWizardDesc}>
         Dein Kleinanzeigen Bot UI ist einsatzbereit. Was möchtest du als Erstes tun?
       </p>
 
-      <div className={styles.setupWizardActions}>
+      <ChoiceList>
         {hasAiKey && (
-          <button
-            type="button"
-            className={styles.setupWizardActionCard}
+          <ChoiceItem
+            icon={<UiIcon name="boltPath" size={24} />}
+            title="Mit KI erstellen"
+            description="Erstelle deine erste Anzeige mit KI-Unterstützung"
             onClick={() => router.push('/ads/ai')}
-          >
-            <div className={styles.setupWizardActionCardIcon}>
-              <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z" />
-              </svg>
-            </div>
-            <div>
-              <div className={styles.setupWizardActionCardTitle}>Mit KI erstellen</div>
-              <div className={styles.setupWizardActionCardDesc}>Erstelle deine erste Anzeige mit KI-Unterstützung</div>
-            </div>
-          </button>
+          />
         )}
 
-        <button
-          type="button"
-          className={styles.setupWizardActionCard}
+        <ChoiceItem
+          icon={<UiIcon name="downloadPaths" size={24} />}
+          title="Anzeigen herunterladen"
+          description="Importiere deine bestehenden Kleinanzeigen"
           onClick={handleDownload}
-        >
-          <div className={styles.setupWizardActionCardIcon}>
-            <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-              <path d="M7 10l5 5 5-5" />
-              <path d="M12 15V3" />
-            </svg>
-          </div>
-          <div>
-            <div className={styles.setupWizardActionCardTitle}>Anzeigen herunterladen</div>
-            <div className={styles.setupWizardActionCardDesc}>Importiere deine bestehenden Kleinanzeigen</div>
-          </div>
-        </button>
+        />
 
-        <button
-          type="button"
-          className={styles.setupWizardActionCard}
+        <ChoiceItem
+          icon={<UiIcon name="edit" size={24} />}
+          title="Manuell erstellen"
+          description="Erstelle eine Anzeige mit dem Formular"
           onClick={() => router.push('/ads/new')}
-        >
-          <div className={styles.setupWizardActionCardIcon}>
-            <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
-              <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
-            </svg>
-          </div>
-          <div>
-            <div className={styles.setupWizardActionCardTitle}>Manuell erstellen</div>
-            <div className={styles.setupWizardActionCardDesc}>Erstelle eine Anzeige mit dem Formular</div>
-          </div>
-        </button>
-      </div>
+        />
+      </ChoiceList>
     </div>
     </>
   );

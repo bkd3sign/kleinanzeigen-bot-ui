@@ -1,4 +1,5 @@
 import { forwardRef, useId, type TextareaHTMLAttributes, type ReactNode } from 'react';
+import { FieldLabelRow, type FieldCount } from '../FieldCounter/FieldCounter';
 import styles from './Textarea.module.scss';
 
 interface TextareaProps extends TextareaHTMLAttributes<HTMLTextAreaElement> {
@@ -6,10 +7,12 @@ interface TextareaProps extends TextareaHTMLAttributes<HTMLTextAreaElement> {
   error?: string;
   hint?: string;
   required?: boolean;
+  /** Character count in the label row („1200 / 4000 Zeichen“). */
+  count?: FieldCount;
 }
 
 export const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(
-  ({ label, error, hint, required, className, id: externalId, ...rest }, ref) => {
+  ({ label, error, hint, required, count, className, id: externalId, ...rest }, ref) => {
     const internalId = useId();
     const textareaId = externalId ?? internalId;
 
@@ -28,9 +31,7 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(
     return (
       <div className={styles.formGroup}>
         {label && (
-          <label htmlFor={textareaId} className={labelClasses}>
-            {label}
-          </label>
+          <FieldLabelRow label={label} labelClassName={labelClasses} htmlFor={textareaId} count={count} />
         )}
         <textarea
           ref={ref}

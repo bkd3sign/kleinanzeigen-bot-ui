@@ -6,55 +6,42 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  animation: fadeIn 0.15s ease;
+  animation: fadeIn var(--duration-fast) ease;
+  /* The whole backdrop is the gesture surface (swipe, pinch); Pointer Events own every touch on it. */
+  touch-action: none;
 }
 
 .img {
-  max-width: min(90vw, calc(100vw - 140px));
+  max-width: min(90vw, calc(100vw - var(--size-140)));
   max-height: 85vh;
   object-fit: contain;
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-xl);
   user-select: none;
   -webkit-user-drag: none;
+  /* Pointer Events own every gesture on the image; the zoom state arrives as CSS variables. */
+  touch-action: none;
+  transform: translate(var(--zoom-x), var(--zoom-y)) scale(var(--zoom-scale));
+  will-change: transform;
 }
 
 .navBtn {
   position: fixed;
-  top: 50%;
-  transform: translateY(-50%);
-  width: var(--space-12);
-  height: var(--space-12);
-  border-radius: var(--radius-full);
-  border: none;
-  background: var(--bg-overlay);
-  color: var(--on-overlay);
-  font-size: var(--font-size-3xl);
-  line-height: var(--leading-none);
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  top: calc(50% - var(--btn-height) / 2);
   z-index: var(--z-local-1);
-  transition: background var(--transition-fast);
-  user-select: none;
-
-  &:hover {
-    background: var(--overlay-blackout);
-  }
 }
 
 .navBtnPrev {
-  left: var(--space-4);
+  left: max(var(--space-4), var(--safe-left));
 }
 
 .navBtnNext {
-  right: var(--space-4);
+  right: max(var(--space-4), var(--safe-right));
 }
 
 .counter {
   position: fixed;
-  bottom: var(--space-6);
+  bottom: calc(var(--space-6) + var(--safe-bottom));
   left: 50%;
   transform: translateX(-50%);
   background: var(--bg-overlay);
@@ -66,26 +53,20 @@
   user-select: none;
 }
 
+.zoomControls {
+  position: fixed;
+  bottom: calc(var(--space-6) + var(--safe-bottom));
+  right: max(var(--space-4), var(--safe-right));
+  display: flex;
+  gap: var(--space-2);
+  z-index: var(--z-local-1);
+}
+
+
 .close {
   position: fixed;
-  top: var(--space-4);
-  right: var(--space-4);
-  width: var(--space-10);
-  height: var(--space-10);
-  border-radius: var(--radius-full);
-  border: none;
-  background: var(--bg-overlay);
-  color: var(--on-overlay);
-  font-size: var(--font-size-xl);
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  top: calc(var(--space-4) + var(--safe-top));
+  right: max(var(--space-4), var(--safe-right));
   z-index: var(--z-local-1);
-  transition: background var(--transition-fast);
-
-  &:hover {
-    background: var(--red);
-  }
 }
 

@@ -1,60 +1,251 @@
 // Shared SCSS mixins
 
-// Admin table base — used in UserList and InviteManager
-@mixin admin-table {
-  .tableWrapper {
-    overflow-x: auto;
-  }
-
-  .table {
-    width: 100%;
-    border-collapse: collapse;
-    table-layout: fixed;
-  }
-
-  .th {
-    padding: var(--space-2) var(--space-4);
-    text-align: left;
-    font-size: var(--font-size-xs);
-    font-weight: var(--font-medium);
-    color: var(--text-muted);
-    border-bottom: 1px solid var(--border-color);
-    white-space: nowrap;
-  }
-
-  .thActions {
-    padding: var(--space-2) var(--space-4);
-    text-align: center;
-    width: 60px;
-    font-size: var(--font-size-xs);
-    font-weight: var(--font-medium);
-    color: var(--text-muted);
-    border-bottom: 1px solid var(--border-color);
-  }
-
-  .row {
-    border-bottom: 1px solid var(--border-color);
-    transition: background-color var(--transition-fast);
-
-    &:last-child {
-      border-bottom: none;
+// Phones: a control keeps its look but gets a centred, transparent 44×44px tap area (::before).
+// The one mechanism for every button-like control. Its `position: relative` has zero specificity (:where), so a
+// caller that places the control (e.g. absolute in a corner) keeps its own position.
+@mixin phone-hit-area {
+  @media (max-width: 767px) {
+    @at-root :where(#{&}) {
+      position: relative;
     }
 
+    &::before {
+      content: '';
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: max(100%, var(--space-11));
+      height: max(100%, var(--space-11));
+      transform: translate(-50%, -50%);
+    }
+  }
+}
+
+// The one style for every small explanatory line: section/card/modal descriptions, field hints, footnotes.
+// Same size and colour everywhere; never set these values locally.
+@mixin text-desc {
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-normal);
+  line-height: var(--leading-normal);
+  color: var(--text-secondary);
+}
+
+// Required field label: red star right after the name, before an InfoTip or other trailing element.
+@mixin required-star {
+  display: inline-flex;
+  align-items: center;
+
+  & > * {
+    order: 1;
+    margin-inline-start: var(--space-1);
+  }
+
+  &::after {
+    content: "*";
+    color: var(--red);
+  }
+}
+
+// Own chat message (messages page, KI chat): orange bubble, right side, sharp top-right corner.
+@mixin chat-bubble-out {
+  align-self: flex-end;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-2xl);
+  border-top-right-radius: var(--radius-sm);
+  background: var(--accent);
+  box-shadow: var(--shadow-card-rest);
+  color: var(--accent-text);
+}
+
+// Text style of a field label (Input/Select/Textarea, price preview): 11px bold uppercase, muted. No box properties.
+@mixin field-label-text {
+  font-size: var(--font-size-xs-plus);
+  font-weight: var(--font-bold);
+  letter-spacing: var(--tracking-normal);
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+// Label above a control that is not an Input/Select/Textarea (segmented controls, photo rows): the label text on its own line
+@mixin field-label {
+  display: block;
+  margin-bottom: var(--space-2);
+  @include field-label-text;
+}
+
+// Label + control (+ hint/error) stack of Input, Select and Textarea
+@mixin field-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+}
+
+// Focused field: accent border, elevated fill, accent ring. Use inside the control's own rule.
+@mixin field-focus {
+  &:focus {
+    border-color: var(--accent);
+    background-color: var(--bg-elevated);
+    box-shadow: var(--ring-accent);
+    outline: none;
+  }
+}
+
+// One line, cut off with an ellipsis
+@mixin truncate {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+// Card surface: elevated fill, hairline border, card radius and rest shadow, clipped
+@mixin card-surface {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card-rest);
+  overflow: hidden;
+}
+
+// File input kept in the DOM for a script click: invisible, 1px, not clickable
+@mixin hidden-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+// Checkbox square: quiet outlined 16px box; `check-box-on` fills it with the accent and shows the white tick
+@mixin check-box {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: var(--space-4);
+  height: var(--space-4);
+  border: 1px solid var(--border-color-hover);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: transparent;
+  transition: border-color var(--transition-fast), background-color var(--transition-fast), color var(--transition-fast);
+}
+
+@mixin check-box-on {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-text);
+}
+
+// Photo of an ad that is gone or inactive: grey and a little darker
+@mixin photo-gone {
+  filter: grayscale(1) brightness(0.85);
+}
+
+// Floating surface of menus, toasts and the job pill: white, hairline border, panel radius, popover shadow
+@mixin popover-surface {
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-panel);
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow-popover);
+}
+
+// Enter animation of a surface. kind: fade | scale | slide-up | slide-down | popover | sheet.
+// Keyframes live in animations.css; global() keeps CSS Modules from renaming the animation name.
+@mixin motion-enter($kind, $duration: var(--duration-medium)) {
+  @if $kind == fade {
+    animation: global(fadeIn) $duration var(--ease-out);
+  } @else if $kind == scale {
+    animation: global(scaleIn) $duration var(--ease-out);
+  } @else if $kind == slide-up {
+    animation: global(slideUp) $duration var(--ease-out);
+  } @else if $kind == slide-down {
+    animation: global(slideDown) $duration var(--ease-out);
+  } @else if $kind == popover {
+    animation: global(popoverIn) $duration var(--ease-out);
+  } @else if $kind == sheet {
+    animation: global(sheetIn) $duration var(--ease-out);
+  } @else {
+    @error "motion-enter: unknown kind #{$kind}";
+  }
+}
+
+// Exit animation (shorter than the enter); the owner unmounts after `animationend`. kind: fade | scale | popover | sheet.
+@mixin motion-exit($kind) {
+  @if $kind == fade {
+    animation: global(fadeOut) var(--duration-fast) var(--ease-out) forwards;
+  } @else if $kind == scale {
+    animation: global(scaleOut) var(--duration-fast) var(--ease-out) forwards;
+  } @else if $kind == popover {
+    animation: global(popoverOut) var(--duration-fast) var(--ease-out) forwards;
+  } @else if $kind == sheet {
+    animation: global(sheetOut) var(--duration-fast) var(--ease-out) forwards;
+  } @else {
+    @error "motion-exit: unknown kind #{$kind}";
+  }
+  pointer-events: none;
+}
+
+// Pressed state of a button-like control: a small scale-down that follows the finger or click.
+@mixin motion-press {
+  &:active:not(:disabled) {
+    transform: scale(var(--press-scale));
+    transition: transform var(--duration-instant) var(--ease-out);
+  }
+}
+
+// Pill control of the header row (nav buttons, profile trigger): outlined pill, hover tint; a full-width menu row on phones
+@mixin header-control {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  height: var(--header-control-height);
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-full);
+  border: 1px solid var(--border-color);
+  background-color: transparent;
+  color: var(--text-secondary);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-semibold);
+  cursor: pointer;
+  transition: all var(--transition-fast);
+
+  @media (hover: hover) {
     &:hover {
       background-color: var(--bg-hover);
+      color: var(--text-primary);
+      border-color: var(--border-color-hover);
     }
   }
 
-  .td {
-    padding: var(--space-3) var(--space-4);
+  @media (max-width: 560px) {
+    justify-content: flex-start;
+    width: 100%;
+    height: auto;
+    min-height: var(--touch-target);
     font-size: var(--font-size-sm);
-    color: var(--text-secondary);
-    vertical-align: middle;
-  }
-
-  .tdActions {
+    border: none;
+    border-radius: 0;
     padding: var(--space-3) var(--space-4);
-    text-align: center;
-    vertical-align: middle;
+    background: transparent;
+    color: var(--text-secondary);
+    gap: var(--space-3);
+
+    @media (hover: hover) {
+      &:hover {
+        background: var(--bg-hover);
+        color: var(--text-primary);
+        border: none;
+      }
+    }
   }
+}
+
+// A price step already behind us (repost timeline, price preview chips): struck through, muted, faded.
+// Applied to the element itself, so the fade also covers its border and background.
+@mixin price-past {
+  text-decoration: line-through;
+  color: var(--text-muted);
+  opacity: var(--opacity-medium);
 }

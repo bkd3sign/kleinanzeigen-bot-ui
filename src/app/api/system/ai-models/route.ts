@@ -131,14 +131,14 @@ export async function GET(request: NextRequest) {
   try {
     const user = await getCurrentUser(request);
     if (!user || user.role !== 'admin') {
-      return NextResponse.json({ detail: 'Admin access required' }, { status: 403 });
+      return NextResponse.json({ detail: 'Administratorrechte erforderlich' }, { status: 403 });
     }
 
     if (cache && Date.now() - cache.ts < CACHE_TTL_MS) {
       return NextResponse.json({ models: cache.models });
     }
 
-    // Bound the upstream call so a stalled OpenRouter never hangs the request.
+    // Bound the call so a stalled OpenRouter never hangs the request.
     const res = await fetch(MODELS_URL, {
       headers: { Accept: 'application/json' },
       signal: AbortSignal.timeout(10_000),

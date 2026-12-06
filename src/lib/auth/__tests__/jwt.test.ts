@@ -119,7 +119,7 @@ describe('verifyRefreshToken', () => {
       verifyRefreshToken(token, TEST_SECRET);
     } catch (err) {
       expect((err as ApiError).statusCode).toBe(401);
-      expect((err as ApiError).message).toBe('Invalid token type');
+      expect((err as ApiError).message).toBe('Ungültiger Token-Typ');
     }
   });
 
@@ -139,7 +139,7 @@ describe('verifyRefreshToken', () => {
       verifyRefreshToken(token, TEST_SECRET);
     } catch (err) {
       expect((err as ApiError).statusCode).toBe(401);
-      expect((err as ApiError).message).toBe('Invalid token type');
+      expect((err as ApiError).message).toBe('Ungültiger Token-Typ');
     }
   });
 
@@ -157,7 +157,7 @@ describe('verifyRefreshToken', () => {
     try {
       verifyRefreshToken(token, TEST_SECRET);
     } catch (err) {
-      expect((err as ApiError).message).toBe('Refresh token expired');
+      expect((err as ApiError).message).toBe('Refresh-Token abgelaufen');
     }
   });
 });
@@ -192,7 +192,7 @@ describe('decodeJwt', () => {
       decodeJwt(token, TEST_SECRET);
     } catch (err) {
       expect((err as ApiError).statusCode).toBe(401);
-      expect((err as ApiError).message).toBe('Token expired');
+      expect((err as ApiError).message).toBe('Token abgelaufen');
     }
   });
 
@@ -202,7 +202,7 @@ describe('decodeJwt', () => {
       decodeJwt('garbage', TEST_SECRET);
     } catch (err) {
       expect((err as ApiError).statusCode).toBe(401);
-      expect((err as ApiError).message).toBe('Invalid token');
+      expect((err as ApiError).message).toBe('Ungültiger Token');
     }
   });
 
@@ -215,7 +215,7 @@ describe('decodeJwt', () => {
       decodeJwt(token, 'wrong-secret');
     } catch (err) {
       expect((err as ApiError).statusCode).toBe(401);
-      expect((err as ApiError).message).toBe('Invalid token');
+      expect((err as ApiError).message).toBe('Ungültiger Token');
     }
   });
 
@@ -229,6 +229,6 @@ describe('decodeJwt', () => {
   it('rejects a refresh token with Invalid token type', () => {
     const user = { id: 'user-1', token_version: 7 };
     const token = createRefreshToken(user, TEST_SECRET, false);
-    expect(() => decodeJwt(token, TEST_SECRET)).toThrow('Invalid token type');
+    expect(() => decodeJwt(token, TEST_SECRET)).toThrow('Ungültiger Token-Typ');
   });
 });

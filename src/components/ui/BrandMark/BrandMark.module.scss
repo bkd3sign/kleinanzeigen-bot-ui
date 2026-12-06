@@ -1,0 +1,31 @@
+.tile {
+  display: block;
+  flex-shrink: 0;
+  background: var(--accent);
+}
+
+.sm {
+  width: var(--size-32);
+  height: var(--size-32);
+  border-radius: var(--radius-lg);
+}
+
+.md {
+  width: var(--size-56);
+  height: var(--size-56);
+  border-radius: var(--radius-2xl);
+}
+
+.lg {
+  width: var(--size-64);
+  height: var(--size-64);
+  border-radius: var(--radius-2xl);
+}
+
+.glyph {
+  display: block;
+  width: 100%;
+  height: 100%;
+  fill: var(--accent-text);
+  stroke: var(--accent-text);
+}

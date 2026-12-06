@@ -2,7 +2,7 @@ import { handleApiError } from '@/lib/api/error-handler';
 import { NextRequest, NextResponse } from 'next/server';
 import { getCurrentUser, requireAdmin } from '@/lib/auth/middleware';
 import { getUserLabelMap } from '@/lib/yaml/users';
-import { readFileSync, existsSync, readdirSync, statSync } from 'fs';
+import { readFileSync, existsSync } from 'fs';
 import path from 'path';
 import { jobs } from '@/lib/bot/jobs';
 
@@ -18,24 +18,7 @@ export async function GET(request: NextRequest) {
     const userLabels = getUserLabelMap();
     const allLines: string[] = [];
 
-    // Collect logs from all user workspaces
-    const usersDir = path.join(botDir, 'users');
-    if (existsSync(usersDir)) {
-      for (const entry of readdirSync(usersDir)) {
-        const userDir = path.join(usersDir, entry);
-        if (!statSync(userDir).isDirectory()) continue;
-        const logPath = path.join(userDir, 'kleinanzeigen-bot.log');
-        if (existsSync(logPath)) {
-          const content = readFileSync(logPath, 'utf-8');
-          const label = userLabels[entry] ?? entry;
-          for (const line of content.split('\n')) {
-            if (line) allLines.push(`[${label}] ${line}`);
-          }
-        }
-      }
-    }
-
-    // Also include global log
+    // The runner writes every job's log into BOT_DIR, so that is the only log file
     const globalLog = path.join(botDir, 'kleinanzeigen-bot.log');
     if (existsSync(globalLog)) {
       const content = readFileSync(globalLog, 'utf-8');
@@ -57,7 +40,7 @@ export async function GET(request: NextRequest) {
     }
 
     if (allLines.length === 0) {
-      return NextResponse.json({ logs: '', message: 'No log files found' });
+      return NextResponse.json({ logs: '', message: 'Keine Logdateien gefunden' });
     }
 
     return NextResponse.json({

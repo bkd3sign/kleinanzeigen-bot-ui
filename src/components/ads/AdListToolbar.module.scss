@@ -1,194 +1,108 @@
-/* Toolbar for ad list - matches legacy exactly: search + 3 ghost buttons */
+/* Unified toolbar: search · count · status group · view switch — all controls share --toolbar-height */
 
 .toolbar {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: var(--space-4);
-  margin-bottom: var(--space-6);
-}
-
-/* Mobile search icon button — hidden on desktop */
-.searchBtn {
-  display: none;
-  flex-shrink: 0;
-
-  @media (max-width: 639px) {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: var(--space-2);
-    padding: var(--space-1) var(--space-3);
-    border-radius: var(--radius-md);
-    border: 1px solid transparent;
-    background-color: transparent;
-    color: var(--text-muted);
-    cursor: pointer;
-    transition: all var(--transition-fast);
-    user-select: none;
-
-    &:hover {
-      background-color: var(--bg-hover);
-      color: var(--text-primary);
-    }
-  }
-}
-
-/* Search wrapper — flex:1 on desktop, overlay on mobile */
-.searchWrap {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-
-  @media (max-width: 639px) {
-    display: none;
-  }
-}
-
-.searchWrapOpen {
-  @media (max-width: 639px) {
-    display: flex;
-    position: absolute;
-    inset: 0;
-    z-index: var(--z-elevated);
-    background: var(--bg-primary);
-    gap: var(--space-2);
-  }
-}
-
-/* Close button inside expanded mobile search — hidden on desktop */
-.searchClose {
-  display: none;
-
-  @media (max-width: 639px) {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 36px;
-    height: 36px;
-    flex-shrink: 0;
-    border: none;
-    background: transparent;
-    color: var(--text-muted);
-    cursor: pointer;
-    transition: color var(--transition-fast);
-
-    &:hover { color: var(--text-primary); }
-  }
-}
-
-.search {
-  flex: 1;
-  height: 36px;
-  padding: var(--space-1) var(--space-3);
-  background-color: transparent;
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-md);
-  color: var(--text-primary);
-  font-size: var(--font-size-sm);
-  font-family: inherit;
-  transition: all var(--transition-fast);
-
-  &:hover {
-    border-color: var(--border-color-hover);
-  }
-
-  &:focus {
-    border-color: var(--accent);
-    box-shadow: var(--shadow-accent);
-    outline: none;
-  }
-
-  &::placeholder {
-    color: var(--text-muted);
-  }
-}
-
-/* Ad count text between search and toggle */
-.count {
-  font-size: var(--font-size-xs);
-  color: var(--text-muted);
-  white-space: nowrap;
-  flex-shrink: 0;
-}
-
-.viewToggle {
-  display: flex;
-  gap: var(--space-1);
-  flex-shrink: 0;
-}
-
-/* Ghost button style matching legacy .btn.btnGhost.btnSm */
-.viewBtn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-2);
-  padding: var(--space-1) var(--space-3);
-  font-size: var(--font-size-xs);
-  font-weight: var(--font-semibold);
-  line-height: var(--leading-tight);
-  border-radius: var(--radius-md);
-  border: 1px solid transparent;
-  background-color: transparent;
-  color: var(--text-muted);
-  cursor: pointer;
-  transition: all var(--transition-fast);
-  white-space: nowrap;
-  user-select: none;
-
-  &:hover {
-    background-color: var(--bg-hover);
-    color: var(--text-primary);
-  }
-
-  &:active {
-    transform: scale(0.98);
-  }
-}
-
-/* Active state matches legacy .btnPrimary */
-.viewBtnActive {
-  background-color: var(--accent);
-  border-color: var(--accent);
-  color: var(--accent-text);
-
-  &:hover {
-    background-color: var(--accent-hover);
-    border-color: var(--accent-hover);
-    color: var(--accent-text);
-  }
-}
-
-/* Label wrapper for right-aligned count in filter dropdown items */
-.filterItemLabel {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  flex: 1;
   gap: var(--space-3);
+  margin-bottom: var(--list-block-gap);
+  flex-wrap: wrap;
 }
 
-.filterCount {
-  font-size: var(--font-size-2xs);
-  color: var(--text-muted);
+/* Card view: the search takes the free width left of the controls */
+.searchWrap {
+  flex: 1 1 0%;
+  min-width: 240px;
+}
+
+.kbd {
   flex-shrink: 0;
-}
+  margin-right: var(--space-1-5);
+  padding: var(--space-px) var(--space-1);
+  border: 1px solid var(--border-color-hover);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
+  color: var(--text-muted);
+  font-family: var(--font-sans);
+  font-size: var(--font-size-2xs);
+  font-weight: var(--font-bold);
 
-
-@media (max-width: 767px) {
-  .toolbar {
-    gap: var(--space-2);
-  }
-
-  .filterLabel {
+  @media (pointer: coarse) {
     display: none;
   }
 }
 
-@media (max-width: 639px) {
-  .count {
-    margin-left: auto;
+
+.right {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2-5);
+  flex-wrap: wrap;
+}
+
+.viewSwitch {
+  flex-shrink: 0;
+}
+
+/* Filter trigger: label, count and badge inside the dark small button, 2px taller than the `sm` size */
+.right .trigger {
+  max-width: 100%;
+  height: var(--space-8-5);
+}
+
+.triggerLabel {
+  max-width: var(--size-140);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.triggerCount {
+  padding: 0 var(--space-1-5);
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, currentColor 22%, transparent);
+  font-size: var(--font-size-xs-plus);
+}
+
+.triggerDivider {
+  width: var(--space-px);
+  height: var(--size-12);
+  background: color-mix(in srgb, currentColor 25%, transparent);
+}
+
+
+@media (max-width: 900px) {
+  .searchWrap {
+    flex-basis: 100%;
+  }
+
+  .right {
+    width: 100%;
+    justify-content: space-between;
+  }
+}
+
+/* Phone: search row, then status group (stretches) + icon-only view switch; slimmer 36px controls, 12px labels */
+@media (max-width: 560px) {
+  .toolbar {
+    gap: var(--space-2-5);
+  }
+
+  .searchWrap {
+    min-width: 0;
+  }
+
+  .right {
+    gap: var(--space-2);
+    flex-wrap: nowrap;
+  }
+
+  .right .trigger {
+    flex: 1;
+    min-width: 0;
+    justify-content: center;
+  }
+
+  .viewLabel {
+    display: none;
   }
 }

@@ -4,8 +4,12 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api } from '@/lib/api/client';
 import { useAuth } from '@/hooks/useAuth';
 import { useAiModels } from '@/lib/api/queries/system';
-import { Input, Textarea, Select, Toggle, Button, PageLoader, Section, EmptyState, useToast } from '@/components/ui';
+import { NoAccessState } from '@/components/shared/NoAccessState';
+import { Input, Textarea, Select, Toggle, Button, PageContainer, PageLoader, Section, SectionToolbar, PageHeader, ActionDock, DockLabel, FieldHint, useToast } from '@/components/ui';
+import { AdMenuIcon, AD_MENU_ICONS } from '@/components/ads/adMenuIcons';
+import { useOpenSections } from '@/hooks/useOpenSections';
 import { InfoTip } from '@/components/ads/AdForm/InfoTip';
+import { useKleinanzeigenLoginReset } from '@/hooks/useKleinanzeigenLoginReset';
 import { CarrierCard } from '@/components/shared/CarrierCard';
 import { ShippingSizeCards } from '@/components/shared/ShippingSizeCards';
 import { SHIPPING_SIZES } from '@/lib/shipping';
@@ -21,6 +25,7 @@ interface ConfigData {
   ai?: Record<string, unknown>;
   diagnostics?: Record<string, unknown>;
   browser?: Record<string, unknown>;
+  timeouts?: Record<string, unknown>;
 }
 
 const PATH_RENAMING_OPTIONS = [
@@ -34,11 +39,33 @@ const DELETE_OLD_ADS_OPTIONS = [
   { value: 'NEVER', label: 'Nie' },
 ];
 
+const PACKAGE_SELECTION_OPTIONS = [
+  { value: 'MANUAL', label: 'Manuell im Browser wählen' },
+  { value: 'BASIS', label: 'Kostenloses Basis-Paket automatisch' },
+];
+
 const AFTER_DELETE_OPTIONS = [
   { value: 'NONE', label: 'Nichts (YAML unverändert)' },
   { value: 'RESET', label: 'Zurücksetzen (als neu einstellbar)' },
   { value: 'DISABLE', label: 'Deaktivieren (active: false)' },
 ];
+
+// timeouts.multiplier of the bot: stretches every bot timeout (page load, image upload, login).
+const TIMEOUT_FACTOR_OPTIONS = [
+  { value: '1', label: '1× – Standard des Bots' },
+  { value: '1.5', label: '1,5×' },
+  { value: '2', label: '2× – langsamer Rechner' },
+  { value: '3', label: '3× – sehr langsam (NAS, kleine VM)' },
+  { value: '5', label: '5× – nur bei anhaltenden Zeitüberschreitungen' },
+];
+
+const SETTINGS_SECTIONS = ['publishing', 'deleting', 'download', 'ai', 'browser', 'diagnostics'] as const;
+
+const BROWSER_MODE_LABELS: Record<'auto' | 'headless' | 'visible', string> = {
+  auto: 'Auto',
+  headless: 'Unsichtbar',
+  visible: 'Sichtbar (VNC)',
+};
 
 /** Format one OpenRouter model as a dropdown option (id + prompt price per 1M tokens). */
 function modelToOption(m: AiModelOption): { value: string; label: string } {
@@ -71,6 +98,7 @@ function buildModelOptions(
 
 export default function SettingsPage() {
   const { toast } = useToast();
+  const loginReset = useKleinanzeigenLoginReset();
   const { user } = useAuth();
   const isAdmin = user?.role === 'admin';
   const [loading, setLoading] = useState(true);
@@ -81,6 +109,7 @@ export default function SettingsPage() {
   const [pathRenaming, setPathRenaming] = useState('TEMPLATE_MATCH');
   const [deleteOldAds, setDeleteOldAds] = useState('AFTER_PUBLISH');
   const [deleteOldAdsByTitle, setDeleteOldAdsByTitle] = useState(true);
+  const [packageSelection, setPackageSelection] = useState('MANUAL');
 
   // Deleting
   const [afterDelete, setAfterDelete] = useState('NONE');
@@ -109,6 +138,16 @@ export default function SettingsPage() {
   const [browserConfig, setBrowserConfig] = useState<Record<string, unknown>>({});
   const [browserMode, setBrowserMode] = useState<'auto' | 'headless' | 'visible'>('auto');
 
+  // Timeouts — raw object preserves the bot's per-step timeouts on write; we only own `multiplier`.
+  const [timeoutsConfig, setTimeoutsConfig] = useState<Record<string, unknown>>({});
+  const [timeoutFactor, setTimeoutFactor] = useState('1');
+  // A hand-edited factor outside the list (e.g. 2.5) stays selectable.
+  const timeoutFactorOptions = useMemo(() => (
+    TIMEOUT_FACTOR_OPTIONS.some((o) => o.value === timeoutFactor)
+      ? TIMEOUT_FACTOR_OPTIONS
+      : [...TIMEOUT_FACTOR_OPTIONS, { value: timeoutFactor, label: `${timeoutFactor.replace('.', ',')}× – eigener Wert` }]
+  ), [timeoutFactor]);
+
   // Diagnostics — raw object preserves siblings (capture_log_copy, output_dir, …) on write.
   const [diagnosticsConfig, setDiagnosticsConfig] = useState<Record<string, unknown>>({});
   const [captureLoginDetection, setCaptureLoginDetection] = useState(false);
@@ -116,14 +155,7 @@ export default function SettingsPage() {
   const [captureLogCopy, setCaptureLogCopy] = useState(false);
   const [timingCollection, setTimingCollection] = useState(false);
 
-  const [openSections, setOpenSections] = useState<Set<string>>(new Set());
-  const toggle = useCallback((key: string) => {
-    setOpenSections((prev) => {
-      const next = new Set(prev);
-      if (next.has(key)) next.delete(key); else next.add(key);
-      return next;
-    });
-  }, []);
+  const sections = useOpenSections();
 
   const toggleExcludedShipping = useCallback((id: string) => {
     setExcludedShipping((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
@@ -149,6 +181,7 @@ export default function SettingsPage() {
         setPathRenaming(((publishing.local_path_renaming as Record<string, unknown>)?.mode as string) ?? 'TEMPLATE_MATCH');
         setDeleteOldAds((publishing.delete_old_ads as string) ?? 'AFTER_PUBLISH');
         setDeleteOldAdsByTitle(publishing.delete_old_ads_by_title !== false);
+        setPackageSelection((publishing.package_selection as string) ?? 'MANUAL');
 
         const download = data.download ?? {};
         setDownloadConfig(download);
@@ -172,6 +205,11 @@ export default function SettingsPage() {
         setBrowserConfig(browser);
         const rawMode = browser.mode as string;
         setBrowserMode(rawMode === 'headless' || rawMode === 'visible' ? rawMode : 'auto');
+
+        const timeouts = data.timeouts ?? {};
+        setTimeoutsConfig(timeouts);
+        const multiplier = Number(timeouts.multiplier);
+        setTimeoutFactor(Number.isFinite(multiplier) && multiplier > 0 ? String(multiplier) : '1');
 
         const diagnostics = data.diagnostics ?? {};
         setDiagnosticsConfig(diagnostics);
@@ -202,6 +240,7 @@ export default function SettingsPage() {
           // The "by title" lookup only applies to BEFORE_PUBLISH; never persist a
           // stale true when the strategy changed and its toggle is hidden.
           delete_old_ads_by_title: deleteOldAds === 'BEFORE_PUBLISH' && deleteOldAdsByTitle,
+          package_selection: packageSelection,
         },
         download: {
           ...downloadConfig,
@@ -234,6 +273,7 @@ export default function SettingsPage() {
         // Spread siblings so unknown browser keys (arguments, binary_location, …)
         // survive a round-trip through the settings form.
         browser: { ...browserConfig, mode: browserMode },
+        timeouts: { ...timeoutsConfig, multiplier: Number(timeoutFactor) },
       });
       toast('success', 'Einstellungen gespeichert');
     } catch (err) {
@@ -241,15 +281,10 @@ export default function SettingsPage() {
     } finally {
       setSaving(false);
     }
-  }, [afterDelete, publishingConfig, pathRenaming, deleteOldAds, deleteOldAdsByTitle, downloadConfig, folderTemplate, adFileTemplate, renameExisting, includeAllShipping, excludedShipping, preserveLocal, folderMaxLength, aiConfig, aiApiKey, aiModel, aiModelVision, aiPrompt, aiPromptVision, diagnosticsConfig, captureLoginDetection, capturePublish, captureLogCopy, timingCollection, browserConfig, browserMode, toast]);
+  }, [afterDelete, publishingConfig, pathRenaming, deleteOldAds, deleteOldAdsByTitle, packageSelection, downloadConfig, folderTemplate, adFileTemplate, renameExisting, includeAllShipping, excludedShipping, preserveLocal, folderMaxLength, aiConfig, aiApiKey, aiModel, aiModelVision, aiPrompt, aiPromptVision, diagnosticsConfig, captureLoginDetection, capturePublish, captureLogCopy, timingCollection, browserConfig, browserMode, timeoutsConfig, timeoutFactor, toast]);
 
   if (!isAdmin) {
-    return (
-      <EmptyState
-        title="Kein Zugriff"
-        message="Diese Einstellungen gelten für alle Workspaces und sind nur für Administratoren zugänglich."
-      />
-    );
+    return <NoAccessState message="Diese Einstellungen gelten für alle Workspaces und sind nur für Administratoren zugänglich." />;
   }
 
   if (loading) {
@@ -257,14 +292,21 @@ export default function SettingsPage() {
   }
 
   return (
-    <div className={`${styles.settingsPage} animFadeIn`}>
-      <div className={styles.stickyHeader}>
-        <h2 className={styles.title}>Globale Einstellungen</h2>
-        <p className={styles.subtitle}>Bot-weite Standardwerte — gelten für alle Workspaces.</p>
-      </div>
+    <PageContainer width="subpage" className="animFadeIn">
+      <PageHeader
+        eyebrow="Einstellungen & System"
+        title="Globale Einstellungen"
+        subtitle="Bot-weite Standardwerte — gelten für alle Workspaces."
+      />
 
+      <SectionToolbar
+        count={SETTINGS_SECTIONS.length}
+        note="Nur für Administratoren"
+        onOpenAll={() => sections.setOpen(SETTINGS_SECTIONS)}
+        onCloseAll={() => sections.setOpen([])}
+      />
       <div className={styles.form}>
-        <Section title="Veröffentlichung" desc="Verhalten beim Einstellen und Neu-Veröffentlichen von Anzeigen." open={openSections.has('publishing')} onToggle={() => toggle('publishing')}>
+        <Section icon="publish" title="Veröffentlichung" desc="Verhalten beim Einstellen und Neu-Veröffentlichen von Anzeigen." meta={`${deleteOldAds === 'BEFORE_PUBLISH' ? 4 : 3} Parameter`} open={sections.isOpen('publishing')} onToggle={() => sections.toggle('publishing')}>
           <Select
             label={<>Alte Anzeigen löschen <InfoTip text="Beim Neu-Veröffentlichen vergibt Kleinanzeigen eine neue ID. Nach dem Veröffentlichen: Die alte Anzeige wird gelöscht, sobald die neue online ist (empfohlen, kein Doppel). Vor dem Veröffentlichen: Erst löschen, dann neu einstellen. Nie: Alte Anzeigen bleiben bestehen (Gefahr von Duplikaten)." /></>}
             options={DELETE_OLD_ADS_OPTIONS}
@@ -280,9 +322,15 @@ export default function SettingsPage() {
             value={pathRenaming}
             onChange={(e) => setPathRenaming(e.target.value)}
           />
+          <Select
+            label={<>Paketauswahl <InfoTip text="Bei Immobilien, Autos und Motorrädern fragt Kleinanzeigen vor dem Einstellen nach einem Anzeigenpaket. Manuell: Du wählst das Paket selbst im Browser – das geht nur bei sichtbarem Browser über „Chrome öffnen“, im Headless-Lauf bricht der Bot für diese Anzeigen ab. Basis: Der Bot wählt automatisch das kostenlose Basis-Paket und bricht ab, falls es nicht eindeutig kostenlos ist." /></>}
+            options={PACKAGE_SELECTION_OPTIONS}
+            value={packageSelection}
+            onChange={(e) => setPackageSelection(e.target.value)}
+          />
         </Section>
 
-        <Section title="Löschen" desc="Verhalten nach dem Löschen einer Anzeige per delete-Befehl." open={openSections.has('deleting')} onToggle={() => toggle('deleting')}>
+        <Section icon="trash" title="Löschen" desc="Verhalten nach dem Löschen einer Anzeige per delete-Befehl." meta={AFTER_DELETE_OPTIONS.find((o) => o.value === afterDelete)?.label} open={sections.isOpen('deleting')} onToggle={() => sections.toggle('deleting')}>
           <Select
             label={<>Nach dem Löschen <InfoTip text="Was soll nach dem Löschen einer Anzeige passieren? Nichts: Die Anzeige bleibt unverändert gespeichert. Zurücksetzen: Sie wird beim nächsten Publish wie eine neue Anzeige behandelt. Deaktivieren: Sie wird nicht mehr automatisch eingestellt, bis du sie manuell reaktivierst." /></>}
             options={AFTER_DELETE_OPTIONS}
@@ -291,12 +339,12 @@ export default function SettingsPage() {
           />
         </Section>
 
-        <Section title="Download" desc="Verhalten beim Herunterladen von Anzeigen (download-Befehl)." open={openSections.has('download')} onToggle={() => toggle('download')}>
+        <Section icon="download" title="Download" desc="Verhalten beim Herunterladen von Anzeigen (download-Befehl)." meta={`Vorlage: ${folderTemplate || '–'}`} open={sections.isOpen('download')} onToggle={() => sections.toggle('download')}>
           <Input label={<>Ordnername-Vorlage <InfoTip text="Vorlage für heruntergeladene Anzeigen-Ordner. Platzhalter {id} (Pflicht) und {title} (optional). Text außerhalb der Platzhalter wird wörtlich übernommen. Beispiel: ad_{id}_{title}" /></>} value={folderTemplate} onChange={(e) => setFolderTemplate(e.target.value)} placeholder="ad_{id}_{title}" />
           <Input label={<>Dateiname-Vorlage <InfoTip text="Vorlage für die heruntergeladene YAML-Datei und den Bild-Prefix. Platzhalter {id} (Pflicht) und {title} (optional). Beispiel: ad_{id}" /></>} value={adFileTemplate} onChange={(e) => setAdFileTemplate(e.target.value)} placeholder="ad_{id}" />
           <Input label={<>Max. Ordnernamen-Länge <InfoTip text="Maximale Länge für heruntergeladene Ordnernamen (10–255, Standard 100). Begrenzt nicht die Dateinamen." /></>} type="number" min="10" max="255" value={folderMaxLength} onChange={(e) => setFolderMaxLength(e.target.value)} />
           <Toggle label={<>Bestehende Ordner umbenennen <InfoTip text="Benennt bestehende Ordner ohne Titel beim erneuten Download um, sodass sie den Titel enthalten." /></>} checked={renameExisting} onChange={setRenameExisting} />
-          <Toggle label={<>Lokale Einstellungen erhalten <InfoTip text="Bewahrt lokale Werte (Preisreduktion, Republication-Intervall, Repost-/Reduktions-Zähler) beim erneuten Download einer bereits gespeicherten Anzeige. Nützlich, um Live-Änderungen zu übernehmen ohne lokale Konfiguration zu verlieren." /></>} checked={preserveLocal} onChange={setPreserveLocal} />
+          <Toggle label={<>Lokale Einstellungen erhalten <InfoTip text="Bewahrt lokale Werte (Preisreduktion, Republication-Intervall, Repost-/Reduktions-Zähler, Online-Status und Ablaufdatum aus sync-status) beim erneuten Download einer bereits gespeicherten Anzeige. Nützlich, um Live-Änderungen zu übernehmen ohne lokale Konfiguration zu verlieren." /></>} checked={preserveLocal} onChange={setPreserveLocal} />
           <Toggle label={<>Alle passenden Versandoptionen <InfoTip text="Wenn aktiv, werden alle zur Paketgröße passenden Versandoptionen übernommen statt nur der günstigsten." /></>} checked={includeAllShipping} onChange={setIncludeAllShipping} />
           <div>
             <label className="formLabel">Ausgeschlossene Versandoptionen <InfoTip text="Aktivierte Optionen werden beim Download nie übernommen — auch wenn sie zur Paketgröße passen. Nützlich, wenn du z.B. keinen Hermes-Shop in der Nähe hast. Es lassen sich nur Optionen aus EINER Größengruppe kombinieren (S, M oder L)." /></label>
@@ -308,7 +356,7 @@ export default function SettingsPage() {
                 }))
                 .filter((g) => g.names.length > 0);
               return (
-                <p className={styles.exclSummary}>
+                <FieldHint className={styles.exclSummary}>
                   {summary.length > 0
                     ? summary.map((g) => (
                         <span key={g.label}>
@@ -316,10 +364,10 @@ export default function SettingsPage() {
                         </span>
                       ))
                     : 'Noch keine Versandoption ausgeschlossen.'}
-                </p>
+                </FieldHint>
               );
             })()}
-            <div style={{ marginTop: 'var(--space-2)' }}>
+            <div className={styles.exclSizes}>
               <ShippingSizeCards
                 options={SHIPPING_SIZES.map((s) => ({ id: s.id, label: s.label, example: s.example }))}
                 activeId={activeExclSize}
@@ -344,18 +392,20 @@ export default function SettingsPage() {
           </div>
         </Section>
 
-        <Section title="KI" desc="OpenRouter-Zugang und Prompts für die KI-Anzeigenerstellung." open={openSections.has('ai')} onToggle={() => toggle('ai')}>
-          <Input
-            label={<>OpenRouter API-Key <InfoTip text="API-Key von openrouter.ai für alle KI-Funktionen (Anzeigentexte, Bildanalyse, KI-Nachrichten). Gilt für alle Workspaces. Wird verschlüsselt gespeichert und nie im Klartext angezeigt." /></>}
-            type="password"
-            value={aiApiKey}
-            onChange={(e) => setAiApiKey(e.target.value)}
-            onFocus={() => { if (aiApiKey === MASKED_KEY) setAiApiKey(''); }}
-            placeholder="sk-or-…"
-          />
-          {modelsAvailable && (
-            <Toggle label={<>Alle Modelle anzeigen <InfoTip text="Standardmäßig wird eine kuratierte Auswahl gängiger, günstiger Modelle gezeigt. Aktiviere dies, um die komplette OpenRouter-Liste (340 Modelle) zu durchsuchen." /></>} checked={showAllModels} onChange={setShowAllModels} />
-          )}
+        <Section icon="sparkle" title="KI" desc="OpenRouter-Zugang und Prompts für die KI-Anzeigenerstellung." meta={aiApiKey ? 'Key hinterlegt' : 'Kein Key'} open={sections.isOpen('ai')} onToggle={() => sections.toggle('ai')}>
+          <div className={styles.row}>
+            <Input
+              label={<>OpenRouter API-Key <InfoTip text="API-Key von openrouter.ai für alle KI-Funktionen (Anzeigentexte, Bildanalyse, KI-Nachrichten). Gilt für alle Workspaces. Wird verschlüsselt gespeichert und nie im Klartext angezeigt." /></>}
+              type="password"
+              value={aiApiKey}
+              onChange={(e) => setAiApiKey(e.target.value)}
+              onFocus={() => { if (aiApiKey === MASKED_KEY) setAiApiKey(''); }}
+              placeholder="sk-or-…"
+            />
+            {modelsAvailable && (
+              <Toggle fieldLabel="Modellauswahl" label={<>Alle Modelle anzeigen <InfoTip text="Standardmäßig wird eine kuratierte Auswahl gängiger, günstiger Modelle gezeigt. Aktiviere dies, um die komplette OpenRouter-Liste (340 Modelle) zu durchsuchen." /></>} checked={showAllModels} onChange={setShowAllModels} />
+            )}
+          </div>
           <div className={styles.row}>
             {modelsAvailable ? (
               <>
@@ -373,13 +423,13 @@ export default function SettingsPage() {
           <Textarea label={<>Prompt (Bildanalyse) <InfoTip text="System-Prompt für die Bildanalyse. Steuert, welche Artikelinformationen die KI aus hochgeladenen Bildern extrahiert." /></>} value={aiPromptVision} onChange={(e) => setAiPromptVision(e.target.value)} rows={6} />
         </Section>
 
-        <Section title="Browser" desc="Steuert, in welchem Modus der Browser-Bot gestartet wird." open={openSections.has('browser')} onToggle={() => toggle('browser')}>
+        <Section icon="browser" title="Browser" desc="Modus und Wartezeiten des Browser-Bots." meta={BROWSER_MODE_LABELS[browserMode]} open={sections.isOpen('browser')} onToggle={() => sections.toggle('browser')}>
           <Select
-            label={<>Browser-Modus <InfoTip text={`Auto (empfohlen): läuft unsichtbar; bei Login-Bedarf öffnet ein Anmelde-Fenster.
+            label={<>Browser-Modus <InfoTip text={`Auto (empfohlen): läuft unsichtbar; bei Login-Bedarf öffnet ein Anmelde-Fenster. Lehnt Kleinanzeigen den unsichtbaren Browser ab, wiederholt Auto den Job einmal sichtbar und startet danach 7 Tage lang direkt sichtbar.
 
 Immer unsichtbar: läuft komplett im Hintergrund; bricht ab, wenn ein Login nötig ist.
 
-Immer sichtbar: Fenster zum Mitschauen; bleibt dauerhaft offen und braucht mehr Leistung.`} /></>}
+Immer sichtbar: Der Bot öffnet für jeden Job ein eigenes Fenster zum Mitschauen (auf dem Server über „Chrome öffnen“); braucht mehr Leistung.`} /></>}
             options={[
               { value: 'auto', label: 'Auto (empfohlen)' },
               { value: 'headless', label: 'Immer unsichtbar (headless)' },
@@ -388,19 +438,37 @@ Immer sichtbar: Fenster zum Mitschauen; bleibt dauerhaft offen und braucht mehr 
             value={browserMode}
             onChange={(e) => setBrowserMode(e.target.value as 'auto' | 'headless' | 'visible')}
           />
+          <Select
+            label={<>Zeitfaktor <InfoTip text="Verlängert alle Wartezeiten des Bots (Seitenladen, Bild-Upload, Login) um diesen Faktor. Hilft, wenn Jobs mit „Zeitüberschreitung“ oder „Page did not finish loading“ scheitern. Höhere Werte machen Läufe langsamer, aber stabiler." /></>}
+            options={timeoutFactorOptions}
+            value={timeoutFactor}
+            onChange={(e) => setTimeoutFactor(e.target.value)}
+          />
+          {/* Action with its explanation as a footnote underneath */}
+          <div className={styles.actionWithHint}>
+            <Button variant="danger" size="sm" loading={loginReset.pending} onClick={() => { void loginReset.reset({ restart: false }); }}>
+              Kleinanzeigen-Login zurücksetzen
+            </Button>
+            <FieldHint>
+              Anmeldung bei Kleinanzeigen hängt oder klappt nicht mehr (z. B. „zu oft weitergeleitet“)? Das löscht die gespeicherte Anmeldung und die Login-Daten des Bot-Browsers, nicht den ganzen Browser. Danach einmal neu anmelden. Nicht möglich, solange ein Bot-Lauf aktiv ist.
+            </FieldHint>
+          </div>
         </Section>
 
-        <Section title="Diagnose" desc="Fehlerdiagnose-Aufnahmen bei Bot-Problemen (Screenshots, HTML, JSON)." open={openSections.has('diagnostics')} onToggle={() => toggle('diagnostics')}>
+        <Section icon="diagnose" title="Diagnose" desc="Fehlerdiagnose-Aufnahmen bei Bot-Problemen (Screenshots, HTML, JSON)." meta={`${[captureLoginDetection, capturePublish, timingCollection, captureLogCopy].filter(Boolean).length} von 4 aktiv`} open={sections.isOpen('diagnostics')} onToggle={() => sections.toggle('diagnostics')}>
           <Toggle label={<>Login-Erkennung aufzeichnen <InfoTip text="Erstellt Screenshot und HTML, wenn die Erkennung des Login-Status fehlschlägt. Hilft beim Debuggen von Login-Problemen." /></>} checked={captureLoginDetection} onChange={setCaptureLoginDetection} />
           <Toggle label={<>Veröffentlichung aufzeichnen <InfoTip text="Erstellt Screenshot, HTML und JSON, wenn das Veröffentlichen einer Anzeige fehlschlägt. Hilft bei der Fehlersuche." /></>} checked={capturePublish} onChange={setCapturePublish} />
           <Toggle label={<>Timeout-Timing erfassen <InfoTip text="Sammelt lokale Timeout-Zeitdaten und schreibt sie in die Diagnose-JSON. Nützlich zum Troubleshooting und Feinjustieren von Timeouts." /></>} checked={timingCollection} onChange={setTimingCollection} />
           <Toggle label={<>Log-Kopie in Diagnose <InfoTip text="Kopiert beim Erstellen einer Diagnose-Aufnahme die komplette Bot-Logdatei mit hinein. Kann Log-Inhalte duplizieren, hilft aber bei der Fehlersuche." /></>} checked={captureLogCopy} onChange={setCaptureLogCopy} />
         </Section>
-
-        <Button variant="primary" size="lg" className={styles.saveBtn} onClick={handleSave} loading={saving}>
-          Einstellungen speichern
-        </Button>
       </div>
-    </div>
+
+      <ActionDock status="Gilt für alle Workspaces">
+        <Button variant="darkPrimary" size="sm" onClick={handleSave} loading={saving} aria-label="Einstellungen speichern" title="Einstellungen speichern">
+          {!saving && <AdMenuIcon paths={AD_MENU_ICONS.Vorlage} />}
+          <DockLabel>Einstellungen speichern</DockLabel>
+        </Button>
+      </ActionDock>
+    </PageContainer>
   );
 }

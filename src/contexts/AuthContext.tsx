@@ -1,20 +1,31 @@
 'use client';
 
 import { createContext, useCallback, useEffect, useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
 import type { User } from '@/types/auth';
-import { tryRefreshToken } from '@/lib/api/client';
+import { tryRefreshTokenDetailed } from '@/lib/api/client';
 import { isTokenNearExpiry } from '@/lib/auth/token-utils';
+import { broadcast, listenTabMessages } from '@/lib/pwa/tab-sync';
+import { reloadPage } from '@/lib/pwa/reload';
+import { runLogoutGuards } from '@/lib/pwa/logout-guards';
+import { unsubscribeThisDevice, waitForHeal, withTimeout } from '@/lib/pwa/push-device';
+import { clearUserCaches } from '@/lib/pwa/sw-client';
+import { claimShares, deleteOwnedShares, rememberPendingShare, setShareViewer } from '@/lib/pwa/share-inbox';
+import { PWA_USER_KEY } from '@/lib/pwa/draft-store';
 
 // Sync interval: check server for role/profile changes every 30 seconds
 const SYNC_INTERVAL_MS = 30_000;
+// Every logout cleanup step is best effort: a dead network must never keep the user signed in.
+const LOGOUT_STEP_TIMEOUT_MS = 3000;
 
 interface AuthContextType {
   user: User | null;
   token: string | null;
   isLoading: boolean;
   login: (token: string, user: User) => void;
-  logout: () => void;
+  /** Resolves true once signed out, false when a guard (unsaved input, pending offline drafts) kept the user here. */
+  logout: () => Promise<boolean>;
   updateUser: (updates: Partial<User>) => void;
 }
 
@@ -23,7 +34,7 @@ export const AuthContext = createContext<AuthContextType>({
   token: null,
   isLoading: true,
   login: () => {},
-  logout: () => {},
+  logout: async () => true,
   updateUser: () => {},
 });
 
@@ -35,10 +46,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const syncRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const initDoneRef = useRef(false);
   const router = useRouter();
+  const queryClient = useQueryClient();
 
   // Clears all session state and cookies, then optionally redirects to login.
   // Stops the sync interval immediately to prevent stale syncUser calls after logout.
-  const clearSession = useCallback((redirect = true) => {
+  // `notifyOtherWindows` is false for a logout that came from another window (no echo).
+  const clearSession = useCallback((redirect = true, notifyOtherWindows = true) => {
     if (syncRef.current) {
       clearInterval(syncRef.current);
       syncRef.current = null;
@@ -47,9 +60,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setUser(null);
     localStorage.removeItem('token');
     localStorage.removeItem('user');
+    // Client-side navigation keeps this cache alive: the next user on this device must never see this user's data.
+    queryClient.clear();
+    // The device no longer belongs to this user: the sessionless draft page must not act as them.
+    localStorage.removeItem(PWA_USER_KEY);
     fetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
+    if (notifyOtherWindows) broadcast({ type: 'logout' });
+    if (redirect) rememberPendingShare();
+    // The share inbox belongs to the session that received the shares; unowned (logged-out) shares stay for the next sign-in.
+    setShareViewer(null);
+    void deleteOwnedShares();
     if (redirect) router.replace('/login');
-  }, [router]);
+  }, [router, queryClient]);
 
   /**
    * Sync user profile from server. Proactively refreshes the access token
@@ -60,13 +82,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     // Proactive refresh: if token expires soon, renew before the API call
     if (isTokenNearExpiry(currentToken)) {
-      const newToken = await tryRefreshToken();
-      if (newToken) {
-        tokenToUse = newToken;
-        setToken(newToken);
-      } else {
+      const refreshed = await tryRefreshTokenDetailed();
+      if ('token' in refreshed) {
+        tokenToUse = refreshed.token;
+        setToken(refreshed.token);
+      } else if (refreshed.error === 'invalid') {
         clearSession();
         return false;
+      } else {
+        // Offline or server restarting: the session is still good, the next interval tries again.
+        return true;
       }
     }
 
@@ -129,18 +154,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           if (!isTokenNearExpiry(savedToken)) {
             // Always refresh on init so the kb_token access cookie is set before
             // any <img> requests fire. Falls back to savedToken if refresh fails.
-            const refreshed = await tryRefreshToken();
-            const tokenToUse = refreshed ?? savedToken;
+            const refreshed = await tryRefreshTokenDetailed();
+            const tokenToUse = 'token' in refreshed ? refreshed.token : savedToken;
             setToken(tokenToUse);
             setUser(JSON.parse(savedUser));
             await syncUserRef.current(tokenToUse);
           } else {
             // Token expired or near-expiry — try refresh before showing app
-            const newToken = await tryRefreshToken();
-            if (newToken) {
-              setToken(newToken);
+            const refreshed = await tryRefreshTokenDetailed();
+            if ('token' in refreshed) {
+              setToken(refreshed.token);
               setUser(JSON.parse(savedUser));
-              await syncUserRef.current(newToken);
+              await syncUserRef.current(refreshed.token);
+            } else if (refreshed.error === 'network') {
+              // Offline (e.g. /offline-draft opened without a connection): the stored session stays.
+              setToken(savedToken);
+              setUser(JSON.parse(savedUser));
             } else {
               // No valid refresh cookie — clear everything and let user log in again
               clearSessionRef.current(false);
@@ -195,15 +224,46 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [token, syncUser]);
 
   const login = useCallback((newToken: string, newUser: User) => {
+    setShareViewer(newUser.id); // before anything reads a share: another user's shares read as gone
     setToken(newToken);
     setUser(newUser);
     localStorage.setItem('token', newToken);
     localStorage.setItem('user', JSON.stringify(newUser));
+    broadcast({ type: 'login', userId: newUser.id });
   }, []);
 
-  const logout = useCallback(() => {
+  // Shares seen while signed in belong to this user (see share-inbox.ts).
+  const userId = user?.id;
+  useEffect(() => {
+    if (!userId) return;
+    // The offline draft page runs without the server: it needs to know whose drafts it may show (removed when the session ends).
+    localStorage.setItem(PWA_USER_KEY, userId);
+    setShareViewer(userId);
+    void claimShares(userId);
+  }, [userId]);
+
+  // Order matters: guards ask first, a running push self-repair finishes (its POST must not land after the cleanup),
+  // then this device's push record goes while the token is still valid, then the user's caches, and only then the session itself.
+  const logout = useCallback(async (): Promise<boolean> => {
+    if (!(await runLogoutGuards())) return false;
+    if (userId) await withTimeout(waitForHeal(userId), LOGOUT_STEP_TIMEOUT_MS);
+    await withTimeout(unsubscribeThisDevice(LOGOUT_STEP_TIMEOUT_MS), LOGOUT_STEP_TIMEOUT_MS);
+    await withTimeout(clearUserCaches(), LOGOUT_STEP_TIMEOUT_MS);
     clearSession(false);
-  }, [clearSession]);
+    return true;
+  }, [clearSession, userId]);
+
+  // Signals from the other windows of this browser, for every page under the provider (also the sessionless
+  // /offline-draft window, which must not keep showing the previous user's drafts after a logout or a login elsewhere).
+  const userIdRef = useRef(userId);
+  userIdRef.current = userId;
+  useEffect(() => listenTabMessages((message) => {
+    const current = userIdRef.current;
+    if (!current) return;
+    if (message.type === 'logout') clearSessionRef.current(true, false);
+    // Another account signed in over this one in the other window: this window's data is no longer that user's.
+    else if (message.type === 'login' && message.userId !== current) reloadPage();
+  }), []);
 
   const updateUser = useCallback((updates: Partial<User>) => {
     setUser((prev) => {

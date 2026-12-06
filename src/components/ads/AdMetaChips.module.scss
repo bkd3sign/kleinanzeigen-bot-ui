@@ -1,0 +1,11 @@
+// One meta chip (icon + value) of an ad row's narrow-screen meta line.
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex-shrink: 0;
+
+  svg {
+    opacity: var(--opacity-strong);
+  }
+}

@@ -59,15 +59,15 @@ export function decodeJwt(token: string, secret: string): JwtPayload {
   try {
     const payload = jwt.verify(token, secret, { algorithms: ['HS256'] }) as JwtPayload & { type?: string };
     if (payload.type === 'refresh') {
-      throw new ApiError(401, 'Invalid token type');
+      throw new ApiError(401, 'Ungültiger Token-Typ');
     }
     return payload;
   } catch (err) {
     if (err instanceof ApiError) throw err;
     if (err instanceof jwt.TokenExpiredError) {
-      throw new ApiError(401, 'Token expired');
+      throw new ApiError(401, 'Token abgelaufen');
     }
-    throw new ApiError(401, 'Invalid token');
+    throw new ApiError(401, 'Ungültiger Token');
   }
 }
 
@@ -75,14 +75,14 @@ export function verifyRefreshToken(token: string, secret: string): RefreshPayloa
   try {
     const payload = jwt.verify(token, secret, { algorithms: ['HS256'] }) as RefreshPayload;
     if (payload.type !== 'refresh') {
-      throw new ApiError(401, 'Invalid token type');
+      throw new ApiError(401, 'Ungültiger Token-Typ');
     }
     return payload;
   } catch (err) {
     if (err instanceof ApiError) throw err;
     if (err instanceof jwt.TokenExpiredError) {
-      throw new ApiError(401, 'Refresh token expired');
+      throw new ApiError(401, 'Refresh-Token abgelaufen');
     }
-    throw new ApiError(401, 'Invalid refresh token');
+    throw new ApiError(401, 'Ungültiger Refresh-Token');
   }
 }

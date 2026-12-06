@@ -4,18 +4,16 @@ import { useMemo, useState, useEffect, useCallback, useSyncExternalStore } from 
 import { useJobs } from '@/hooks/useJobs';
 import { useAuth } from '@/hooks/useAuth';
 import { useMessagingStatus, useSubmitMessagingMfa, usePrepareMessagingMfa, useResponderStatus } from '@/hooks/useMessages';
-import { Modal } from '@/components/ui';
+import { Modal, UiIcon } from '@/components/ui';
+import { useWakeLock } from '@/hooks/useWakeLock';
 import { MfaBanner } from './MfaBanner';
 import { MfaCodeInput } from './MfaCodeInput';
 import { jobModalState } from '@/lib/bot/job-modal-state';
 import { isResponderActive } from '@/lib/messaging/responderBadge';
 
 /**
- * Global overlay that auto-appears when:
- * 1. A bot job requires MFA (existing behavior)
- * 2. Messaging session requires MFA while a responder mode is active (auto/review/out-of-office)
- *
- * Mount once in AppShell — covers both MFA types from any page.
+ * Global overlay that appears when a bot job requires MFA, or when the messaging session requires MFA while a
+ * responder mode is active (auto/review/out-of-office). Mounted once in AppShell.
  */
 const MFA_TIMEOUT_MS = 15 * 60 * 1000;
 
@@ -59,17 +57,32 @@ export function MfaOverlay() {
     }
   }, [msgStatus?.status]);
 
+  // The phone must not lock while a code is needed: in this modal, dismissed, or in the job log (own banner).
+  useWakeLock(!!mfaJob || (kiActive && msgStatus?.status === 'awaiting_mfa'));
+
   if (showBotMfa) {
     return (
-      <Modal open onClose={() => setDismissedJobId(mfaJob.job_id)} title="Verifizierung erforderlich">
-        <MfaBanner jobId={mfaJob.job_id} />
+      <Modal
+        open
+        onClose={() => setDismissedJobId(mfaJob.job_id)}
+        title="Verifizierung erforderlich"
+        description="Gib den Code aus der SMS/E-Mail ein."
+        icon={<UiIcon name="lock" size={null} />}
+      >
+        <MfaBanner jobId={mfaJob.job_id} inModal />
       </Modal>
     );
   }
 
   if (showMsgMfa) {
     return (
-      <Modal open onClose={() => setDismissedMsgMfa(true)} title="Nachrichten-Verifizierung">
+      <Modal
+        open
+        onClose={() => setDismissedMsgMfa(true)}
+        title="Nachrichten-Verifizierung"
+        description="Kleinanzeigen verlangt einen Bestätigungscode. Automatische Antworten sind pausiert."
+        icon={<UiIcon name="lock" size={null} />}
+      >
         <MessagingMfaContent />
       </Modal>
     );
@@ -98,6 +111,7 @@ function MessagingMfaContent() {
       onPrepare={handlePrepare}
       submitPending={mfa.isPending}
       preparePending={prepare.isPending}
+      inModal
     />
   );
 }

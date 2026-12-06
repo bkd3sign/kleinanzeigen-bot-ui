@@ -1,15 +1,21 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { usePathname, useRouter } from 'next/navigation';
-import Link from 'next/link';
+import { usePathname } from 'next/navigation';
+import { createPortal } from 'react-dom';
+import { useQueryClient } from '@tanstack/react-query';
+import { AppLink } from '@/components/shared/AppLink';
+import { useTransitionRouter as useRouter } from '@/hooks/useTransitionRouter';
 import { ThemeSwitcher } from './ThemeSwitcher';
 import { ProfileMenu } from './ProfileMenu';
 import { CreateAdModal } from '@/components/ads/CreateAdModal';
-import { Badge } from '@/components/ui/Badge/Badge';
-import { useUnreadCount, useResponderStatus } from '@/hooks/useMessages';
-import { useAiAvailable } from '@/hooks/useAiAvailable';
-import { getResponderBadge, canLoadInbox } from '@/lib/messaging/responderBadge';
+import { BrandMark } from '@/components/ui/BrandMark/BrandMark';
+import { Button } from '@/components/ui/Button/Button';
+import { UiIcon } from '@/components/ui/UiIcon/UiIcon';
+import { CountBadge } from '@/components/ui/CountBadge/CountBadge';
+import { ResponderModePill } from '@/components/messages/ResponderModePill';
+import { useUnreadCount } from '@/hooks/useMessages';
+import { TOGGLE_MENU_EVENT } from '@/lib/navigation/tabs';
 import styles from './Header.module.scss';
 
 const PAGE_TITLES: Record<string, string> = {
@@ -29,23 +35,14 @@ const PAGE_TITLES: Record<string, string> = {
   '/messages': 'Nachrichten',
 };
 
-/** Pages that show a back arrow linking to the parent page */
-const BACK_LINKS: Record<string, string> = {
-  '/ads/new': '/ads',
-  '/ads/edit': '/ads',
-  '/ads/ai': '/ads',
-  '/account': '/ads',
-  '/settings': '/ads',
-  '/templates/new': '/templates',
-  '/templates/edit': '/templates',
-  '/automation': '/dashboard',
-};
-
 export function Header() {
   const pathname = usePathname();
   const router = useRouter();
+  const queryClient = useQueryClient();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [createModalOpen, setCreateModalOpen] = useState(false);
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
   const actionsRef = useRef<HTMLDivElement>(null);
   const hamburgerRef = useRef<HTMLButtonElement>(null);
 
@@ -58,32 +55,32 @@ export function Header() {
     return prefix ? PAGE_TITLES[prefix] : '';
   }, [pathname]);
 
-  const backLink = useMemo(() => {
-    if (!pathname) return null;
-    if (BACK_LINKS[pathname]) return BACK_LINKS[pathname];
-    const prefix = Object.keys(BACK_LINKS)
-      .filter((key) => pathname.startsWith(key))
-      .sort((a, b) => b.length - a.length)[0];
-    return prefix ? BACK_LINKS[prefix] : null;
-  }, [pathname]);
-
   // Close mobile menu on route change
   useEffect(() => {
     setMobileOpen(false);
   }, [pathname]);
 
-  // Close mobile menu on outside click
+  // Sticky toasts (update hint) step aside while the menu is open: the menu is the user's action.
+  useEffect(() => {
+    document.body.dataset.headerMenuOpen = mobileOpen ? 'true' : 'false';
+    return () => { document.body.dataset.headerMenuOpen = 'false'; };
+  }, [mobileOpen]);
+
+  // Phone tab bar „System“ opens/closes this menu
+  useEffect(() => {
+    const toggle = () => setMobileOpen((prev) => !prev);
+    window.addEventListener(TOGGLE_MENU_EVENT, toggle);
+    return () => window.removeEventListener(TOGGLE_MENU_EVENT, toggle);
+  }, []);
+
+  // Close mobile menu on outside click (the hamburger and the tab bar toggle handle their own clicks)
   useEffect(() => {
     if (!mobileOpen) return;
     const handleClick = (e: MouseEvent) => {
-      if (
-        actionsRef.current &&
-        !actionsRef.current.contains(e.target as Node) &&
-        hamburgerRef.current &&
-        !hamburgerRef.current.contains(e.target as Node)
-      ) {
-        setMobileOpen(false);
-      }
+      const target = e.target as Element;
+      if (actionsRef.current?.contains(target) || hamburgerRef.current?.contains(target)) return;
+      if (target.closest('[data-menu-toggle]')) return;
+      setMobileOpen(false);
     };
     document.addEventListener('click', handleClick);
     return () => document.removeEventListener('click', handleClick);
@@ -98,26 +95,30 @@ export function Header() {
     [],
   );
 
+  // Installed app (no browser reload button): fetch the page's server data and every query again.
+  const handleReload = useCallback(() => {
+    setMobileOpen(false);
+    router.refresh();
+    void queryClient.invalidateQueries();
+  }, [router, queryClient]);
+
   return (
-    <header className={styles.header}>
-      {/* Brand group: K icon + optional back + page title */}
+    <header className={styles.header} data-app-header>
+      {/* Brand group: logo + app name (always) + optional back; the page title stays for screen readers only
+          (every page shows its own heading) */}
       <div className={styles.headerBrandGroup}>
-        <Link href="/" className={styles.headerBrand}>
-          <div className={styles.brandIcon}>K</div>
-        </Link>
-        {backLink && (
-          <Link href={backLink} className={styles.headerBack}>
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <polyline points="15 18 9 12 15 6" />
-            </svg>
-          </Link>
-        )}
-        <h1 className={styles.headerTitle}>{title}</h1>
+        <AppLink href="/ads" className={styles.headerBrand}>
+          <BrandMark size="sm" />
+          <span className={styles.brandName}>Kleinanzeigen Bot UI</span>
+        </AppLink>
+        <h1 className="srOnly">{title}</h1>
       </div>
 
       {/* Mobile hamburger */}
-      <button
+      <Button
         ref={hamburgerRef}
+        variant="ghost"
+        size="iconSm"
         className={styles.headerHamburger}
         onClick={(e) => {
           e.stopPropagation();
@@ -125,12 +126,16 @@ export function Header() {
         }}
         aria-label="Menu"
       >
-        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-          <line x1="3" y1="6" x2="21" y2="6" />
-          <line x1="3" y1="12" x2="21" y2="12" />
-          <line x1="3" y1="18" x2="21" y2="18" />
-        </svg>
-      </button>
+        <UiIcon name="menu" size={20} strokeLinejoin={null} />
+      </Button>
+
+      {/* Content scrolling up under the floating pill is blurred at the top edge (the pill itself stays sharp).
+          Rendered after mount: a portal cannot be part of the server HTML. */}
+      {mounted && createPortal(<div className={styles.topBlur} aria-hidden="true" />, document.body)}
+
+      {/* Phones with the tab bar: dimmed, blurred page behind the open „System“ menu (a tap on it closes the menu).
+          Portaled to body: inside the header it would also cover the pill's own background and logo. */}
+      {mobileOpen && createPortal(<div className={styles.menuBackdrop} aria-hidden="true" />, document.body)}
 
       {/* Header actions */}
       <div
@@ -140,58 +145,68 @@ export function Header() {
         {/* Create ad button */}
         <a
           href="/ads/new"
+          data-app-link
           className={`${styles.headerDropdownBtn} ${styles.headerCreateAd}`}
           onClick={handleCreateAd}
         >
           <span className={styles.headerDropdownBtnIcon}>
-            <svg viewBox="0 0 24 24">
-              <line x1="12" y1="5" x2="12" y2="19" />
-              <line x1="5" y1="12" x2="19" y2="12" />
-            </svg>
+            <UiIcon name="plusLines" bare />
           </span>
           <span className={styles.navLabel}>Anzeige erstellen</span>
         </a>
 
-        {/* Ads link */}
-        <Link
-          href="/ads"
-          className={styles.headerDropdownBtn}
-          onClick={() => setMobileOpen(false)}
+        {/* Main nav: segmented pill on desktop, plain rows in the phone menu (display: contents) */}
+        <nav className={styles.navSegmented} aria-label="Bereiche">
+          <AppLink
+            href="/ads"
+            className={`${styles.headerDropdownBtn} ${styles.navTab} ${isSection(pathname, '/ads') ? styles.navTabActive : ''}`}
+            aria-current={isSection(pathname, '/ads') ? 'page' : undefined}
+            onClick={() => setMobileOpen(false)}
+          >
+            <span className={styles.headerDropdownBtnIcon}>
+              <UiIcon name="monitor" bare />
+            </span>
+            <span className={styles.navLabel}>Anzeigen</span>
+          </AppLink>
+
+          {/* Messages and the KI mode form one segment, split by a divider */}
+          <div className={`${styles.navMessagesGroup} ${isSection(pathname, '/messages') ? styles.navMessagesGroupActive : ''}`}>
+            <MessagesLink active={isSection(pathname, '/messages')} onClose={() => setMobileOpen(false)} />
+            <span className={styles.navGroupDivider} aria-hidden="true" />
+            <ResponderModePill className={styles.navModePill} />
+          </div>
+
+          <AppLink
+            href="/dashboard"
+            className={`${styles.headerDropdownBtn} ${styles.navTab} ${styles.navTabDashboard} ${isSection(pathname, '/dashboard') ? styles.navTabActive : ''}`}
+            aria-current={isSection(pathname, '/dashboard') ? 'page' : undefined}
+            onClick={() => setMobileOpen(false)}
+          >
+            <span className={styles.headerDropdownBtnIcon}>
+              <UiIcon name="barChartPaths" bare />
+            </span>
+            <span className={styles.navLabel}>Dashboard</span>
+          </AppLink>
+        </nav>
+
+        {/* Reload (installed app only; on phones with the tab bar the profile menu has the reload row) */}
+        <Button
+          variant="bare"
+          className={`${styles.headerDropdownBtn} ${styles.headerReload}`}
+          onClick={handleReload}
+          aria-label="Neu laden"
         >
           <span className={styles.headerDropdownBtnIcon}>
-            <svg viewBox="0 0 24 24">
-              <rect x="2" y="3" width="20" height="14" rx="2" />
-              <line x1="8" y1="21" x2="16" y2="21" />
-              <line x1="12" y1="17" x2="12" y2="21" />
-            </svg>
+            <UiIcon name="rotateCw" bare />
           </span>
-          <span className={styles.navLabel}>Anzeigen</span>
-        </Link>
+          <span className={styles.navLabel}>Neu laden</span>
+        </Button>
 
-        {/* Messages link with unread badge */}
-        <MessagesLink onClose={() => setMobileOpen(false)} />
-
-        {/* Dashboard link */}
-        <Link
-          href="/dashboard"
-          className={styles.headerDropdownBtn}
-          onClick={() => setMobileOpen(false)}
-        >
-          <span className={styles.headerDropdownBtnIcon}>
-            <svg viewBox="0 0 24 24">
-              <path d="M18 20V10" />
-              <path d="M12 20V4" />
-              <path d="M6 20v-6" />
-            </svg>
-          </span>
-          <span className={styles.navLabel}>Dashboard</span>
-        </Link>
-
-        {/* Theme toggle */}
-        <ThemeSwitcher className={styles.headerDropdownBtn} iconClassName={styles.headerDropdownBtnIcon} />
+        {/* Theme toggle (on phones with the tab bar the profile menu has the theme row) */}
+        <ThemeSwitcher className={`${styles.headerDropdownBtn} ${styles.headerTheme}`} iconClassName={styles.headerDropdownBtnIcon} />
 
         {/* Profile dropdown */}
-        <ProfileMenu />
+        <ProfileMenu onReload={handleReload} />
       </div>
 
       {/* Create Ad Modal */}
@@ -200,31 +215,27 @@ export function Header() {
   );
 }
 
-function MessagesLink({ onClose }: { onClose: () => void }) {
+/** True on the section's page and its sub-pages (/ads, /ads/edit/…). */
+function isSection(pathname: string | null, href: string): boolean {
+  return !!pathname && (pathname === href || pathname.startsWith(`${href}/`));
+}
+
+function MessagesLink({ active, onClose }: { active: boolean; onClose: () => void }) {
   const { data } = useUnreadCount();
-  const { data: responder } = useResponderStatus();
-  const { isAiAvailable } = useAiAvailable();
   const count = data?.numUnreadMessages ?? 0;
-  const badge = getResponderBadge(responder?.mode, isAiAvailable, canLoadInbox(data?.status, data?.userId != null));
 
   return (
-    <Link
+    <AppLink
       href="/messages"
-      className={styles.headerDropdownBtn}
+      className={`${styles.headerDropdownBtn} ${styles.navTab} ${styles.navTabGrouped} ${active ? styles.navTabCurrent : ''}`}
+      aria-current={active ? 'page' : undefined}
       onClick={onClose}
     >
       <span className={styles.headerDropdownBtnIcon}>
-        <svg viewBox="0 0 24 24">
-          <path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z" />
-        </svg>
+        <UiIcon name="chat" bare />
       </span>
       <span className={styles.navLabel}>Nachrichten</span>
-      {badge && (
-        <Badge variant={badge.variant}>{badge.short}</Badge>
-      )}
-      {count > 0 && (
-        <Badge variant="danger">{count}</Badge>
-      )}
-    </Link>
+      <CountBadge count={count} label="ungelesene Nachrichten" tone="danger" quiet />
+    </AppLink>
   );
 }

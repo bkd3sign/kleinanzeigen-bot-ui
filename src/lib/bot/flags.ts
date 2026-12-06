@@ -3,6 +3,8 @@ interface FlagOptions {
   force?: boolean;
   keepOld?: boolean;
   verbose?: boolean;
+  /** `fields --category=<value>`; validated by the route (one token, no whitespace). */
+  category?: string;
 }
 
 /**
@@ -20,6 +22,10 @@ export function buildFlags(opts: FlagOptions): string {
 
   if (opts.keepOld) {
     flags.push('--keep-old');
+  }
+
+  if (opts.category) {
+    flags.push(`--category=${opts.category}`);
   }
 
   if (opts.verbose) {

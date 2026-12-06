@@ -1,5 +1,5 @@
-// Badge component styles
-// Extracted from components.css .badge* classes
+// Badge: the one status label. Same size in cards, tables and lists.
+@use '../../../styles/mixins' as *;
 
 .badge {
   display: inline-flex;
@@ -7,11 +7,77 @@
   gap: var(--space-1);
   padding: var(--space-0-5) var(--space-2);
   font-size: var(--font-size-xs-plus);
-  font-weight: var(--font-semibold);
+  font-weight: var(--font-bold);
+  border: 1px solid color-mix(in srgb, currentColor 22%, transparent);
   border-radius: var(--radius-full);
   background-color: var(--bg-tertiary);
   color: var(--text-secondary);
   white-space: nowrap;
+}
+
+/* `wrap`: in a narrow box the text breaks inside the pill instead of running past the box */
+.wrap {
+  max-width: 100%;
+  white-space: normal;
+  // A single word longer than the box is hyphenated rather than cut.
+  hyphens: auto;
+  overflow-wrap: break-word;
+}
+
+.dot {
+  width: var(--dot-size-sm);
+  height: var(--dot-size-sm);
+  flex-shrink: 0;
+  border-radius: var(--radius-circle);
+  background: currentColor;
+}
+
+/* Phones and tablets: the compact label size (photo labels must fit the 96px thumbnail; `small` badges match them) */
+@mixin badge-compact {
+  @media (max-width: 767px) {
+    gap: var(--space-0-75);
+    padding: var(--space-px) var(--space-1-5);
+    font-size: var(--font-size-3xs);
+
+    .dot {
+      width: var(--size-5);
+      height: var(--size-5);
+    }
+  }
+}
+
+/* On a photo: the tints mixed into the surface colour instead of transparent, readable on any image */
+.opaque {
+  --green-muted: color-mix(in srgb, var(--green) 12%, var(--bg-elevated));
+  --red-muted: color-mix(in srgb, var(--red) 12%, var(--bg-elevated));
+  --yellow-muted: color-mix(in srgb, var(--yellow) 14%, var(--bg-elevated));
+  --blue-muted: color-mix(in srgb, var(--blue) 12%, var(--bg-elevated));
+  --purple-muted: color-mix(in srgb, var(--purple) 14%, var(--bg-elevated));
+  --bg-tertiary: var(--bg-elevated);
+  @include badge-compact;
+}
+
+/* Same compact size as the photo labels, on a normal surface (e.g. the price-reduction tag beside a price) */
+.small {
+  @include badge-compact;
+}
+
+/* A badge that opens something („3 Hinweise“): same look, button reset, hover and focus ring */
+.clickable {
+  font-family: inherit;
+  line-height: inherit;
+  cursor: pointer;
+
+  &:hover {
+    filter: brightness(0.97);
+  }
+
+  &:focus-visible {
+    outline: none;
+    box-shadow: var(--shadow-accent);
+  }
+
+  @include phone-hit-area;
 }
 
 .badgeSuccess {
@@ -47,10 +113,10 @@
 .badgeRunning {
   background-color: var(--accent-muted);
   color: var(--text-accent);
-  animation: pulse 2s ease-in-out infinite;
+  animation: pulse var(--duration-pulse) ease-in-out infinite;
 }
 
 @keyframes pulse {
   0%, 100% { opacity: 1; }
-  50% { opacity: 0.6; }
+  50% { opacity: var(--opacity-medium); }
 }

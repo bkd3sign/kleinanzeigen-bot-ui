@@ -1,0 +1,48 @@
+// Quiet-hours time field: dark pill with tabular number segments and an accent colon.
+// Replaces the native `<input type="time">` that iOS renders as a plain OS control.
+
+.field {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  background: var(--bg-tertiary);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  padding: var(--space-2);
+
+  &:focus-within {
+    border-color: var(--accent);
+  }
+}
+
+.label {
+  font-size: var(--font-size-xs);
+  color: var(--text-muted);
+}
+
+.segment {
+  width: 2.2em;
+  border: none;
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: var(--font-size-base);
+  font-weight: var(--font-medium);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  padding: 0;
+  -moz-appearance: textfield;
+  appearance: textfield;
+
+  &::-webkit-outer-spin-button,
+  &::-webkit-inner-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+}
+
+.colon {
+  color: var(--accent);
+  font-weight: var(--font-semibold);
+}

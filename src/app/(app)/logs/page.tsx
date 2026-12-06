@@ -1,33 +1,35 @@
 'use client';
 
 import { LogViewer } from '@/components/bot/LogViewer';
-import { JobTracker } from '@/components/bot/JobTracker';
-import styles from './page.module.scss';
+import { JobTracker, JobMetrics } from '@/components/bot/JobTracker';
+import { PageContainer, PageHeader, PageSections } from '@/components/ui';
+import { useAuth } from '@/hooks/useAuth';
 
 export default function BotPage() {
+  const { user } = useAuth();
+  // GET /api/logs merges every user's log, so it is admin-only; users see their jobs above.
+  const isAdmin = user?.role === 'admin';
   return (
-    <div className={`${styles.botActions} animStagger`}>
-      {/* Jobs section */}
-      <div className={styles.botSection}>
-        <div>
-          <h2 className={styles.sectionTitle}>Job-Verlauf</h2>
-          <p className={styles.sectionSubtitle}>
-            Übersicht aller ausgeführten Bot-Befehle und deren Status.
-          </p>
-        </div>
-        <JobTracker />
-      </div>
+    <PageContainer width="subpage" className="animStagger">
+      <PageHeader
+        eyebrow="System-Logs"
+        title="Logs & Verlauf"
+        subtitle="Übersicht aller ausgeführten Bot-Befehle, Cron-Jobs und Echtzeit-Systemprotokolle."
+      />
 
-      {/* Logs section */}
-      <div className={styles.botSection}>
-        <div>
-          <h2 className={styles.sectionTitle}>Logs</h2>
-          <p className={styles.sectionSubtitle}>
-            Echtzeit-Protokoll aller Bot-Aktivitäten.
-          </p>
-        </div>
-        <LogViewer />
-      </div>
-    </div>
+      <PageSections>
+        <JobMetrics />
+
+        <section aria-label="Job-Verlauf">
+          <JobTracker />
+        </section>
+
+        {isAdmin && (
+          <section aria-label="Logs">
+            <LogViewer />
+          </section>
+        )}
+      </PageSections>
+    </PageContainer>
   );
 }

@@ -17,12 +17,12 @@ export async function POST(request: NextRequest, context: RouteContext) {
 
     const data = await loadUsers();
     if (!data) {
-      return NextResponse.json({ detail: 'User store not found' }, { status: 500 });
+      return NextResponse.json({ detail: 'Nutzerverwaltung nicht gefunden' }, { status: 500 });
     }
 
     const target = data.users?.find((u) => u.id === userId);
     if (!target) {
-      return NextResponse.json({ detail: 'User not found' }, { status: 404 });
+      return NextResponse.json({ detail: 'Nutzer nicht gefunden' }, { status: 404 });
     }
 
     // Generate reset token

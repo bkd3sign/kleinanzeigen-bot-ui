@@ -1,0 +1,166 @@
+// Phone ads list: one row per ad. The row look comes from shared primitives (Badge, SelectCheck, Button).
+
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-2) var(--space-3) var(--space-3-5);
+  border-bottom: 1px solid var(--border-color);
+  background: var(--bg-elevated);
+  cursor: pointer;
+
+  &:last-child {
+    border-bottom: none;
+  }
+
+  /* Keyboard focus: inset ring, so the row keeps its size */
+  &:focus-visible {
+    outline: var(--border-width-thick) solid var(--accent);
+    outline-offset: calc(-1 * var(--border-width-thick));
+  }
+
+  /* Status edge on the left (colour from the tone class) */
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: var(--selection-bar-width);
+    background: var(--row-tone);
+  }
+}
+
+.toneSuccess { --row-tone: var(--green); }
+.toneInfo { --row-tone: var(--blue); }
+.toneWarning { --row-tone: var(--yellow); }
+.toneDanger { --row-tone: var(--red); }
+.toneReserved { --row-tone: var(--purple); }
+.toneMuted { --row-tone: var(--text-muted); }
+
+/* Something to check on the ad (fee, catalog, shipping): the whole row in yellow, edge included */
+.rowWarning {
+  --row-tone: var(--yellow);
+  background-color: var(--bg-elevated);
+  background-image: linear-gradient(var(--yellow-muted), var(--yellow-muted));
+}
+
+.rowSelected {
+  --row-tone: var(--accent);
+  background-color: var(--bg-elevated);
+  background-image: linear-gradient(var(--accent-muted), var(--accent-muted));
+}
+
+.rowDimmed {
+  .thumb,
+  .main,
+  .price {
+    opacity: var(--opacity-medium);
+  }
+}
+
+/* Thumb + its selection check in the top-left corner */
+.thumbWrap {
+  position: relative;
+  padding: var(--space-1) 0 0 var(--space-1);
+  margin: calc(-1 * var(--space-1)) 0 0 calc(-1 * var(--space-1));
+}
+
+.thumbWrapSelected .thumb {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 var(--space-px) var(--accent);
+}
+
+/* The phone check is transparent (made for card surfaces): a surface disc keeps it readable on the photo */
+.thumbCheck {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  border-radius: var(--radius-circle);
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow-sm);
+}
+
+/* Block-level, so the inline frame adds no line-box height */
+.thumbWrap .thumb {
+  display: flex;
+}
+
+.thumbCount {
+  position: absolute;
+  bottom: var(--space-0-5);
+  right: var(--space-0-5);
+  padding: var(--space-px) var(--space-1);
+  font-size: var(--font-size-2xs);
+  font-weight: var(--font-medium);
+  color: var(--on-overlay);
+  background: var(--overlay-mid);
+  border-radius: var(--radius-sm);
+  line-height: var(--leading-snug);
+  pointer-events: none;
+}
+
+.main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  min-width: 0;
+}
+
+.titleRow {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-1-5);
+  min-width: 0;
+}
+
+// Up to two lines before it is cut
+.title {
+  display: -webkit-box;
+  min-width: 0;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  color: var(--text-primary);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-semibold);
+  line-height: var(--leading-snug);
+  overflow-wrap: anywhere;
+}
+
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2-5);
+  color: var(--text-muted);
+  font-size: var(--font-size-xs);
+}
+
+.price {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--space-1);
+  white-space: nowrap;
+}
+
+.priceValue {
+  color: var(--text-primary);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-bold);
+  line-height: var(--leading-tight);
+}
+
+/* Closer to the price than the row gap: price and ⋮ read as one group at the right edge */
+.more {
+  align-self: center;
+  margin-left: calc(-1 * var(--space-2));
+}

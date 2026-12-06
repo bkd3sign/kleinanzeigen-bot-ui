@@ -7,7 +7,8 @@
 }
 
 .input {
-  width: 120px;
+  width: var(--size-120);
+  height: var(--control-height);
   padding: var(--space-1) var(--space-2);
   font-size: var(--font-size-base);
   font-family: var(--font-mono);
@@ -25,28 +26,7 @@
   }
 
   &:disabled {
-    opacity: 0.5;
-  }
-}
-
-.btn {
-  padding: var(--space-1) var(--space-3);
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-medium);
-  border: none;
-  border-radius: var(--radius-sm);
-  background: var(--accent);
-  color: var(--on-overlay);
-  cursor: pointer;
-  white-space: nowrap;
-
-  &:hover:not(:disabled) {
-    opacity: 0.9;
-  }
-
-  &:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
+    opacity: var(--opacity-disabled);
   }
 }
 
@@ -55,5 +35,25 @@
 .desc {
   font-size: var(--font-size-xs);
   color: var(--text-secondary);
+  margin-top: var(--space-2);
   margin-bottom: var(--space-2);
+}
+
+// Inside a Modal: input + button in a row, helper line below
+.modalForm {
+  display: flex;
+  gap: var(--space-2);
+  align-items: flex-end;
+
+  > :first-child { flex: 1; min-width: 0; }
+}
+
+.modalHelp {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin-top: var(--space-3);
+  font-size: var(--font-size-xs);
+  color: var(--text-secondary);
 }

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { getResponderBadge, canLoadInbox, isResponderActive } from '../responderBadge';
+import { getResponderBadge, canLoadInbox, isResponderActive, responderProtectionState } from '../responderBadge';
 
 describe('getResponderBadge', () => {
   it('returns null for off / undefined', () => {
@@ -36,6 +36,34 @@ describe('getResponderBadge', () => {
 
   it('defaults to the calm mode badge when inbox loadability is unspecified', () => {
     expect(getResponderBadge('out_of_office', false)).toEqual({ variant: 'warning', short: 'Away', long: 'Abwesenheit aktiv' });
+  });
+
+  // A paused responder answers nothing — the calm "Auto" badge would hide that.
+  it('shows "Pausiert" when protection paused an active mode, even if the inbox cannot load', () => {
+    expect(getResponderBadge('auto', true, false, 'paused')).toEqual({ variant: 'warning', short: 'Pausiert', long: 'KI Auto · pausiert' });
+    expect(getResponderBadge('out_of_office', false, true, 'paused')).toEqual({ variant: 'warning', short: 'Pausiert', long: 'Abwesenheit · pausiert' });
+  });
+
+  it('marks a hit send limit on the mode badge', () => {
+    expect(getResponderBadge('auto', true, true, 'limited')).toEqual({ variant: 'info', short: 'Limit', long: 'KI Auto · Limit' });
+  });
+});
+
+describe('responderProtectionState', () => {
+  const base = { pause: null, hourly: { sent: 0, limit: 30, resetAt: null }, pendingReplies: [] };
+
+  it('is paused while the responder is paused', () => {
+    expect(responderProtectionState({ ...base, pause: { reason: 'needs_login', since: 1, message: 'x' } })).toBe('paused');
+  });
+
+  it('is limited while the hourly limit is hit or a reply waits because of a limit', () => {
+    expect(responderProtectionState({ ...base, hourly: { sent: 30, limit: 30, resetAt: 5 } })).toBe('limited');
+    expect(responderProtectionState({ ...base, pendingReplies: [{ status: 'pending', limitReason: 'conversation' }] })).toBe('limited');
+  });
+
+  it('is undefined otherwise', () => {
+    expect(responderProtectionState(base)).toBeUndefined();
+    expect(responderProtectionState(undefined)).toBeUndefined();
   });
 });
 

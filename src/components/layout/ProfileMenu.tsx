@@ -1,26 +1,56 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useRouter } from 'next/navigation';
-import Link from 'next/link';
+import { usePathname } from 'next/navigation';
+import { useGuardedRouter } from '@/hooks/useGuardedRouter';
+import { useTransitionRouter } from '@/hooks/useTransitionRouter';
+import { confirmLeave, rearmLeaveGuard } from '@/lib/navigation/leave-guard';
+import { AppLink } from '@/components/shared/AppLink';
 import { useAuth } from '@/hooks/useAuth';
 import { api } from '@/lib/api/client';
-import { useToast } from '@/components/ui';
+import { Button, useToast } from '@/components/ui';
 import { DownloadModal } from '@/components/bot/DownloadModal';
 import { BotCommandsModal } from '@/components/bot/BotCommandsModal';
 import { useAboutModal } from '@/contexts/AboutModalContext';
 import type { Job } from '@/types/bot';
+import { TOGGLE_MENU_EVENT } from '@/lib/navigation/tabs';
+import { UiIcon, type UiIconName } from '@/components/ui';
+import { THEME_ICON, THEME_LABEL } from './ThemeSwitcher';
+import { useThemeToggle } from '@/hooks/useThemeToggle';
 import styles from './ProfileMenu.module.scss';
 
-export function ProfileMenu() {
+interface ProfileMenuProps {
+  /** Installed app: reloads the page data and closes the menu; a row of the operations group on phones with the tab bar. */
+  onReload?: () => void;
+}
+
+export function ProfileMenu({ onReload }: ProfileMenuProps = {}) {
   const { user, logout } = useAuth();
-  const router = useRouter();
+  // Logout leaves the logged-in views: no page transition, only the leave guard.
+  const router = useGuardedRouter();
+  const transitionRouter = useTransitionRouter();
   const [isOpen, setIsOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
+  const [loggingOut, setLoggingOut] = useState(false);
+  const loggingOutRef = useRef(false);
 
   const isAdmin = user?.role === 'admin';
+  const { theme, toggle: toggleTheme } = useThemeToggle();
   const { toast } = useToast();
   const { openAbout } = useAboutModal();
+
+  // Phone tab bar „System“ opens the header menu with this menu already unfolded
+  useEffect(() => {
+    const open = () => setIsOpen(true);
+    window.addEventListener(TOGGLE_MENU_EVENT, open);
+    return () => window.removeEventListener(TOGGLE_MENU_EVENT, open);
+  }, []);
+
+  // A page change closes it (like the header menu), so it never reopens already unfolded from a stale state
+  const pathname = usePathname();
+  useEffect(() => {
+    setIsOpen(false);
+  }, [pathname]);
 
   const handleVerify = useCallback(async () => {
     setIsOpen(false);
@@ -52,16 +82,32 @@ export function ProfileMenu() {
 
   const displayName = contactName || user?.display_name || user?.email || '';
 
-  const handleLogout = useCallback(() => {
-    setIsOpen(false);
-    logout();
-    router.replace('/login');
+  const handleLogout = useCallback(async () => {
+    // A second tap while a run is under way (dialogs, upload wait) must not start another one.
+    if (loggingOutRef.current) return;
+    loggingOutRef.current = true;
+    // The menu stays open with „Wird abgemeldet …“ for the whole run: dialogs, the draft upload (up to 2 min) and the cleanup.
+    setLoggingOut(true);
+    try {
+      // Unsaved input on the open page: ask first; the router below then passes the answer on.
+      if (!(await confirmLeave())) return;
+      // Further guards (pending offline drafts) live in logout(); false = the user stayed.
+      if (await logout()) router.replace('/login');
+      // The user stayed with the page after „Verwerfen“: the input is still on screen and must stay guarded.
+      else rearmLeaveGuard();
+    } finally {
+      loggingOutRef.current = false;
+      setLoggingOut(false);
+      setIsOpen(false);
+    }
   }, [logout, router]);
 
   // Close on outside click
   useEffect(() => {
     if (!isOpen) return;
     const handleClick = (e: MouseEvent) => {
+      // The dialogs of a logout run live outside the menu: answering them must not close it.
+      if (loggingOutRef.current) return;
       if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
         setIsOpen(false);
       }
@@ -74,206 +120,103 @@ export function ProfileMenu() {
   useEffect(() => {
     if (!isOpen) return;
     const handleKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setIsOpen(false);
+      if (e.key === 'Escape' && !loggingOutRef.current) setIsOpen(false);
     };
     document.addEventListener('keydown', handleKey);
     return () => document.removeEventListener('keydown', handleKey);
   }, [isOpen]);
 
+  const close = () => setIsOpen(false);
+  const initials = displayName
+    .split(/[\s@.]+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase())
+    .join('');
+
   return (<>
     <div className={styles.dropdown} ref={dropdownRef}>
-      <button
-        className={styles.trigger}
+      <Button
+        variant="bare"
+        className={`${styles.trigger} ${isOpen ? styles.triggerOpen : ''}`}
         onClick={(e) => {
           e.stopPropagation();
           setIsOpen((prev) => !prev);
         }}
         title="Profil"
+        aria-expanded={isOpen}
       >
-        <span className={styles.triggerIcon}>
-          <svg viewBox="0 0 24 24">
-            <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
-            <circle cx="12" cy="7" r="4" />
-          </svg>
-        </span>
+        <span className={styles.avatar} aria-hidden="true">{initials || '?'}</span>
         {displayName && (
           <span className={styles.profileName}>{displayName}</span>
         )}
         <span className={styles.chevron}>
-          <svg viewBox="0 0 24 24">
-            <polyline points="6 9 12 15 18 9" />
-          </svg>
+          <UiIcon name="caretDownPoly" bare />
         </span>
-      </button>
+      </Button>
 
       {isOpen && (
         <div className={styles.menu}>
-          {/* Verify ads */}
-          <button
-            className={styles.menuItem}
-            onClick={handleVerify}
-          >
-            <span className={styles.menuItemIcon}>
-              <svg viewBox="0 0 24 24">
-                <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
-                <polyline points="22 4 12 14.01 9 11.01" />
-              </svg>
-            </span>
+          <div className={styles.menuHeader}>
+            <div className={styles.menuHeaderTitle}>{displayName || 'Profil'}</div>
+            {/* Signed-in account, so it is clear which login is active */}
+            <div className={styles.menuHeaderSub} title={user?.email}>
+              {user?.email ? `${user.email} · ` : ''}{isAdmin ? 'Admin' : 'Benutzer'}
+            </div>
+          </div>
+
+          <div className={styles.sectionLabel}>Betrieb</div>
+          <MenuRow tag="Audit" onClick={handleVerify} icon="checkCircle">
             Anzeigen prüfen
-          </button>
-
-          {/* Live Backup */}
-          <button
-            className={styles.menuItem}
-            onClick={handleDownload}
-          >
-            <span className={styles.menuItemIcon}>
-              <svg viewBox="0 0 24 24">
-                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                <polyline points="7 10 12 15 17 10" />
-                <line x1="12" y1="15" x2="12" y2="3" />
-              </svg>
-            </span>
+          </MenuRow>
+          <MenuRow tag="Sync" onClick={handleDownload} icon="download">
             Live Backup
-          </button>
+          </MenuRow>
+          {isAdmin && (
+            <MenuRow tag="CLI" onClick={() => { close(); setBotCmdsOpen(true); }} icon="terminal">
+              Bot-Befehle
+            </MenuRow>
+          )}
+          {onReload && (
+            <MenuRow tag="App" className={styles.menuItemPhoneApp} onClick={() => { close(); onReload(); }} icon="rotateCw">
+              Neu laden
+            </MenuRow>
+          )}
 
-          {/* Account — personal settings (per workspace) */}
-          <Link
-            href="/account"
-            className={styles.menuItemLink}
-            onClick={() => setIsOpen(false)}
-          >
-            <span className={styles.menuItemIcon}>
-              <svg viewBox="0 0 24 24">
-                <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
-                <circle cx="12" cy="7" r="4" />
-              </svg>
-            </span>
+          <div className={styles.separator} />
+          <div className={styles.sectionLabel}>Konto</div>
+          <MenuRow tag="Account" href="/account" onClick={close} icon="user">
             Profil
-          </Link>
-
-          {/* Automation — visible to all users */}
-          <Link
-            href="/automation"
-            className={styles.menuItemLink}
-            onClick={() => setIsOpen(false)}
-          >
-            <span className={styles.menuItemIcon}>
-              <svg viewBox="0 0 24 24">
-                <circle cx="12" cy="12" r="10" />
-                <polyline points="12 6 12 12 16 14" />
-              </svg>
-            </span>
+          </MenuRow>
+          <MenuRow tag="Regeln" href="/automation" onClick={close} icon="clock">
             Automatisierung
-          </Link>
-
-          {/* Admin-only items */}
+          </MenuRow>
           {isAdmin && (
             <>
-              <div className={styles.separator} />
-
-              {/* Bot commands */}
-              <button
-                className={styles.menuItem}
-                onClick={() => {
-                  setIsOpen(false);
-                  setBotCmdsOpen(true);
-                }}
-              >
-                <span className={styles.menuItemIcon}>
-                  <svg viewBox="0 0 24 24">
-                    <polyline points="4 17 10 11 4 5" />
-                    <line x1="12" y1="19" x2="20" y2="19" />
-                  </svg>
-                </span>
-                Bot-Befehle
-              </button>
-
-              {/* Admin / Verwaltung */}
-              <button
-                className={styles.menuItem}
-                onClick={() => {
-                  setIsOpen(false);
-                  router.push('/admin');
-                }}
-              >
-                <span className={styles.menuItemIcon}>
-                  <svg viewBox="0 0 24 24">
-                    <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
-                    <circle cx="9" cy="7" r="4" />
-                    <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
-                    <path d="M16 3.13a4 4 0 0 1 0 7.75" />
-                  </svg>
-                </span>
+              <MenuRow tag="Admin" onClick={() => { close(); transitionRouter.push('/admin'); }} icon="users">
                 Verwaltung
-              </button>
-
-              {/* Logs */}
-              <Link
-                href="/logs"
-                className={styles.menuItemLink}
-                onClick={() => setIsOpen(false)}
-              >
-                <span className={styles.menuItemIcon}>
-                  <svg viewBox="0 0 24 24">
-                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-                    <polyline points="14 2 14 8 20 8" />
-                    <line x1="8" y1="13" x2="16" y2="13" />
-                    <line x1="8" y1="17" x2="16" y2="17" />
-                    <line x1="8" y1="9" x2="10" y2="9" />
-                  </svg>
-                </span>
+              </MenuRow>
+              <MenuRow tag="System" href="/logs" onClick={close} icon="fileLog">
                 Logs
-              </Link>
-
-              {/* Global bot settings (affect every workspace) */}
-              <Link
-                href="/settings"
-                className={styles.menuItemLink}
-                onClick={() => setIsOpen(false)}
-              >
-                <span className={styles.menuItemIcon}>
-                  <svg viewBox="0 0 24 24">
-                    <circle cx="12" cy="12" r="3" />
-                    <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" />
-                  </svg>
-                </span>
+              </MenuRow>
+              <MenuRow tag="Global" href="/settings" onClick={close} icon="settings">
                 Einstellungen
-              </Link>
+              </MenuRow>
             </>
           )}
 
-          {/* About (admin only) */}
+          <div className={styles.separator} />
+          <MenuRow tag="Theme" className={styles.menuItemPhoneOnly} onClick={(e) => { toggleTheme(e.currentTarget); close(); }} icon={THEME_ICON[theme]}>
+            {THEME_LABEL[theme]}
+          </MenuRow>
           {isAdmin && (
-            <button
-              className={styles.menuItem}
-              onClick={() => { setIsOpen(false); openAbout(); }}
-            >
-              <span className={styles.menuItemIcon}>
-                <svg viewBox="0 0 24 24">
-                  <circle cx="12" cy="12" r="10" />
-                  <line x1="12" y1="16" x2="12" y2="12" />
-                  <line x1="12" y1="8" x2="12.01" y2="8" />
-                </svg>
-              </span>
+            <MenuRow tag="Info" onClick={() => { close(); openAbout(); }} icon="info">
               Über
-            </button>
+            </MenuRow>
           )}
-
-          {/* Logout */}
-          <button
-            className={styles.menuItem}
-            onClick={handleLogout}
-          >
-            <span className={styles.menuItemIcon}>
-              <svg viewBox="0 0 24 24">
-                <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
-                <polyline points="16 17 21 12 16 7" />
-                <line x1="21" y1="12" x2="9" y2="12" />
-              </svg>
-            </span>
-            Abmelden
-          </button>
+          <MenuRow tag="Exit" onClick={handleLogout} disabled={loggingOut} icon="logout">
+            {loggingOut ? 'Wird abgemeldet …' : 'Abmelden'}
+          </MenuRow>
         </div>
       )}
     </div>
@@ -281,5 +224,37 @@ export function ProfileMenu() {
     <DownloadModal open={downloadOpen} onClose={() => setDownloadOpen(false)} />
     <BotCommandsModal open={botCmdsOpen} onClose={() => setBotCmdsOpen(false)} />
     </>
+  );
+}
+
+interface MenuRowProps {
+  icon: UiIconName;
+  tag: string;
+  children: React.ReactNode;
+  onClick?: (e: React.MouseEvent<HTMLElement>) => void;
+  /** Link rows navigate through AppLink (leave guard + page transition); others are buttons. */
+  href?: string;
+  disabled?: boolean;
+  className?: string;
+}
+
+/** One row of the profile menu: icon + label left, muted tag right. */
+function MenuRow({ icon, tag, children, onClick, href, disabled, className }: MenuRowProps) {
+  const content = (
+    <>
+      <span className={styles.menuItemLeft}>
+        <span className={styles.menuItemIcon}>
+          <UiIcon name={icon} bare />
+        </span>
+        {children}
+      </span>
+      <span className={styles.menuItemTag} data-tag={tag} aria-hidden="true" />
+    </>
+  );
+  const rowClass = className ? `${styles.menuItem} ${className}` : styles.menuItem;
+  return href ? (
+    <AppLink href={href} className={rowClass} onClick={onClick}>{content}</AppLink>
+  ) : (
+    <Button variant="bare" className={rowClass} onClick={onClick} disabled={disabled}>{content}</Button>
   );
 }

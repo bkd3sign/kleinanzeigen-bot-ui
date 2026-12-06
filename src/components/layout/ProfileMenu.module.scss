@@ -1,3 +1,5 @@
+@use '../../styles/mixins' as *;
+
 /* Profile dropdown - matches old header dropdown pattern */
 .dropdown {
   position: relative;
@@ -13,71 +15,54 @@
       padding-bottom: var(--space-2);
       margin-bottom: var(--space-1);
     }
-  }
-}
 
-.trigger {
-  display: flex;
-  align-items: center;
-  gap: var(--space-1);
-  padding: var(--space-1-5) var(--space-2);
-  border-radius: var(--radius-md);
-  border: 1px solid var(--border-color);
-  background-color: transparent;
-  color: var(--text-secondary);
-  font-size: var(--font-size-xs);
-  font-weight: var(--font-semibold);
-  cursor: pointer;
-  transition: all var(--transition-fast);
-
-  &:hover {
-    background-color: var(--bg-hover);
-    color: var(--text-primary);
-    border-color: var(--border-color-hover);
-  }
-
-  @media (max-width: 560px) {
-    justify-content: flex-start;
-    width: 100%;
-    min-height: 44px;
-    font-size: var(--font-size-sm);
-    border: none;
-    border-radius: 0;
-    padding: var(--space-3) var(--space-4);
-    background: transparent;
-    color: var(--text-secondary);
-    gap: var(--space-3);
-
-    &:hover {
-      background: var(--bg-hover);
-      color: var(--text-primary);
-      border: none;
+    /* Opened from the tab bar's „System“: the menu is already unfolded, its header names the user */
+    :global(html[data-tabbar='true']) & > .trigger {
+      display: none;
     }
   }
 }
 
-.triggerIcon {
-  width: 18px;
-  height: 18px;
+.trigger {
+  @include header-control;
+
+  /* Touch wider than the phone menu: the visual box stays compact, the tap area reaches 44px */
+  @media (pointer: coarse) and (min-width: 561px) {
+    position: relative;
+
+    &::after {
+      content: '';
+      position: absolute;
+      inset: calc((var(--header-control-height) - var(--space-11)) / 2);
+    }
+  }
+}
+
+.triggerOpen {
+  border-color: var(--border-color-hover);
+  background-color: var(--bg-hover);
+}
+
+/* Avatar: initials on a dark gradient circle */
+.avatar {
   display: flex;
   align-items: center;
   justify-content: center;
-
-  svg {
-    width: 16px;
-    height: 16px;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 2;
-    stroke-linecap: round;
-    stroke-linejoin: round;
-  }
+  width: var(--space-6);
+  height: var(--space-6);
+  flex-shrink: 0;
+  border-radius: var(--radius-circle);
+  background: linear-gradient(135deg, var(--text-primary), var(--text-secondary));
+  color: var(--text-inverse);
+  font-size: var(--font-size-2xs);
+  font-weight: var(--font-bold);
+  letter-spacing: var(--tracking-tight-display);
 }
 
 .profileName {
   font-size: inherit;
-  color: var(--text-secondary);
-  max-width: 100px;
+  color: var(--text-primary);
+  max-width: var(--size-120);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -92,16 +77,16 @@
 }
 
 .chevron {
-  width: 10px;
-  height: 10px;
+  width: var(--icon-2xs);
+  height: var(--icon-2xs);
   display: flex;
   align-items: center;
   justify-content: center;
-  opacity: 0.5;
+  opacity: var(--opacity-disabled);
 
   svg {
-    width: 10px;
-    height: 10px;
+    width: var(--icon-2xs);
+    height: var(--icon-2xs);
     fill: none;
     stroke: currentColor;
     stroke-width: 2;
@@ -114,127 +99,206 @@
   }
 }
 
-@media (min-width: 561px) and (max-width: 960px) {
+/* The avatar sits as far from the left edge as from top and bottom: (40 − 24) / 2 = 8px = 1px border + 7px */
+@media (min-width: 561px) {
   .trigger {
-    padding: var(--space-1-5);
-    gap: 0;
+    gap: var(--space-2);
+    padding: 0 var(--space-3) 0 var(--space-1-75);
   }
 }
 
+/* Tablet: avatar only, a round 40px control */
+@media (min-width: 561px) and (max-width: 960px) {
+  .trigger {
+    width: var(--header-control-height);
+    padding: 0;
+    gap: 0;
+    justify-content: center;
+  }
+
+  .chevron {
+    display: none;
+  }
+}
+
+/* Profile dropdown: 280px card, header, labelled sections, rows with a muted tag */
 .menu {
   position: absolute;
-  top: calc(100% + var(--space-1));
+  top: calc(100% + var(--space-2-5));
   right: 0;
-  min-width: 180px;
-  background-color: var(--bg-elevated);
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-lg);
+  width: 280px;
+  padding: var(--space-4) var(--space-4) var(--space-3);
+  @include popover-surface;
   z-index: var(--z-dropdown);
-  padding: var(--space-1) 0;
-  animation: slideDown var(--duration-fast) var(--ease-out);
+  animation: slideDown var(--duration-medium) var(--ease-out);
 
   @media (max-width: 560px) {
     position: static;
+    width: 100%;
+    padding: 0 0 var(--space-2);
     border: none;
+    border-radius: 0;
     box-shadow: none;
     background: transparent;
-    padding: 0;
-    min-width: 0;
-    width: 100%;
     animation: none;
-    border-radius: 0;
+  }
+}
+
+.menuHeader {
+  margin-bottom: var(--space-1-5);
+  padding: 0 var(--space-1) var(--space-3);
+  border-bottom: 1px solid var(--border-color);
+
+  @media (max-width: 560px) {
+    padding: var(--space-3) var(--space-4);
+  }
+}
+
+.menuHeaderTitle {
+  overflow: hidden;
+  color: var(--text-primary);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-bold);
+  line-height: var(--leading-tight);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.menuHeaderSub {
+  margin-top: var(--space-0-75);
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-medium);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sectionLabel {
+  padding: var(--space-2) var(--space-1-5) var(--space-1);
+  color: var(--text-muted);
+  font-size: var(--font-size-2xs);
+  font-weight: var(--font-bold);
+  letter-spacing: var(--tracking-wide);
+  text-transform: uppercase;
+
+  @media (max-width: 560px) {
+    padding: var(--space-3) var(--space-4) var(--space-1);
   }
 }
 
 .menuItem {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: var(--space-2);
-  padding: var(--space-2) var(--space-3);
-  font-size: var(--font-size-xs);
-  font-weight: var(--font-medium);
-  color: var(--text-secondary);
-  cursor: pointer;
-  transition: all var(--transition-fast);
-  border: none;
-  background: none;
   width: 100%;
+  padding: var(--space-1-75) var(--space-2);
+  border: none;
+  border-radius: var(--radius-lg-plus);
+  background: none;
+  color: var(--text-primary);
   text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background var(--transition-fast);
 
-  &:hover {
-    background-color: var(--bg-hover);
-    color: var(--text-primary);
+  /* Same hover for link and button rows: a visible grey tint, never the global link colour */
+  @media (hover: hover) {
+    &:hover {
+      background-color: var(--bg-active);
+      color: var(--text-primary);
+    }
+  }
+
+  &:disabled {
+    opacity: var(--opacity-medium);
+    cursor: default;
   }
 
   @media (max-width: 560px) {
-    min-height: 44px;
-    padding: var(--space-3) var(--space-4);
-    justify-content: flex-start;
-    gap: var(--space-3);
-    font-size: var(--font-size-sm);
+    min-height: var(--touch-target);
+    padding: var(--space-2) var(--space-4);
+    border-radius: 0;
+
+    &:active:not(:disabled) {
+      background-color: var(--bg-active);
+    }
   }
 }
 
-.menuItemLink {
+.menuItemLeft {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-2) var(--space-3);
-  font-size: var(--font-size-xs);
-  font-weight: var(--font-medium);
-  color: var(--text-secondary);
-  cursor: pointer;
-  transition: all var(--transition-fast);
-  border: none;
-  background: none;
-  width: 100%;
-  text-align: left;
-  text-decoration: none;
-
-  &:hover {
-    background-color: var(--bg-hover);
-    color: var(--text-primary);
-  }
+  gap: var(--space-2-5);
+  font-size: var(--font-size-sm-minus);
+  font-weight: var(--font-semibold);
 
   @media (max-width: 560px) {
-    min-height: 44px;
-    padding: var(--space-3) var(--space-4);
-    justify-content: flex-start;
-    gap: var(--space-3);
     font-size: var(--font-size-sm);
   }
 }
 
 .menuItemIcon {
-  width: 16px;
-  height: 16px;
+  width: var(--icon-md);
+  height: var(--icon-md);
   display: flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
+  color: var(--text-secondary);
 
   svg {
-    width: 14px;
-    height: 14px;
+    width: var(--icon-sm-plus);
+    height: var(--icon-sm-plus);
     fill: none;
     stroke: currentColor;
     stroke-width: 2;
     stroke-linecap: round;
     stroke-linejoin: round;
   }
+}
+
+/* Rows only on phones with the tab bar (there the header has no theme switch) */
+.menuItemPhoneOnly {
+  display: none;
 
   @media (max-width: 560px) {
-    width: 18px;
+    :global(html[data-tabbar='true']) & {
+      display: flex;
+    }
+  }
+}
+
+/* Rows only in the installed app on phones with the tab bar (a standalone window has no browser reload) */
+.menuItemPhoneApp {
+  display: none;
+
+  @media (max-width: 560px) {
+    :global(html[data-standalone='true'][data-tabbar='true']) & {
+      display: flex;
+    }
+  }
+}
+
+/* Tag text comes from data-tag (::after), so the row's label and accessible name stay the plain action */
+.menuItemTag {
+  color: var(--text-muted);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-medium);
+
+  &::after {
+    content: attr(data-tag);
+  }
+
+  /* Phones: plain rows, no tags (System, Global, Info …) */
+  @media (max-width: 560px) {
+    display: none;
   }
 }
 
 .separator {
   height: 1px;
+  margin: var(--space-1-5) var(--space-1);
   background-color: var(--border-color);
-  margin: var(--space-1) 0;
-
-  @media (max-width: 560px) {
-    display: none;
-  }
 }

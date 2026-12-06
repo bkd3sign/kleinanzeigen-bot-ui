@@ -1,0 +1,24 @@
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-modal);
+  background: var(--bg-overlay);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-10);
+  border: var(--border-width-thick) dashed var(--accent);
+  border-radius: var(--radius-xl);
+  background: var(--bg-elevated);
+  color: var(--accent);
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-semibold);
+}

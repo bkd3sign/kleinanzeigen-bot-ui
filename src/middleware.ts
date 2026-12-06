@@ -12,9 +12,10 @@ export function middleware(request: NextRequest) {
   response.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
   // HSTS: browsers will only connect over HTTPS after first visit (1 year)
   response.headers.set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  // camera=(self): the in-app camera for ad photos; microphone and location stay off.
   response.headers.set(
     'Permissions-Policy',
-    'camera=(), microphone=(), geolocation=()',
+    'camera=(self), microphone=(), geolocation=()',
   );
   const isDev = process.env.NODE_ENV === 'development';
   const scriptSrc = isDev
@@ -31,12 +32,19 @@ export function middleware(request: NextRequest) {
       "img-src 'self' data: blob:",
       "connect-src 'self'",
       "frame-ancestors 'none'",
+      // No fallback to default-src for these three.
+      "base-uri 'self'",
+      "form-action 'self'",
+      "object-src 'none'",
     ].join('; '),
   );
 
   // Cache strategy for static assets
   if (!pathname.startsWith('/api/')) {
-    if (pathname.endsWith('.js') || pathname.endsWith('.css')) {
+    if (pathname === '/sw.js') {
+      // The browser byte-compares the worker on every start; it must never come from a cache (kill switch).
+      response.headers.set('Cache-Control', 'no-cache, no-store');
+    } else if (pathname.endsWith('.js') || pathname.endsWith('.css')) {
       response.headers.set('Cache-Control', 'public, max-age=86400');
     } else if (pathname.endsWith('.html') || pathname === '/') {
       response.headers.set('Cache-Control', 'no-cache');

@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import fs from 'fs';
 import path from 'path';
 import os from 'os';
-import { resolveImageFiles, getFirstImage } from '../resolve';
+import { resolveImageFiles, resolveImageMatches, getFirstImage } from '../resolve';
 
 let tmpDir: string;
 
@@ -56,6 +56,26 @@ describe('resolveImageFiles', () => {
 
     const result = resolveImageFiles(tmpDir, ['photos/*.png']);
     expect(result).toContain('photos/nested.png');
+  });
+});
+
+describe('resolveImageMatches', () => {
+  it('never returns files outside the ad folder, even for a `..` glob', () => {
+    const adDir = path.join(tmpDir, 'users', 'u1', 'ads', 'ad_x');
+    const otherDir = path.join(tmpDir, 'users', 'u2', 'ads', 'ad_y');
+    fs.mkdirSync(adDir, { recursive: true });
+    fs.mkdirSync(otherDir, { recursive: true });
+    fs.writeFileSync(path.join(adDir, 'own.jpg'), 'fake');
+    fs.writeFileSync(path.join(otherDir, 'foreign.jpg'), 'fake');
+
+    const result = resolveImageMatches(adDir, ['*.jpg', '../../../u2/ads/**/*.jpg']);
+    expect(result).toEqual([path.join(adDir, 'own.jpg')]);
+  });
+
+  it('keeps a file whose name merely starts with two dots', () => {
+    fs.writeFileSync(path.join(tmpDir, '..dotted.jpg'), 'fake');
+
+    expect(resolveImageMatches(tmpDir, ['..dotted.jpg'])).toEqual([path.join(tmpDir, '..dotted.jpg')]);
   });
 });
 

@@ -4,8 +4,14 @@ import { useEffect, useRef } from 'react';
 import { usePathname } from 'next/navigation';
 import { Header } from './Header';
 import { JobPill } from '@/components/bot/JobPill';
-import styles from './AppShell.module.scss';
+import { MobileTabBar } from './MobileTabBar';
+import { QuotaStatusBar } from './QuotaStatusBar';
+import { QuotaPublishHost } from '@/components/ads/QuotaPublishModal/QuotaPublishModal';
+import { FeePublishHost } from '@/components/ads/FeePublishModal/FeePublishModal';
+import { PwaHost } from '@/components/pwa/PwaHost';
+import { OfflineBanner } from '@/components/pwa/OfflineBanner';
 import { AboutModalProvider } from '@/contexts/AboutModalContext';
+import styles from './AppShell.module.scss';
 
 interface AppShellProps {
   children: React.ReactNode;
@@ -20,6 +26,8 @@ export function AppShell({ children }: AppShellProps) {
   useEffect(() => {
     if (pathname !== prevPath.current && mainRef.current) {
       prevPath.current = pathname;
+      // A view transition already animates this navigation: a second entrance animation would run on top of it.
+      if (document.documentElement.dataset.vt) return;
       const el = mainRef.current;
       el.classList.remove('animPageEnter');
       // Force reflow so removing + re-adding the class restarts the animation
@@ -32,10 +40,16 @@ export function AppShell({ children }: AppShellProps) {
     <AboutModalProvider>
       <div className={styles.app}>
         <div className={styles.mainWrapper}>
+          <OfflineBanner />
           <Header />
+          <QuotaStatusBar />
           <main ref={mainRef} className={`${styles.main} animPageEnter`}>{children}</main>
         </div>
+        <MobileTabBar />
         <JobPill />
+        <QuotaPublishHost />
+        <FeePublishHost />
+        <PwaHost />
       </div>
     </AboutModalProvider>
   );

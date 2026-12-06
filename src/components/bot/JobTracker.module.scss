@@ -1,4 +1,4 @@
-/* Job Tracker - matches legacy jobList styles */
+/* Job history: heading + segmented filter, then the /admin-style table card */
 
 .wrapper {
   display: flex;
@@ -13,8 +13,8 @@
   gap: var(--space-2);
   padding: var(--space-2) var(--space-3);
   border: 1px solid var(--border-color);
-  border-radius: var(--radius-md);
-  background-color: var(--bg-secondary);
+  border-radius: var(--radius-xl);
+  background-color: var(--bg-elevated);
 
   > * { flex-shrink: 0; }
 }
@@ -26,132 +26,48 @@
   margin-right: var(--space-1);
 }
 
-// Horizontal scrolling (no wrapping) comes from the global .scrollRowX utility in the JSX.
-.filters {
+/* Group segments, then (for groups with several statuses) a second segmented row with that group's statuses */
+.filterRows {
   display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2-5);
+}
+
+.statusCell {
+  display: inline-flex;
   align-items: center;
   gap: var(--space-2);
 }
 
-.filterBtn {
-  padding: var(--space-1-5) var(--space-3);
-  background-color: transparent;
+.statusDot {
+  width: var(--space-2);
+  height: var(--space-2);
+  border-radius: var(--radius-circle);
+  flex-shrink: 0;
+}
+
+.statusDotSuccess { background-color: var(--green); }
+.statusDotDanger { background-color: var(--red); }
+.statusDotWarning { background-color: var(--yellow); }
+
+.statusDotRunning {
+  background-color: var(--yellow);
+  animation: dotPulse var(--duration-pulse-fast) ease-in-out infinite;
+}
+
+@keyframes dotPulse {
+  50% { opacity: 0.35; }
+}
+
+.cmd {
+  padding: var(--space-0-5) var(--space-2);
   border: 1px solid var(--border-color);
-  border-radius: var(--radius-md);
-  color: var(--text-secondary);
-  font-size: var(--font-size-xs);
-  font-weight: var(--font-medium);
-  cursor: pointer;
-  transition: all var(--transition-fast);
-  font-family: inherit;
-  flex-shrink: 0;
-  white-space: nowrap;
-}
-
-.filterBtn:hover {
-  border-color: var(--border-color-hover);
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-field);
   color: var(--text-primary);
-}
-
-.filterBtnActive {
-  background-color: var(--accent-muted);
-  border-color: var(--accent);
-  color: var(--accent);
-}
-
-.filterSep {
-  width: 1px;
-  height: 20px;
-  background-color: var(--border-color);
-  margin: 0 var(--space-1);
-  flex-shrink: 0;
-}
-
-.filterBtnView {
-  padding: var(--space-1-5) var(--space-3);
-  background-color: transparent;
-  border: 1px dashed var(--border-color);
-  border-radius: var(--radius-md);
-  color: var(--text-muted);
-  font-size: var(--font-size-xs);
-  font-weight: var(--font-medium);
-  cursor: pointer;
-  transition: all var(--transition-fast);
-  font-family: inherit;
-  flex-shrink: 0;
-  white-space: nowrap;
-
-  &:hover {
-    border-color: var(--border-color-hover);
-    color: var(--text-secondary);
-  }
-}
-
-.filterBtnViewActive {
-  background-color: var(--bg-elevated);
-  border-color: var(--text-muted);
-  border-style: dashed;
-  color: var(--text-primary);
-}
-
-/* Table wrapper */
-.tableWrapper {
-  overflow-x: auto;
-  border: none;
-  border-radius: 0;
-  -webkit-text-size-adjust: 100%;
-  text-size-adjust: 100%;
-}
-
-.table {
-  width: 100%;
-  border-collapse: collapse;
-}
-
-.th {
-  padding: var(--space-2) clamp(var(--space-2), 2vw, var(--space-4));
-  text-align: left;
-  font-size: var(--font-size-xs);
-  font-weight: var(--font-medium);
-  color: var(--text-muted);
-  border: none;
-  border-bottom: 1px solid var(--border-color);
-}
-
-.row {
-  border-bottom: 1px solid var(--border-color);
-  cursor: pointer;
-  transition: background-color var(--transition-fast);
-}
-
-.row:last-child {
-  border-bottom: none;
-}
-
-.row:hover {
-  background-color: var(--bg-hover);
-}
-
-.td {
-  padding: var(--space-2) clamp(var(--space-2), 2vw, var(--space-4));
-  font-size: var(--font-size-sm);
-  color: var(--text-secondary);
-  vertical-align: middle;
-}
-
-.tdMono {
-  padding: var(--space-2) clamp(var(--space-2), 2vw, var(--space-4));
   font-family: var(--font-mono);
-  font-size: var(--font-size-xs);
-  color: var(--text-secondary);
-  vertical-align: middle;
-}
-
-.tdMuted {
-  padding: var(--space-2) clamp(var(--space-2), 2vw, var(--space-4));
-  font-size: var(--font-size-xs);
-  color: var(--text-muted);
-  vertical-align: middle;
+  font-weight: var(--font-medium);
 }
 
 /* Empty state */
@@ -161,6 +77,9 @@
   align-items: center;
   justify-content: center;
   padding: var(--space-8) var(--space-4);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-xl);
+  background-color: var(--bg-elevated);
   text-align: center;
   animation: fadeIn var(--duration-slower) var(--ease-out);
 }
@@ -168,7 +87,7 @@
 .emptyIcon {
   color: var(--text-muted);
   margin-bottom: var(--space-3);
-  opacity: 0.4;
+  opacity: var(--opacity-faded);
   animation: bounceIn var(--duration-long) var(--ease-out) both;
 }
 
@@ -177,57 +96,20 @@
   font-weight: var(--font-semibold);
   color: var(--text-primary);
   margin-bottom: var(--space-2);
-  animation: slideUp var(--duration-slower) var(--ease-out) 100ms both;
+  animation: slideUp var(--duration-slower) var(--ease-out) var(--stagger-1) both;
 }
 
 .emptyDesc {
   font-size: var(--font-size-sm);
   color: var(--text-muted);
-  animation: slideUp var(--duration-slower) var(--ease-out) 160ms both;
+  animation: slideUp var(--duration-slower) var(--ease-out) var(--stagger-2) both;
 }
 
-.thActions {
-  text-align: center;
-  width: 60px;
+/* Tables scroll sideways on phones */
+.table {
+  @media (max-width: 767px) { min-width: 600px; }
 }
 
-.tdActions {
-  text-align: center;
+@media (max-width: 560px) {
+  .filterRows { align-items: stretch; }
 }
-
-.menuBtn {
-  background: none;
-  border: none;
-  color: var(--text-muted);
-  font-size: var(--font-size-lg);
-  cursor: pointer;
-  padding: var(--space-1) var(--space-2);
-  border-radius: var(--radius-md);
-  line-height: var(--leading-none);
-  transition: all var(--transition-fast);
-
-  &:hover {
-    background-color: var(--bg-tertiary);
-    color: var(--text-primary);
-  }
-}
-
-/* Hidden on mobile — applied to th/td that should not show on small screens */
-.hideMobile {}
-
-@media (max-width: 767px) {
-  .tableWrapper { -webkit-overflow-scrolling: touch; }
-  .table { min-width: 600px; }
-  .td, .th { padding: var(--space-1-5) var(--space-2); font-size: var(--font-size-xs); white-space: nowrap; }
-  .tdMono, .tdMuted { padding: var(--space-1-5) var(--space-2); font-size: var(--font-size-xs); white-space: nowrap; }
-  .thActions { width: 40px; }
-
-  // Horizontal scrolling (no wrapping) is handled in the base .filters / .vncBar rules;
-  // mobile only tightens spacing and font sizes.
-  .filters { gap: var(--space-1); }
-  .filterBtn, .filterBtnView {
-    padding: var(--space-1) var(--space-2);
-    font-size: var(--font-size-xs-plus);
-  }
-}
-

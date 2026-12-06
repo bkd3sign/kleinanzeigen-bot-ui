@@ -3,10 +3,14 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { api } from '@/lib/api/client';
-import { useCategoryName } from '@/hooks/useCategories';
-import { Button, Badge, DropdownMenu, Spinner, EmptyState } from '@/components/ui';
+import { AI_AD_HINTS_KEY } from '@/lib/ads/ai-ad-hints';
+import { useCategoryName, unknownCategoryTitle } from '@/hooks/useCategories';
+import { Button, Badge, DropdownMenu, PageAction, PageContainer, PageLoader, PageSections, EmptyState, PageHeader, ShowMoreList, UiIcon } from '@/components/ui';
 import type { DropdownMenuItem } from '@/components/ui';
 import { showConfirm } from '@/components/ui/Modal/Modal';
+import { getStatusVariant } from '@/lib/ads/status';
+import { isOutdated, issueReason } from '@/lib/ads/catalog-check';
+import type { CatalogIssue } from '@/types/catalog';
 import { useToast } from '@/components/ui/Toast/ToastProvider';
 import styles from './TemplateList.module.scss';
 
@@ -16,6 +20,7 @@ interface Template {
   description?: string;
   category?: string;
   locked_fields?: string[];
+  catalog_issues?: CatalogIssue[];
   ad_data?: Record<string, unknown>;
 }
 
@@ -44,8 +49,11 @@ export function TemplateList() {
     async (tpl: Template) => {
       const confirmed = await showConfirm(
         'Vorlage löschen',
-        `Soll die Vorlage "${tpl.name}" wirklich gelöscht werden?`,
+        `Soll die Vorlage „${tpl.name}“ wirklich gelöscht werden?`,
         'Löschen',
+        'Abbrechen',
+        undefined,
+        'dangerSolid',
       );
       if (confirmed) {
         try {
@@ -71,6 +79,7 @@ export function TemplateList() {
           template_slug?: string;
         }>(`/api/ads/from-template/${tpl.slug}`);
         sessionStorage.setItem('ai_ad_data', JSON.stringify(result.ad_data));
+        sessionStorage.removeItem(AI_AD_HINTS_KEY); // hints belong to a generator hand-over only
         if (result.locked_fields?.length) {
           sessionStorage.setItem('template_locked_fields', JSON.stringify(result.locked_fields));
         }
@@ -91,31 +100,26 @@ export function TemplateList() {
     [router, toast],
   );
 
-  if (loading) {
-    return (
-      <div style={{ display: 'flex', justifyContent: 'center', padding: 'var(--space-10)' }}>
-        <Spinner size="lg" />
-      </div>
-    );
-  }
+  if (loading) return <PageLoader />;
 
   return (
-    <div className={styles.list}>
-      <div className={styles.toolbar}>
-        <h2 className={styles.pageTitle}>Vorlagen</h2>
-        <Button variant="primary" size="sm" onClick={() => router.push('/templates?new=1')}>
-          + Neue Vorlage
-        </Button>
-      </div>
+    <PageContainer width="subpage" className="animFadeIn">
+      <PageHeader
+        eyebrow="Wiederverwendbar"
+        title="Vorlagen"
+        subtitle="Gespeicherte Anzeigen-Grundlagen für schnelleres Erstellen."
+        actions={
+          <PageAction primary onClick={() => router.push('/templates?new=1')}>
+            <UiIcon name="plus" />
+            Neue Vorlage
+          </PageAction>
+        }
+      />
+      <PageSections>
 
       {templates.length === 0 ? (
         <EmptyState
-          icon={
-            <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-              <path d="M14 2v6h6M16 13H8M16 17H8M10 9H8" />
-            </svg>
-          }
+          icon={<UiIcon name="fileTextPath" size={48} strokeWidth={1.5} />}
           title="Keine Vorlagen vorhanden"
           message="Erstelle eine Vorlage, um Anzeigen schneller zu erstellen."
           action={
@@ -125,20 +129,25 @@ export function TemplateList() {
           }
         />
       ) : (
-        <div className={styles.grid}>
-          {templates.map((tpl, i) => (
-            <TemplateCard
-              key={tpl.slug}
-              template={tpl}
-              onUse={handleUseTemplate}
-              onEdit={(t) => router.push(`/templates?slug=${encodeURIComponent(t.slug)}`)}
-              onDelete={handleDelete}
-              style={{ '--anim-delay': `${i * 50}ms` } as React.CSSProperties}
-            />
-          ))}
-        </div>
+        <ShowMoreList items={templates}>
+          {(shown, listId) => (
+            <div id={listId} className={styles.grid}>
+              {shown.map((tpl, i) => (
+                <TemplateCard
+                  key={tpl.slug}
+                  template={tpl}
+                  onUse={handleUseTemplate}
+                  onEdit={(t) => router.push(`/templates?slug=${encodeURIComponent(t.slug)}`)}
+                  onDelete={handleDelete}
+                  style={{ '--anim-delay': `${i * 50}ms` } as React.CSSProperties}
+                />
+              ))}
+            </div>
+          )}
+        </ShowMoreList>
       )}
-    </div>
+      </PageSections>
+    </PageContainer>
   );
 }
 
@@ -161,20 +170,12 @@ function TemplateCard({
   const items: DropdownMenuItem[] = [
     {
       label: 'Bearbeiten',
-      icon: (
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" /><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
-        </svg>
-      ),
+      icon: <UiIcon name="edit" size={14} />,
       onClick: () => onEdit(tpl),
     },
     {
       label: 'Löschen',
-      icon: (
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M3 6h18" /><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-        </svg>
-      ),
+      icon: <UiIcon name="trash" size={14} />,
       onClick: () => onDelete(tpl),
       danger: true,
       separator: true,
@@ -189,7 +190,10 @@ function TemplateCard({
 
       {/* Meta badges: category, locked count */}
       <div className={styles.cardMeta}>
-        {tpl.category && <Badge>{catName(tpl.category)}</Badge>}
+        {tpl.category && <Badge title={unknownCategoryTitle(catName(tpl.category), tpl.category)}>{catName(tpl.category)}</Badge>}
+        {isOutdated(tpl) && (
+          <Badge variant={getStatusVariant('Veraltet')} title={tpl.catalog_issues?.map(issueReason).join('\n')}>Veraltet</Badge>
+        )}
         {tpl.locked_fields && tpl.locked_fields.length > 0 && (
           <Badge variant="info">{tpl.locked_fields.length} gesperrt</Badge>
         )}
@@ -197,15 +201,18 @@ function TemplateCard({
 
       {/* Context menu */}
       <div>
-        <button
+        <Button
+          variant="ghost"
+          size="iconSm"
           className={styles.cardMenuBtn}
           title="Aktionen"
+          aria-label="Aktionen"
           onClick={(e) => {
             e.stopPropagation();
             const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
             setMenuPos(menuPos ? null : { top: rect.bottom + 4, right: window.innerWidth - rect.right });
           }}
-        >⋮</button>
+        ><UiIcon name="more" size={14} /></Button>
         {menuPos && (
           <DropdownMenu items={items} pos={menuPos} onClose={() => setMenuPos(null)} />
         )}

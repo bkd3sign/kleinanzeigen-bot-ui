@@ -1,39 +1,37 @@
 // Client-side loader for /data/category_attributes.json (no Node.js dependencies)
-import { shortKey, type AttributeOption } from './category-attributes';
+import { shortKey, resolveAttributes, attrLabels } from './category-attributes';
+import type { Catalog } from '@/types/catalog';
 
-export interface SharedAttrDef {
-  options?: AttributeOption[];
-  type?: string;
+let cache: Catalog | null = null;
+let pending: Promise<Catalog> | null = null;
+
+/** The catalog's URL; the app version is the cache key (the catalog only changes with a release). */
+export function catalogUrl(): string {
+  return `/data/category_attributes.json?v=${process.env.NEXT_PUBLIC_APP_VERSION}`;
 }
 
-interface InlineAttrDef extends SharedAttrDef {
-  attribute_key: string;
-}
-
-interface CategoryEntry {
-  attributes: InlineAttrDef[];
-  shared: string[];
-}
-
-export interface ClientCatAttrsData {
-  categories: Record<string, CategoryEntry>;
-  shared_attributes: Record<string, SharedAttrDef>;
-}
-
-let cache: ClientCatAttrsData | null = null;
-
-export async function loadAttributeData(): Promise<ClientCatAttrsData> {
-  if (cache) return cache;
-  const res = await fetch('/data/category_attributes.json');
-  cache = await res.json() as ClientCatAttrsData;
+/** The catalog once loaded, for code that must decide synchronously (category change). */
+export function loadedCatalog(): Catalog | null {
   return cache;
+}
+
+// One request for all callers: the file is large, so every caller waiting at the same time gets the
+// same promise (and the same parsed object). A failed request is forgotten, the next call tries again.
+export function loadCatalog(): Promise<Catalog> {
+  if (cache) return Promise.resolve(cache);
+  pending ??= (async () => {
+    const res = await fetch(catalogUrl());
+    cache = await res.json() as Catalog;
+    return cache;
+  })().finally(() => { pending = null; });
+  return pending;
 }
 
 // Returns { attrShortKey: { apiValue: displayText } } for a given category.
 // Used by AttributeChips to resolve display labels for stored API values.
 export function buildAttrDisplayMap(
   categoryId: string,
-  data: ClientCatAttrsData,
+  data: Catalog,
 ): Record<string, Record<string, string>> {
   const entry = data.categories[categoryId];
   if (!entry) return {};
@@ -49,4 +47,19 @@ export function buildAttrDisplayMap(
     if (attr.options?.length) map[sk] = Object.fromEntries(attr.options.map((o) => [o.value, o.text]));
   }
   return map;
+}
+
+export interface AttrMeta {
+  units: Record<string, string>;
+  labels: Record<string, string>;
+}
+
+// Units and catalog labels (short keys) of a category's form fields; used by AttributeChips.
+export function buildAttrMeta(categoryId: string, data: Catalog): AttrMeta {
+  const entry = data.categories[categoryId];
+  if (!entry) return { units: {}, labels: {} };
+  const attrs = resolveAttributes(entry, data.shared_attributes, categoryId);
+  const units: Record<string, string> = {};
+  for (const a of attrs) if (a.unit) units[shortKey(a.key)] = a.unit;
+  return { units, labels: attrLabels(attrs) };
 }

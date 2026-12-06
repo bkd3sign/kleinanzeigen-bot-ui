@@ -1,0 +1,57 @@
+// Skipped ads in the "Mögliche Ursache" banner (job dialog): cause line, ads below.
+
+.list {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+// Below the run-wide hint paragraphs in the same banner
+:global(p) + .list {
+  margin-top: var(--space-2);
+}
+
+.cause {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.causeText {
+  color: var(--text-primary);
+}
+
+.count {
+  color: var(--text-muted);
+}
+
+.ads {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--space-1);
+  margin-top: var(--space-0-5);
+}
+
+.ad,
+.adPlain {
+  max-width: 30ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-secondary);
+}
+
+.ad {
+  text-decoration: underline;
+  text-decoration-color: var(--border-color-hover);
+  text-underline-offset: var(--space-0-5);
+
+  &:hover {
+    color: var(--accent);
+  }
+}
+
+.sep {
+  color: var(--text-muted);
+}

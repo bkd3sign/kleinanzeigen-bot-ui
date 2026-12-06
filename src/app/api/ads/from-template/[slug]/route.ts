@@ -15,7 +15,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
   try {
     const user = await getCurrentUser(request);
     if (!user) {
-      return NextResponse.json({ detail: 'Authentication required' }, { status: 401 });
+      return NextResponse.json({ detail: 'Anmeldung erforderlich' }, { status: 401 });
     }
 
     const { slug } = await context.params;
@@ -24,7 +24,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
 
     if (!filePath) {
       return NextResponse.json(
-        { detail: `Template '${slug}' not found` },
+        { detail: `Vorlage „${slug}“ nicht gefunden` },
         { status: 404 },
       );
     }

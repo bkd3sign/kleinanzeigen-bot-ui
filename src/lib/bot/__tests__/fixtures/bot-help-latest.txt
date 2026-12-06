@@ -1,0 +1,89 @@
+ _    _      _                           _                       _           _
+| | _| | ___(_)_ __   __ _ _ __  _______(_) __ _  ___ _ __      | |__   ___ | |_
+| |/ / |/ _ \ | '_ \ / _` | '_ \|_  / _ \ |/ _` |/ _ \ '_ \ ____| '_ \ / _ \| __|
+|   <| |  __/ | | | | (_| | | | |/ /  __/ | (_| |  __/ | | |____| |_) | (_) | |_
+|_|\_\_|\___|_|_| |_|\__,_|_| |_/___\___|_|\__, |\___|_| |_|    |_.__/ \___/ \__|
+                                           |___/
+                         https://github.com/Second-Hand-Friends/kleinanzeigen-bot
+                         Version: 2026+fe19f07
+
+Verwendung: [95mkleinanzeigen-bot BEFEHL [OPTIONEN][0m
+
+Befehle:
+  publish  - (Wieder-)Veröffentlicht Anzeigen
+  draft    - Speichert neue Anzeigen als Entwurf, ohne sie zu veröffentlichen
+  verify   - Überprüft die Konfigurationsdateien und Ad-Integrität
+  delete   - Löscht Anzeigen
+  update   - Aktualisiert bestehende Anzeigen
+  extend   - Verlängert Anzeigen im 8-Tage-Zeitfenster (behält Beobachter/Interessenten bei und zählt nicht zum monatlichen Anzeigenkontingent)
+  reserve  - Reserviert Anzeigen: nimmt sie aus der Suche, behält aber ID, Alter, Aufrufe und Beobachter/Interessenten
+  activate - Aktiviert reservierte Anzeigen wieder
+  login    - Öffnet einen sichtbaren Browser für manuelle Anmeldung und Geräteverifizierung
+  download - Lädt eine oder mehrere Anzeigen herunter
+  update-check - Prüft auf verfügbare Updates
+  update-content-hash - Berechnet den content_hash aller Anzeigen anhand der aktuellen ad_defaults neu;
+                        nach Änderungen an den config.yaml/ad_defaults verhindert es, dass alle Anzeigen als
+                        "geändert" gelten und neu veröffentlicht werden.
+  create-config - Erstellt eine neue Standard-Konfigurationsdatei, falls noch nicht vorhanden
+  diagnose - Diagnostiziert Browser-Verbindungsprobleme und zeigt Troubleshooting-Informationen
+  status   - Zeigt Anzeigenstatus und APR-Vorschau an
+  list     - Zeigt aktuelle Online-Anzeigen mit ID, Titel, Status und Ablaufdatum an
+  fields   - Zeigt die Felder einer Kategorie (Schlüssel, Pflichtfeld, Optionen) als JSON an, ohne etwas zu veröffentlichen
+  sync-status - Übernimmt Online-Status und Ablaufdatum der Anzeigen in die lokalen Anzeigendateien
+                (ändert online nichts und lässt alle anderen lokalen Einstellungen unverändert)
+  --
+  help     - Zeigt diese Hilfe an (Standardbefehl)
+  version  - Zeigt die Version der Anwendung an
+
+Optionen:
+  --ads=all|due|new|changed|<id(s)> (publish) - Gibt an, welche Anzeigen (erneut) veröffentlicht werden sollen (STANDARD: due)
+        Mögliche Werte:
+        * all: Veröffentlicht alle Anzeigen erneut, ignoriert republication_interval
+        * due: Veröffentlicht alle neuen Anzeigen und erneut entsprechend dem republication_interval
+        * new: Veröffentlicht nur neue Anzeigen (d.h. Anzeigen ohne ID in der Konfigurationsdatei)
+        * changed: Veröffentlicht nur Anzeigen, die seit der letzten Veröffentlichung geändert wurden
+        * <id(s)>: Gibt eine oder mehrere Anzeigen-IDs an, die veröffentlicht werden sollen, z. B. "--ads=1,2,3", ignoriert republication_interval
+        * Kombinationen: Sie können mehrere Selektoren mit Kommas kombinieren, z. B. "--ads=changed,due" um sowohl geänderte als auch
+          fällige Anzeigen zu veröffentlichen
+  --ads=new (draft) - Speichert neue Anzeigen (ohne ID) als Entwurf (STANDARD: new). Die Anzeigen-YAML bleibt unverändert,
+        daher legt jeder Lauf einen neuen Entwurf an: Wird draft zweimal für dieselbe Anzeige ausgeführt, entsteht ein doppelter Entwurf.
+  --ads=all|new|drafts|<id(s)> (download) - Gibt an, welche Anzeigen heruntergeladen werden sollen (STANDARD: new)
+        Mögliche Werte:
+        * all: Lädt alle Anzeigen aus Ihrem Profil herunter
+        * new: Lädt Anzeigen aus Ihrem Profil herunter, die lokal noch nicht gespeichert sind
+        * drafts: Speichert Online-Entwürfe (z. B. aus der App) als *.yaml.draft-Dateien unter "drafts/" im Download-Verzeichnis
+        * <id(s)>: Gibt eine oder mehrere Anzeigen-IDs zum Herunterladen an, z. B. "--ads=1,2,3"
+  --ads=all|changed|<id(s)> (update) - Gibt an, welche Anzeigen aktualisiert werden sollen (STANDARD: changed)
+        Mögliche Werte:
+        * all: Aktualisiert alle Anzeigen
+        * changed: Aktualisiert nur Anzeigen, die seit der letzten Veröffentlichung geändert wurden
+        * <id(s)>: Gibt eine oder mehrere Anzeigen-IDs zum Aktualisieren an, z. B. "--ads=1,2,3"
+  --ads=all|<id(s)> (extend) - Gibt an, welche Anzeigen verlängert werden sollen (STANDARD: all)
+        Mögliche Werte:
+        * all: Verlängert alle Anzeigen, die innerhalb von 8 Tagen ablaufen
+        * <id(s)>: Gibt bestimmte Anzeigen-IDs an, z. B. "--ads=1,2,3"
+        * Hinweis: Anzeigen außerhalb des 8-Tage-Fensters werden übersprungen.
+  --ads=all|<id(s)> (reserve, activate) - Gibt an, welche Anzeigen umgestellt werden sollen (STANDARD: all)
+        Mögliche Werte:
+        * all: Stellt alle passenden Anzeigen um
+        * <id(s)>: Gibt bestimmte Anzeigen-IDs an, z. B. "--ads=1,2,3"
+        * Hinweis: Anzeigen, die bereits im Zielzustand sind, werden übersprungen.
+  --ads=all|<id(s)> (sync-status) - Gibt an, welche lokalen Anzeigen abgeglichen werden sollen (STANDARD: all)
+        Mögliche Werte:
+        * all: Gleicht alle lokalen Anzeigen mit ID ab und meldet Online-Anzeigen ohne lokale Datei
+        * <id(s)>: Gibt bestimmte Anzeigen-IDs an, z. B. "--ads=1,2,3"
+  --ads=all|due|online-all|<id(s)> (delete) - Gibt an, welche Anzeigen gelöscht werden sollen (ERFORDERLICH)
+        Mögliche Werte:
+        * all: Löscht alle Anzeigen aus den lokalen Anzeigen-Dateien
+        * due: Löscht alle Anzeigen, deren republication_interval abgelaufen ist
+        * online-all: Löscht alle Anzeigen, die Ihr Konto online listet, unabhängig von den lokalen Dateien
+        * <id(s)>: Gibt bestimmte Anzeigen-IDs an, z. B. "--ads=1,2,3"
+  --category=<Name oder Pfad> (fields) - Kategorie, deren Felder angezeigt werden, z. B. "210/217/zubehoer" (ERFORDERLICH)
+  --force           - Alias für '--ads=all'
+  --keep-old        - Verhindert das Löschen alter Anzeigen bei erneuter Veröffentlichung
+  --preserve-local-settings - Erzwingt das Beibehalten lokaler Einstellungen bei erneutem Download (überschreibt config-Wert false)
+  --config=<PATH>   - Pfad zur YAML- oder JSON-Konfigurationsdatei (ändert den Workspace-Modus nicht implizit)
+  --workspace-mode=portable|xdg - Überschreibt den Workspace-Modus für diesen Lauf
+  --logfile=<PATH>  - Pfad zur Protokolldatei (STANDARD: vom aktiven Workspace-Modus abhängig)
+  --lang=en|de      - Anzeigesprache (STANDARD: Systemsprache, wenn unterstützt, sonst Englisch)
+  -v, --verbose     - Aktiviert detaillierte Ausgabe – nur nützlich zur Fehlerbehebung

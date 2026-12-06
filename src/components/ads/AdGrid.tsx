@@ -1,5 +1,6 @@
 'use client';
 
+import { useMemo } from 'react';
 import type { AdListItem } from '@/types/ad';
 import { AdCard } from './AdCard';
 import styles from './AdGrid.module.scss';
@@ -12,6 +13,7 @@ interface AdGridProps {
 }
 
 export function AdGrid({ ads, selectedFiles, onSelect, selectMode = false }: AdGridProps) {
+  const order = useMemo(() => ads.map((a) => a.file), [ads]);
   return (
     <div className={styles.grid}>
       {ads.map((ad, i) => (
@@ -21,6 +23,7 @@ export function AdGrid({ ads, selectedFiles, onSelect, selectMode = false }: AdG
           selected={selectedFiles.has(ad.file)}
           onSelect={onSelect}
           selectMode={selectMode}
+          order={order}
           style={{ '--anim-delay': `${Math.min(i * 50, 400)}ms` } as React.CSSProperties}
         />
       ))}

@@ -1,28 +1,79 @@
-import { execFileSync } from 'child_process';
+import { execFile, execFileSync } from 'child_process';
+import fs from 'fs';
 import path from 'path';
+import { promisify } from 'util';
+import { BOT_MANAGED_AD_FIELDS } from '@/lib/ads/bot-managed-fields';
 
 const BOT_DIR = process.env.BOT_DIR || process.cwd();
 const BOT_CMD = process.env.BOT_CMD || path.join(BOT_DIR, 'bot', 'kleinanzeigen-bot');
 
+// `help` takes seconds — cache per binary mtime so a bot update refreshes it.
+let installedHelpCache: { mtimeMs: number; help: string } | null = null;
+
+/**
+ * `help` output of the INSTALLED bot binary, or null when the binary is missing/unreadable.
+ * Existing installs keep older binaries (the Docker entrypoint only seeds a missing one),
+ * so newer commands and behaviors must be gated on this.
+ */
+export async function getInstalledBotHelp(): Promise<string | null> {
+  let mtimeMs: number;
+  try {
+    mtimeMs = fs.statSync(BOT_CMD).mtimeMs;
+  } catch {
+    return null;
+  }
+  if (installedHelpCache?.mtimeMs !== mtimeMs) {
+    try {
+      const { stdout } = await promisify(execFile)(BOT_CMD, ['help'], { timeout: 15000 });
+      installedHelpCache = { mtimeMs, help: stdout };
+    } catch {
+      return null;
+    }
+  }
+  return installedHelpCache.help;
+}
+
+/** Commands the INSTALLED bot binary supports, or null when the binary is unreadable. */
+export async function getInstalledBotCommands(): Promise<string[] | null> {
+  const help = await getInstalledBotHelp();
+  return help === null ? null : parseBotHelp(help).commands;
+}
+
+// Newer --ads selectors the GUI offers only when the installed bot lists them in `help`.
+// download-drafts: `--ads=all|new|drafts|<id(s)> (download)`; delete-online-all: `--ads=all|due|online-all|<id(s)> (delete)`.
+const FEATURE_PATTERNS: Record<string, RegExp> = {
+  'download-drafts': /--ads=\S*\bdrafts\b\S*\s+\(download\)/,
+  'delete-online-all': /--ads=\S*\bonline-all\b\S*\s+\(delete\)/,
+};
+
+export function parseBotFeatures(help: string): string[] {
+  return Object.entries(FEATURE_PATTERNS).filter(([, re]) => re.test(help)).map(([name]) => name);
+}
+
+/** Optional features of the INSTALLED bot binary, or null when the binary is unreadable. */
+export async function getInstalledBotFeatures(): Promise<string[] | null> {
+  const help = await getInstalledBotHelp();
+  return help === null ? null : parseBotFeatures(help);
+}
+
+/** German error for a command the installed bot lacks (null = supported or unknown binary). */
+export async function unsupportedBotCommandMessage(command: string): Promise<string | null> {
+  const commands = await getInstalledBotCommands();
+  if (!commands || commands.includes(command)) return null;
+  return `Die installierte Bot-Version kennt den Befehl „${command}“ noch nicht – der Bot muss aktualisiert werden (Admin: Über → Bot aktualisieren).`;
+}
+
 const UPSTREAM_REPO = 'Second-Hand-Friends/kleinanzeigen-bot';
-// CLI parsing is split across modules since the upstream refactors:
-// - `extract CLI bootstrap` moved the `case "--flag"` branches out of
-//   __init__.py into cli.py.
-// - `split command orchestration handlers` (#1155) moved the `case "command":`
-//   dispatch out of __init__.py into app.py (`match self.command:`).
-// Parse every module so a command/flag that merely relocated is not mistaken
-// for a removed one. Missing files (404) are skipped.
+// CLI parsing is split across modules (`case "--flag"` branches in cli.py, the `case "command":` dispatch in app.py, the rest in
+// __init__.py): every module is parsed so a relocated command/flag is not mistaken for a removed one. Missing files (404) are skipped.
 const UPSTREAM_SOURCE_PATHS = [
   'src/kleinanzeigen_bot/__init__.py',
   'src/kleinanzeigen_bot/cli.py',
   'src/kleinanzeigen_bot/app.py',
 ];
-// The bot updater installs the `latest` release channel (release branch), so
-// the compatibility check must read the same ref. Without it the GitHub
-// Contents API defaults to the repo's default branch (main), which tracks the
-// preview channel — causing preview-only changes to be reported as
-// incompatibilities for a latest-channel update.
-const UPSTREAM_REF = 'latest';
+// The check reads the release channel about to be installed (rolling tags `latest` / `preview`); without a ref the contents
+// API reads main, so preview-only changes would be reported as incompatibilities for a latest-channel update.
+const DEFAULT_UPSTREAM_REF = 'latest';
 
 export type CheckStatus = 'ok' | 'warning' | 'error';
 
@@ -44,7 +95,7 @@ export interface SchemaCheck {
   field: string;
   status: CheckStatus;
   message: string;
-  /** Field details from upstream JSON Schema (only for new/changed fields) */
+  /** Field details from the bot's JSON Schema (only for new/changed fields) */
   detail?: {
     type?: string;
     description?: string;
@@ -66,24 +117,42 @@ export interface CompatibilityResult {
 const GUI_COMMANDS: Record<string, string[]> = {
   publish: ['--ads', '--force', '--keep-old', '--verbose'],
   verify: ['--verbose'],
+  draft: ['--ads', '--verbose'],
   delete: ['--ads', '--verbose'],
   update: ['--ads', '--verbose'],
   download: ['--ads', '--verbose'],
   extend: ['--ads', '--verbose'],
+  reserve: ['--ads', '--verbose'],
+  activate: ['--ads', '--verbose'],
+  list: ['--verbose'],
+  status: ['--verbose'],
+  'sync-status': ['--ads', '--verbose'],
+  fields: ['--category', '--verbose'],
   'update-check': [],
   'update-content-hash': [],
   'create-config': [],
   diagnose: [],
 };
 
+// Bot commands the GUI does not offer, with the reason shown in "Über".
+// login refuses non-terminal stdin (isatty) and opens its own browser; the VNC login window covers the same job and restarts the blocked job.
+const INTENTIONALLY_UNOFFERED_COMMANDS: Record<string, string> = {
+  login: 'Bewusst nicht angeboten – durch den VNC-Login abgedeckt (Befehl braucht ein Terminal)',
+};
+
+/** Check for a bot command the GUI has no route for: covered on purpose, or a new gap. */
+function unofferedCommandCheck(cmd: string, gapMessage: string): CommandCheck {
+  // hasOwn: parsed names like "constructor" must not hit Object.prototype.
+  return Object.hasOwn(INTENTIONALLY_UNOFFERED_COMMANDS, cmd)
+    ? { command: cmd, status: 'ok', message: INTENTIONALLY_UNOFFERED_COMMANDS[cmd] }
+    : { command: cmd, status: 'warning', message: gapMessage };
+}
+
 // Global flags the bot supports (not command-specific)
 const GLOBAL_FLAGS = ['--config', '--workspace-mode', '--logfile', '--lang', '--verbose', '-v'];
 
-// Per-run CLI flags whose behavior the GUI exposes durably via the config file
-// (Settings page) rather than a one-shot flag — e.g. --preserve-local-settings
-// is force-enable for a single download, while the GUI persists
-// download.preserve_local_settings. These are "supported" (the feature is
-// reachable in the GUI), so they must not be reported as unhandled new flags.
+// Per-run CLI flags whose behavior the GUI exposes durably via the config file (Settings page) rather than a one-shot flag,
+// e.g. --preserve-local-settings vs download.preserve_local_settings. They count as supported, so they are not reported as new flags.
 const CONFIG_BACKED_FLAGS = new Set(['--preserve-local-settings']);
 
 // Ad fields the GUI knows about (from adCreateSchema + bot-managed fields)
@@ -92,14 +161,16 @@ const GUI_AD_FIELDS = new Set([
   'shipping_type', 'shipping_costs', 'shipping_options', 'sell_directly',
   'images', 'contact', 'republication_interval', 'description_prefix',
   'description_suffix', 'special_attributes', 'auto_price_reduction',
-  // Bot-managed fields (read-only in GUI)
-  'id', 'created_on', 'updated_on', 'content_hash', 'repost_count', 'price_reduction_count',
+  // Bot-managed fields (read-only in GUI); 'file' is the loader's own path marker, not a schema field
+  ...[...BOT_MANAGED_AD_FIELDS].filter((field) => field !== 'file'),
 ]);
 
-// Config sections the GUI knows about
+// Config sections the GUI knows about. humanization is not in the UI: the bot's defaults apply and a hand-edited
+// block survives GUI writes (configUpdateSchema).
 const GUI_CONFIG_SECTIONS = new Set([
   'login', 'ad_defaults', 'browser', 'publishing', 'deleting', 'timeouts',
   'download', 'update_check', 'ad_files', 'categories', 'captcha', 'diagnostics',
+  'humanization',
 ]);
 
 // Known enum values the GUI supports (for detecting new enum options)
@@ -109,6 +180,7 @@ const GUI_KNOWN_ENUMS: Record<string, string[]> = {
   'ad.shipping_type': ['PICKUP', 'SHIPPING', 'NOT_APPLICABLE'],
   'ad.auto_price_reduction.strategy': ['FIXED', 'PERCENTAGE'],
   'config.PublishingConfig.delete_old_ads': ['BEFORE_PUBLISH', 'AFTER_PUBLISH', 'NEVER'],
+  'config.PublishingConfig.package_selection': ['MANUAL', 'BASIS'],
   'config.UpdateCheckConfig.channel': ['latest', 'preview'],
 };
 
@@ -128,12 +200,14 @@ const GUI_KNOWN_SUB_FIELDS: Record<string, Set<string>> = {
     'dir', 'folder_name_template', 'ad_file_name_template',
     'preserve_local_settings',
   ]),
+  // suppress_unsupported_flag_warning is not in the UI: the Settings page writes `browser` raw, so a hand-set value survives.
   'BrowserConfig': new Set([
     'arguments', 'binary_location', 'use_private_window',
-    'extensions', 'user_data_dir', 'profile_name',
+    'extensions', 'user_data_dir', 'profile_name', 'suppress_unsupported_flag_warning',
   ]),
-  'LoginConfig': new Set(['username', 'password']),
-  'PublishingConfig': new Set(['delete_old_ads', 'delete_old_ads_by_title', 'local_path_renaming']),
+  // entry_mode is not in the UI (all login paths use SSO); a hand-set value survives GUI writes.
+  'LoginConfig': new Set(['username', 'password', 'entry_mode']),
+  'PublishingConfig': new Set(['delete_old_ads', 'delete_old_ads_by_title', 'local_path_renaming', 'package_selection']),
   'CaptchaConfig': new Set(['auto_restart', 'restart_delay']),
   'DiagnosticsConfig': new Set([
     'capture_on', 'timing_collection', 'output_dir',
@@ -198,7 +272,7 @@ function parseProperty(val: Record<string, unknown>): SchemaProperty {
 }
 
 /**
- * Fetch a JSON schema from the upstream repo and extract properties + $defs.
+ * Fetch the bot's JSON schema and extract properties + $defs.
  */
 async function fetchSchema(schemaPath: string, ref: string): Promise<ParsedSchema | null> {
   try {
@@ -237,9 +311,8 @@ async function fetchSchema(schemaPath: string, ref: string): Promise<ParsedSchem
 }
 
 /**
- * Fetch a source file from the upstream repo at a given ref.
- * Returns null on 404 (the file may not exist in every release) or any error,
- * so callers can merge whatever modules are present without failing the check.
+ * Fetch a source file of the bot at a given ref. Returns null on 404 (the file may not exist in every release) or any
+ * error, so callers can merge whatever modules are present without failing the check.
  */
 async function fetchSourceFile(filePath: string, ref: string): Promise<string | null> {
   try {
@@ -257,7 +330,7 @@ async function fetchSourceFile(filePath: string, ref: string): Promise<string | 
 }
 
 /**
- * Compare upstream schema against GUI-known fields, enums, and sub-properties.
+ * Compare the bot's schema against GUI-known fields, enums, and sub-properties.
  */
 function compareSchemaFields(
   schemaType: 'ad' | 'config',
@@ -362,9 +435,10 @@ function compareSchemaFields(
 /**
  * Parse the bot help output to extract commands and flags.
  */
-function parseBotHelp(helpText: string): { commands: string[]; commandFlags: Record<string, string[]> } {
+export function parseBotHelp(helpText: string): { commands: string[]; commandFlags: Record<string, string[]> } {
   const commands: string[] = [];
-  const commandFlags: Record<string, string[]> = {};
+  // No prototype: a command named like "constructor" must get its own entry, not Object's.
+  const commandFlags: Record<string, string[]> = Object.create(null);
 
   const lines = helpText.split('\n');
   let inCommands = false;
@@ -380,7 +454,8 @@ function parseBotHelp(helpText: string): { commands: string[]; commandFlags: Rec
     }
 
     if (inCommands) {
-      const cmdMatch = line.match(/^\s{2}(\S+)\s+- /);
+      // Separator is "-" for most commands, an en dash for update-content-hash
+      const cmdMatch = line.match(/^\s{2}(\S+)\s+[-–] /);
       if (cmdMatch) {
         const cmd = cmdMatch[1];
         if (cmd !== 'help' && cmd !== 'version' && cmd !== '--') {
@@ -390,13 +465,22 @@ function parseBotHelp(helpText: string): { commands: string[]; commandFlags: Rec
     }
   }
 
-  // Parse --ads= flags per command
-  const adsMatches = helpText.matchAll(/--ads=\S+\s+\((\w+)\)/g);
+  // Parse --ads= flags per command; one line may cover several, e.g. "(reserve, activate)"
+  const adsMatches = helpText.matchAll(/--ads=\S+\s+\(([\w-]+(?:,\s*[\w-]+)*)\)/g);
   for (const m of adsMatches) {
-    const cmd = m[1];
-    if (!commandFlags[cmd]) commandFlags[cmd] = [];
-    if (!commandFlags[cmd].includes('--ads')) {
-      commandFlags[cmd].push('--ads');
+    for (const cmd of m[1].split(/,\s*/)) {
+      if (!commandFlags[cmd]) commandFlags[cmd] = [];
+      if (!commandFlags[cmd].includes('--ads')) {
+        commandFlags[cmd].push('--ads');
+      }
+    }
+  }
+
+  // --category=<…> (fields): the flag belongs to the command named in the trailing parentheses
+  for (const m of helpText.matchAll(/--category=[^\n(]*\(([\w-]+(?:,\s*[\w-]+)*)\)/g)) {
+    for (const cmd of m[1].split(/,\s*/)) {
+      if (!commandFlags[cmd]) commandFlags[cmd] = [];
+      if (!commandFlags[cmd].includes('--category')) commandFlags[cmd].push('--category');
     }
   }
 
@@ -419,7 +503,7 @@ function parseBotHelp(helpText: string): { commands: string[]; commandFlags: Rec
   }
 
   // Commands that accept --ads even if not explicitly listed in help for each
-  const ADS_COMMANDS = ['publish', 'delete', 'update', 'download', 'extend'];
+  const ADS_COMMANDS = ['publish', 'draft', 'delete', 'update', 'download', 'extend', 'reserve', 'activate', 'sync-status'];
   for (const cmd of ADS_COMMANDS) {
     if (commands.includes(cmd)) {
       if (!commandFlags[cmd]) commandFlags[cmd] = [];
@@ -491,13 +575,7 @@ export function checkCompatibility(): CompatibilityResult {
 
   // Check for new bot commands not in GUI
   for (const cmd of botCommands) {
-    if (!guiCommands.includes(cmd)) {
-      commandChecks.push({
-        command: cmd,
-        status: 'warning',
-        message: 'Neuer Bot-Befehl, kein API-Endpoint in der GUI vorhanden',
-      });
-    }
+    if (!guiCommands.includes(cmd)) commandChecks.push(unofferedCommandCheck(cmd, 'Neuer Bot-Befehl, kein API-Endpoint in der GUI vorhanden'));
   }
 
   // Check flags for each command
@@ -542,10 +620,8 @@ export function checkCompatibility(): CompatibilityResult {
 }
 
 /**
- * Parse upstream source code to extract commands and flags.
- * Parses `case "command":` and `case "--flag":` patterns. The CLI parsing may
- * live in __init__.py or, since the bootstrap refactor, in cli.py — callers
- * merge the results across modules.
+ * Parse the bot's source code to extract commands and flags (`case "command":` and `case "--flag":` patterns);
+ * callers merge the results across modules (__init__.py, cli.py).
  */
 export function parseUpstreamSource(source: string): { commands: string[]; flags: string[] } {
   const commands: string[] = [];
@@ -571,17 +647,17 @@ export function parseUpstreamSource(source: string): { commands: string[]; flags
 }
 
 /**
- * Check compatibility against the UPSTREAM (latest) version from GitHub.
- * Fetches source code from the repo and compares commands/flags.
+ * Check compatibility against a bot release channel (`ref` = `latest` or `preview`).
+ * Fetches source code and schemas at that ref and compares commands/flags/fields.
  */
-export async function checkUpstreamCompatibility(version: string): Promise<CompatibilityResult> {
+export async function checkUpstreamCompatibility(version: string, ref: string = DEFAULT_UPSTREAM_REF): Promise<CompatibilityResult> {
   const guiCommands = Object.keys(GUI_COMMANDS);
   const guiFlags = new Set(
     Object.entries(GUI_COMMANDS).flatMap(([, flags]) => flags).concat(GLOBAL_FLAGS)
   );
 
   const sources = await Promise.all(
-    UPSTREAM_SOURCE_PATHS.map(p => fetchSourceFile(p, UPSTREAM_REF)),
+    UPSTREAM_SOURCE_PATHS.map(p => fetchSourceFile(p, ref)),
   );
   if (sources.every(s => s === null)) {
     return {
@@ -603,7 +679,7 @@ export async function checkUpstreamCompatibility(version: string): Promise<Compa
   const commandChecks: CommandCheck[] = [];
   const flagChecks: FlagCheck[] = [];
 
-  // Check GUI commands against upstream
+  // Check GUI commands against the bot
   for (const cmd of guiCommands) {
     if (upstreamCommands.includes(cmd)) {
       commandChecks.push({ command: cmd, status: 'ok', message: 'Befehl existiert auch in der neuen Version' });
@@ -612,14 +688,12 @@ export async function checkUpstreamCompatibility(version: string): Promise<Compa
     }
   }
 
-  // Check for new upstream commands
+  // Check for new bot commands
   for (const cmd of upstreamCommands) {
-    if (!guiCommands.includes(cmd)) {
-      commandChecks.push({ command: cmd, status: 'warning', message: 'Neuer Befehl in der neuen Version, nicht in der GUI' });
-    }
+    if (!guiCommands.includes(cmd)) commandChecks.push(unofferedCommandCheck(cmd, 'Neuer Befehl in der neuen Version, nicht in der GUI'));
   }
 
-  // Check upstream flags
+  // Check bot flags
   for (const flag of upstreamFlags) {
     if (GLOBAL_FLAGS.includes(flag)) continue;
     if (guiFlags.has(flag)) {
@@ -631,7 +705,7 @@ export async function checkUpstreamCompatibility(version: string): Promise<Compa
     }
   }
 
-  // Check if GUI flags still exist upstream
+  // Check if GUI flags still exist in the bot
   const allGuiFlags = Object.entries(GUI_COMMANDS).flatMap(([cmd, flags]) =>
     flags.filter(f => !GLOBAL_FLAGS.includes(f)).map(f => ({ cmd, flag: f }))
   );
@@ -647,8 +721,8 @@ export async function checkUpstreamCompatibility(version: string): Promise<Compa
   // Schema checks — fetch ad.schema.json and config.schema.json in parallel
   const schemaChecks: SchemaCheck[] = [];
   const [adSchema, configSchema] = await Promise.all([
-    fetchSchema('ad.schema.json', UPSTREAM_REF),
-    fetchSchema('config.schema.json', UPSTREAM_REF),
+    fetchSchema('ad.schema.json', ref),
+    fetchSchema('config.schema.json', ref),
   ]);
 
   if (adSchema) {

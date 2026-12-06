@@ -1,6 +1,22 @@
 import type { AdListItem, AutoPriceReduction } from '@/types/ad';
 import { getNextRepubDate } from './status';
 
+interface PriceFields {
+  price?: number | null;
+  price_type?: string | null;
+}
+
+/** Form default for the price field: GIVE_AWAY ads are stored without price, the form still needs a number. */
+export function formPriceDefault(ad: PriceFields): number | undefined {
+  if (ad.price != null) return ad.price;
+  return ad.price_type === 'GIVE_AWAY' ? 0 : undefined;
+}
+
+/** True when the bot would reject the ad: "price is required when price_type is FIXED". */
+export function missingRequiredPrice(ad: PriceFields): boolean {
+  return ad.price_type === 'FIXED' && ad.price == null;
+}
+
 export type AprErrorType = 'ineffective' | 'stuck' | 'below_min';
 
 export interface AprError {
@@ -10,13 +26,9 @@ export interface AprError {
 }
 
 /**
- * Detects whether an APR config is invalid or has a rounding error.
- *
- * 'below_min': min_price is higher than the current price. The bot rejects this
- *   ("min_price darf price nicht überschreiten") and aborts the whole run.
- * 'ineffective': the very first reduction step rounds back to the original price.
- * 'stuck': the reduction works initially but will eventually round to zero change
- *   before reaching min_price, leaving the price permanently stuck above the floor.
+ * Detects whether an APR config is invalid or has a rounding error: 'below_min' (min_price above the current price; the
+ * bot rejects it and aborts the run), 'ineffective' (the first reduction step rounds back to the original price),
+ * 'stuck' (the reduction rounds to zero change before reaching min_price).
  */
 export function getAprError(price: number, apr: AutoPriceReduction): AprError | null {
   if (!apr.enabled || price <= 0) return null;
@@ -96,6 +108,77 @@ export function getCurrentPrice(ad: PricedAd): number | null {
   return price;
 }
 
+/** How far the current price can still drop before the minimum price; null without an active reduction or a price. */
+export function aprRoom(ad: PricedAd): number | null {
+  const apr = ad.auto_price_reduction;
+  if (!apr?.enabled) return null;
+  const current = getCurrentPrice(ad) ?? ad.price;
+  if (current == null) return null;
+  return Math.max(0, current - (apr.min_price ?? 0));
+}
+
+export interface MinPriceJump {
+  /** Effective price with the CURRENT min_price (what the ad shows now). */
+  currentPrice: number;
+  /** Effective price the bot will set on the next repost with the NEW min_price. */
+  nextPrice: number;
+  /** True when the current price sits at the STORED min (only then can cycles be blocked). */
+  atFloor: boolean;
+  /** Counted cycles that produced no visible change because the old min clamped them. */
+  blockedCycles: number;
+  /** The stored price_reduction_count. */
+  count: number;
+}
+
+/**
+ * Detect a price jump caused by changing min_price: the bot keeps counting price_reduction_count
+ * even while the price sits at min_price ("no_visible_change"), and every publish sets the price
+ * to calculate_auto_price(base, count+1 steps, min) with the CURRENT min as floor. So a changed
+ * min_price can let the price jump (down past blocked steps, or up when the new min lies above the
+ * effective price) instead of reducing step by step. A single-step resume (the jump equals one
+ * regular reduction from the current price) is normal behavior and returns null.
+ */
+export function getMinPriceJump(ad: PricedAd, newMinPrice: number): MinPriceJump | null {
+  const apr = ad.auto_price_reduction;
+  if (!apr?.enabled || !apr.strategy || !apr.amount || ad.price == null) return null;
+  if (ad.price_reduction_count == null || ad.price_reduction_count <= 0) return null;
+
+  const currentPrice = getCurrentPrice(ad);
+  if (currentPrice == null) return null;
+  if (newMinPrice === (apr.min_price ?? 0) || newMinPrice === currentPrice) return null;
+
+  // The next publish applies count+1 cycles against the new min (restore + one step).
+  const withNewMin = {
+    ...ad,
+    price_reduction_count: ad.price_reduction_count + 1,
+    auto_price_reduction: { ...apr, min_price: newMinPrice },
+  };
+  const nextPrice = getCurrentPrice(withNewMin);
+  if (nextPrice == null || nextPrice === currentPrice) return null;
+
+  // A downward move that equals one regular step from the current price is the normal
+  // resume (no blocked cycles involved), not a jump.
+  const oneStep = apr.strategy === 'PERCENTAGE'
+    ? Math.round(currentPrice * (1 - apr.amount / 100))
+    : currentPrice - apr.amount;
+  if (nextPrice < currentPrice && nextPrice >= oneStep) return null;
+
+  // Cycles counted without a visible change: the old min clamped them (or rounding stuck them).
+  const storedMin = apr.min_price ?? 0;
+  const atFloor = currentPrice === storedMin;
+  let cyclesToFloor = 0;
+  if (atFloor) {
+    let p = ad.price;
+    while (p > storedMin && cyclesToFloor < ad.price_reduction_count) {
+      p = apr.strategy === 'PERCENTAGE' ? Math.round(p * (1 - apr.amount / 100)) : p - apr.amount;
+      cyclesToFloor++;
+    }
+  }
+  const blockedCycles = atFloor ? Math.max(0, ad.price_reduction_count - cyclesToFloor) : 0;
+
+  return { currentPrice, nextPrice, atFloor, blockedCycles, count: ad.price_reduction_count };
+}
+
 // --- Shared repost projection ---
 
 export type DelayReason = 'first_publish' | 'repost_delay' | 'day_delay' | null;
@@ -128,15 +211,9 @@ function applyReduction(price: number, strategy: string, amount: number, minPric
 }
 
 /**
- * Check whether a repost is still in the delay phase.
- *
- * Bot logic: repost_count is incremented AFTER publish, so the price reduction
- * check sees the OLD value. This means the first publish (repost_count=0) always
- * skips reduction, even with delay_reposts=0. The bot checks:
- *   `total_reposts <= delay_reposts` where total_reposts = repost_count before publish.
- *
- * In the GUI, absoluteRepost is 1-indexed (repost #1, #2, ...),
- * so the equivalent is: `absoluteRepost <= delayReposts + 1`.
+ * Check whether a repost is still in the delay phase. The bot increments repost_count after publish, so the first publish
+ * (repost_count=0) never reduces; it delays while `total_reposts <= delay_reposts`. In the GUI absoluteRepost is
+ * 1-indexed, so the equivalent is `absoluteRepost <= delayReposts + 1`.
  */
 function getDelayReason(
   absoluteRepost: number,
@@ -160,14 +237,9 @@ function getDelayReason(
 }
 
 /**
- * Project all reposts (past + future) for an ad with consistent dates.
- *
- * Past reposts: dates estimated from created_on + n * interval.
- * Future reposts: anchored to getNextRepubDate() (= updated_on + interval),
- *   then + n * interval from there.
- *
- * This is the single source of truth used by timeline preview,
- * dashboard calendar, and price chart.
+ * Project all reposts (past + future) with consistent dates: past ones estimated from created_on + n * interval,
+ * future ones anchored to getNextRepubDate() (= updated_on + interval) + n * interval. Used by timeline preview,
+ * dashboard calendar and price chart.
  */
 export function projectReposts(ad: AdListItem, maxFutureSteps = 500): RepostProjection[] {
   const apr = ad.auto_price_reduction;
@@ -269,7 +341,7 @@ export function projectReposts(ad: AdListItem, maxFutureSteps = 500): RepostProj
   }
 
   // Fast-forward nextRepubDate to the first date >= today.
-  // Bot publishes when ad_age.days >= interval (fix #1099), so spacing is interval.
+  // The bot publishes when ad_age.days >= interval, so spacing is interval.
   let futureAnchor = nextRepubDate;
   const actualIntervalMs = interval * DAY_MS;
   while (futureAnchor.getTime() < now.getTime()) {

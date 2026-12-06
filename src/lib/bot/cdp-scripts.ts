@@ -1,16 +1,7 @@
 /**
- * CDP Script Injection for Browser Extensions
- *
- * Chrome extensions don't work with nodriver/CDP automation (--test-type flag
- * disables extension loading). This module injects JavaScript fixes directly
- * via Chrome DevTools Protocol.
- *
- * Strategy: Connect to browser-level WebSocket, auto-attach to all targets,
- * listen for Page.frameNavigated events, and inject scripts after each navigation.
- * The WebSocket stays open for the lifetime of the bot process.
- *
- * Scripts are loaded from the `extensions/` directory and configured via
- * `extensions.yaml` in the project root.
+ * CDP script injection for browser extensions: Chrome extensions don't work with nodriver/CDP automation (--test-type disables them), so
+ * JavaScript fixes are injected via the DevTools Protocol. Connects to the browser-level WebSocket, auto-attaches to all targets and injects
+ * after each Page.frameNavigated; scripts come from `extensions/`, configured via `extensions.yaml`.
  */
 
 import fs from 'fs';

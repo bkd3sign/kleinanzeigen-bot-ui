@@ -94,6 +94,27 @@ describe('saveUsers', () => {
     expect(saved.users).toHaveLength(1);
     expect(saved.jwt_secret).toBe('test-secret-123');
   });
+
+  it('writes users.yaml owner-only', async () => {
+    const { saveUsers } = await importUsers();
+    saveUsers(MOCK_USERS_DATA);
+    expect(fs.statSync(path.join(tmpDir, 'users.yaml')).mode & 0o777).toBe(0o600);
+  });
+
+  it('tightens a pre-existing world-readable users.yaml', async () => {
+    const file = path.join(tmpDir, 'users.yaml');
+    fs.writeFileSync(file, 'users: []\n');
+    fs.chmodSync(file, 0o644);
+    const { saveUsers } = await importUsers();
+    saveUsers(MOCK_USERS_DATA);
+    expect(fs.statSync(file).mode & 0o777).toBe(0o600);
+  });
+
+  it('initUsersFile creates users.yaml owner-only', async () => {
+    const { initUsersFile } = await importUsers();
+    expect(initUsersFile(MOCK_USERS_DATA)).toBe(true);
+    expect(fs.statSync(path.join(tmpDir, 'users.yaml')).mode & 0o777).toBe(0o600);
+  });
 });
 
 describe('ensureJwtSecret', () => {
@@ -161,5 +182,44 @@ describe('createUserWorkspace', () => {
     const ws = createUserWorkspace('newuser');
     expect(fs.existsSync(path.join(ws, 'ads', 'templates'))).toBe(true);
     expect(fs.existsSync(path.join(ws, 'downloaded-ads'))).toBe(true);
+  });
+});
+
+describe('migrateOwnerToMultiUser — push files and offline drafts', () => {
+  const owner = path.join('users', 'owner');
+
+  it('migrateOwnerToMultiUser moves push files to owner workspace', async () => {
+    fs.writeFileSync(path.join(tmpDir, '.push-subscriptions.json'), '[{"endpoint":"https://p/1"}]');
+    fs.writeFileSync(path.join(tmpDir, '.push-state.json'), '{"x":1}');
+    const { migrateOwnerToMultiUser } = await importUsers();
+    migrateOwnerToMultiUser('owner');
+    expect(fs.readFileSync(path.join(tmpDir, owner, '.push-subscriptions.json'), 'utf-8')).toBe('[{"endpoint":"https://p/1"}]');
+    expect(fs.readFileSync(path.join(tmpDir, owner, '.push-state.json'), 'utf-8')).toBe('{"x":1}');
+    expect(fs.existsSync(path.join(tmpDir, '.push-subscriptions.json'))).toBe(false);
+    expect(fs.existsSync(path.join(tmpDir, '.push-state.json'))).toBe(false);
+  });
+
+  it('does not overwrite existing push files in owner workspace', async () => {
+    fs.mkdirSync(path.join(tmpDir, owner), { recursive: true });
+    fs.writeFileSync(path.join(tmpDir, owner, '.push-subscriptions.json'), '[{"endpoint":"https://p/keep"}]');
+    fs.writeFileSync(path.join(tmpDir, '.push-subscriptions.json'), '[{"endpoint":"https://p/root"}]');
+    const { migrateOwnerToMultiUser } = await importUsers();
+    migrateOwnerToMultiUser('owner');
+    expect(fs.readFileSync(path.join(tmpDir, owner, '.push-subscriptions.json'), 'utf-8')).toBe('[{"endpoint":"https://p/keep"}]');
+  });
+
+  it('migration moves offline drafts', async () => {
+    fs.mkdirSync(path.join(tmpDir, '.offline-drafts', 'd1'), { recursive: true });
+    fs.writeFileSync(path.join(tmpDir, '.offline-drafts', 'd1', 'draft.json'), '{}');
+    const { migrateOwnerToMultiUser } = await importUsers();
+    migrateOwnerToMultiUser('owner');
+    expect(fs.existsSync(path.join(tmpDir, owner, '.offline-drafts', 'd1', 'draft.json'))).toBe(true);
+    expect(fs.existsSync(path.join(tmpDir, '.offline-drafts'))).toBe(false);
+  });
+
+  it('is a no-op for push files when the root has none', async () => {
+    const { migrateOwnerToMultiUser } = await importUsers();
+    migrateOwnerToMultiUser('owner');
+    expect(fs.existsSync(path.join(tmpDir, owner, '.push-subscriptions.json'))).toBe(false);
   });
 });

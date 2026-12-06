@@ -1,0 +1,24 @@
+{
+  "bot_version": "2026+fe19f07",
+  "ad": {
+    "active": true,
+    "type": "OFFER",
+    "title": "Fahrradlampe LED mit Halterung",
+    "description": "Helle LED-Lampe, kaum benutzt, mit Halterung für den Lenker.",
+    "category": "217/223",
+    "price": 12,
+    "price_type": "NEGOTIABLE",
+    "shipping_type": "PICKUP",
+    "contact": {
+      "name": "Test Person",
+      "zipcode": "10115",
+      "location": "Berlin"
+    },
+    "images_hash": "abc",
+    "online_state": "active",
+    "expires_on": "2026-12-25",
+    "id": 3012345678,
+    "content_hash": "dcea7760a1ea2c14239a782bd54b96f0b8542f862b16fc09cbfcf5f0d8a6ea33"
+  },
+  "content_hash": "dcea7760a1ea2c14239a782bd54b96f0b8542f862b16fc09cbfcf5f0d8a6ea33"
+}

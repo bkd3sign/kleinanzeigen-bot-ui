@@ -2,10 +2,23 @@ import cron, { type ScheduledTask } from 'node-cron';
 import fs from 'fs';
 import path from 'path';
 import yaml from 'js-yaml';
-import type { Schedule, JobStatus } from '@/types/bot';
-import { startJob, jobs } from '@/lib/bot/jobs';
+import type { Schedule, JobStatus, Job } from '@/types/bot';
+import type { Catalog } from '@/types/catalog';
+import type { FeeNotice } from '@/lib/ads/fee-rules';
+import { startJob, recordSkippedJob, jobs } from '@/lib/bot/jobs';
 import { BOT_DIR } from '@/lib/bot/runner';
-import { validateBotCommand } from '@/lib/security/validation';
+import { validateBotCommand, ApiError } from '@/lib/security/validation';
+import { planPublishQuota, publishTargets, adFilePath, isQuotaStale, quotaFullMessage } from '@/lib/stats/quota';
+import { buildAdList, type ListedAd } from '@/lib/ads/ad-list';
+import { loadCatAttrsData } from '@/lib/ads/normalize-attributes';
+import { feeStopsOf, feeStopsText, ruleNoticeOf, type PostedListing } from '@/lib/ka/fee-check';
+import { isOnlineOnKA } from '@/lib/ads/status';
+import { currentStats } from '@/lib/stats/current-stats';
+import { loadStats } from '@/lib/stats/stats-fetcher';
+import { adsSelectorOfCommand } from '@/lib/bot/ads-selector';
+import { syncLiveStatus } from '@/lib/stats/live-sync';
+import { getUserWorkspace, loadUsers, isMultiUser } from '@/lib/yaml/users';
+import type { SkipReason } from '@/lib/push/messages';
 
 const SCHEDULES_FILE = path.join(BOT_DIR, 'schedules.yaml');
 
@@ -70,8 +83,9 @@ const activeTasks: Map<string, ScheduledTask> = globalScheduler.__schedulerTasks
  */
 export function loadSchedules(): Schedule[] {
   if (!fs.existsSync(SCHEDULES_FILE)) {
-    saveSchedules(DEFAULT_SCHEDULES);
-    return DEFAULT_SCHEDULES;
+    const defaults = structuredClone(DEFAULT_SCHEDULES);
+    saveSchedules(defaults);
+    return defaults;
   }
 
   try {
@@ -93,12 +107,15 @@ export function loadSchedules(): Schedule[] {
     });
 
     if (missing.length > 0) {
-      saveSchedules(sorted);
+      // A failed backfill write must not be mistaken for an unreadable file below
+      try { saveSchedules(sorted); } catch { /* next load retries */ }
     }
 
     return sorted;
   } catch {
-    return DEFAULT_SCHEDULES;
+    // Keep an unreadable file for recovery; the defaults are only written over a fresh copy.
+    try { fs.renameSync(SCHEDULES_FILE, `${SCHEDULES_FILE}.broken`); } catch { /* keep going with defaults */ }
+    return structuredClone(DEFAULT_SCHEDULES);
   }
 }
 
@@ -117,48 +134,139 @@ export function saveSchedules(schedules: Schedule[]): void {
   );
 }
 
+const SCHEDULE_TIMEZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
+
 /**
- * Get the next run time for a cron expression.
+ * Next run time for a cron expression, computed by node-cron's own matcher so every valid
+ * expression (steps, lists, ranges) works exactly as the scheduler fires it.
  */
-function getNextRun(cronExpr: string): string | undefined {
+export function getNextRun(cronExpr: string): string | undefined {
   if (!cron.validate(cronExpr)) return undefined;
-
-  // Parse cron fields to calculate next execution
-  const [minute, hour, dayOfMonth, month, dayOfWeek] = cronExpr.split(' ');
-  const now = new Date();
-  const next = new Date(now);
-
-  // Simple approximation: set to the specified hour/minute today or tomorrow
-  const targetHour = hour === '*' ? now.getHours() : parseInt(hour, 10);
-  const targetMinute = minute === '*' ? 0 : parseInt(minute, 10);
-
-  next.setHours(targetHour, targetMinute, 0, 0);
-  if (next <= now) {
-    // If today's time already passed, calculate next occurrence
-    if (dayOfWeek !== '*') {
-      // Weekly: find next matching day
-      const targetDay = parseInt(dayOfWeek, 10);
-      let daysUntil = targetDay - now.getDay();
-      if (daysUntil <= 0) daysUntil += 7;
-      next.setDate(now.getDate() + daysUntil);
-      next.setHours(targetHour, targetMinute, 0, 0);
-    } else {
-      next.setDate(next.getDate() + 1);
-    }
+  // createTask does not start the task; destroy it right away so it leaves the registry.
+  const probe = cron.createTask(cronExpr, () => {}, { timezone: SCHEDULE_TIMEZONE });
+  try {
+    return probe.getNextRuns(1)[0]?.toISOString();
+  } finally {
+    probe.destroy();
   }
-
-  return next.toISOString();
 }
 
 /**
  * Get the workspace for a schedule based on its creator.
- * User schedules run in the user's workspace, system schedules in BOT_DIR.
+ * User schedules run in the user's workspace (BOT_DIR in single-user mode), system schedules in BOT_DIR.
  */
-function getWorkspaceForSchedule(schedule: Schedule): string {
+export function getWorkspaceForSchedule(schedule: Schedule): string {
   if (schedule.created_by && schedule.created_by !== 'system') {
-    return path.join(BOT_DIR, 'users', schedule.created_by);
+    return getUserWorkspace(schedule.created_by);
   }
   return BOT_DIR;
+}
+
+/** True when the schedule's creator still exists; a deleted user's schedules must not run. */
+function creatorExists(schedule: Schedule): boolean {
+  if (!schedule.created_by || schedule.created_by === 'system') return true;
+  const users = loadUsers()?.users;
+  return !users || users.some((u) => u.id === schedule.created_by);
+}
+
+/** A system schedule has no owner to run for while several users exist; only a user starting it by hand gives it one. */
+function isOwnerlessSystemSchedule(schedule: Schedule, triggeredBy?: string): boolean {
+  const isSystem = !schedule.created_by || schedule.created_by === 'system';
+  return isSystem && !triggeredBy && isMultiUser();
+}
+
+/**
+ * Workspace for a run, or null when it must be skipped: the creator was deleted, the workspace is gone, or a system schedule would run in the
+ * server root while several users exist. A system schedule started by a user runs in that user's own workspace.
+ */
+function runnableWorkspace(schedule: Schedule, triggeredBy?: string): string | null {
+  if (!creatorExists(schedule)) {
+    console.warn(`[Scheduler] Skipping schedule '${schedule.id}': creator '${schedule.created_by}' no longer exists`);
+    return null;
+  }
+  if (isOwnerlessSystemSchedule(schedule, triggeredBy)) {
+    console.warn(`[Scheduler] Skipping system schedule '${schedule.id}': it has no owner while several users exist`);
+    return null;
+  }
+  const isSystem = !schedule.created_by || schedule.created_by === 'system';
+  const workspace = isSystem && triggeredBy ? getUserWorkspace(triggeredBy) : getWorkspaceForSchedule(schedule);
+  if (fs.existsSync(workspace)) return workspace;
+  console.warn(`[Scheduler] Skipping schedule '${schedule.id}': workspace missing (${workspace})`);
+  return null;
+}
+
+/**
+ * Ads of an unattended publish that cost money by the rules (a scheduled run decides alone, no live question). Local estimates (real estate and
+ * vehicles beyond the free count) count too; the run's own ads count for each other in the targets' order, so two new garages with one free slot stop the second.
+ */
+function paidScheduledAds(workspace: string, catalog: Catalog, listed: ListedAd[], targets: ListedAd[]) {
+  const items = listed.map((ad) => ad.item);
+  const stats = loadStats(workspace);
+  const online = currentStats(stats);
+  const notices: Record<string, FeeNotice> = {};
+  const posted: PostedListing[] = [];
+  for (const { item } of targets) {
+    const notice = ruleNoticeOf(catalog, items, stats, { category: item.category, price: item.price, file: item.file }, null, posted);
+    if (notice) notices[item.file] = notice;
+    if (!notice || notice.reason === 'quota-full') {
+      // A due republish replaces its own online listing; anything else is one more ad online.
+      posted.push({ category: typeof item.category === 'string' ? item.category : '', adds: !isOnlineOnKA(item, online) });
+    }
+  }
+  return feeStopsOf(targets, notices, { estimates: true });
+}
+
+/**
+ * Start a schedule's job. A `publish` never posts ads that cost money (cars from 30.000 €, real estate beyond the free ones, …) and, while the
+ * consumer-goods bucket is full, none of its ads: the run is narrowed to the rest (partial-publish `files`), its log says what was left out, and with
+ * nothing left a warning job records why. Quota numbers older than a day are not trusted (goods go ahead); a run skipped completely for the quota asks for fresh numbers. Other commands are never checked.
+ */
+function startScheduleJob(schedule: Schedule, workspace: string, userId: string): Job {
+  if (schedule.command.split(/\s+/)[0] !== 'publish') return startJob(schedule.command, workspace, userId, schedule.id);
+  const run = { ads: adsSelectorOfCommand(schedule.command) };
+  const listed = buildAdList(workspace, { migrate: false }).ads;
+  const targets = publishTargets(workspace, run, listed);
+  const skip = new Set<ListedAd>();
+  const log: string[] = [];
+
+  const catalog = loadCatAttrsData();
+  if (!catalog) log.push('[Gebühren] nicht geprüft – Kategoriekatalog fehlt');
+  const paid = catalog ? paidScheduledAds(workspace, catalog, listed, targets) : [];
+  if (paid.length > 0) {
+    for (const { ad } of paid) skip.add(ad);
+    log.push(`[Gebühren] ${paid.length === 1 ? '1 Anzeige' : `${paid.length} Anzeigen`} übersprungen – ${paid.length === 1 ? 'kostet' : 'kosten'} bei Kleinanzeigen Geld: ${feeStopsText(paid)}`);
+  }
+
+  const plan = planPublishQuota(workspace, run, listed);
+  const { check } = plan;
+  let quotaSkipped = false;
+  if (!check.ok && check.free === 0) {
+    if (isQuotaStale(workspace)) {
+      log.push('[Kontingent] Daten älter als 24 h – nicht geprüft');
+    } else {
+      for (const ad of plan.general) skip.add(ad);
+      quotaSkipped = true;
+      const left = plan.general.length;
+      log.push(`[Kontingent] ${left} ${left === 1 ? 'Anzeige' : 'Anzeigen'} in Waren übersprungen – ${quotaFullMessage(check)}`);
+    }
+  }
+
+  if (skip.size === 0) {
+    return log.length > 0 ? startJob(schedule.command, workspace, userId, schedule.id, false, { log }) : startJob(schedule.command, workspace, userId, schedule.id);
+  }
+  // At a full quota only the ads outside the goods bucket go on (`plan.others`): goods a queued or running job already
+  // covers are not in `plan.general`, but must not be posted a second time either.
+  const files = (quotaSkipped ? plan.others : targets).filter((ad) => !skip.has(ad)).map((ad) => adFilePath(workspace, ad));
+  if (files.length === 0) {
+    // A skipped run starts no job that would refresh the numbers, so ask for fresh ones for the next run.
+    if (quotaSkipped) syncLiveStatus(workspace).catch(() => {});
+    const quotaOnly = paid.length === 0 && !check.ok;
+    const message = quotaOnly ? `[Kontingent] Veröffentlichen übersprungen – ${quotaFullMessage(check)}` : log.join('\n');
+    // Both reasons at once count as fees: the user has to confirm those, a full quota only waits.
+    const reason: SkipReason = quotaOnly ? { kind: 'quota', used: check.used, limit: check.limit } : { kind: 'fees' };
+    return recordSkippedJob(schedule.command, workspace, userId, schedule.id, message, reason);
+  }
+  return startJob(schedule.command, workspace, userId, schedule.id, false, { files, log });
 }
 
 /**
@@ -173,15 +281,22 @@ function executeSchedule(schedule: Schedule): void {
     return;
   }
 
-  const workspace = getWorkspaceForSchedule(schedule);
-  // Skip if the schedule's workspace no longer exists (e.g. the creating user was deleted but
-  // the schedule lingered) — otherwise the run would write into a missing dir and just fail.
-  if (!fs.existsSync(workspace)) {
-    console.warn(`[Scheduler] Skipping schedule '${schedule.id}': workspace missing (${workspace})`);
+  if (isOwnerlessSystemSchedule(schedule)) {
+    const message = '[Plan] Systemplan übersprungen – bei mehreren Nutzern hat er keinen Besitzer. Als eigenen Plan anlegen oder von Hand starten.';
+    recordSkippedJob(schedule.command, BOT_DIR, 'scheduler', schedule.id, message, { kind: 'no-owner' });
     return;
   }
+  const workspace = runnableWorkspace(schedule);
+  if (!workspace) return;
   const userId = schedule.created_by && schedule.created_by !== 'system' ? schedule.created_by : 'scheduler';
-  const job = startJob(schedule.command, workspace, userId, schedule.id);
+  let job;
+  try {
+    job = startScheduleJob(schedule, workspace, userId);
+  } catch (err) {
+    // e.g. the per-user queue cap: skip this run instead of crashing the cron callback
+    console.error(`[Scheduler] Could not start schedule '${schedule.id}': ${err instanceof Error ? err.message : String(err)}`);
+    return;
+  }
 
   // Update last_run on schedule
   const schedules = loadSchedules();
@@ -190,22 +305,20 @@ function executeSchedule(schedule: Schedule): void {
     schedules[idx].last_run = new Date().toISOString();
     schedules[idx].next_run = getNextRun(schedule.cron);
 
-    // Track job completion to update last_status
+    // Track job completion to update last_status; ends when the job finishes or leaves the job list
     const checkInterval = setInterval(() => {
       const j = jobs.get(job.job_id);
-      if (j && j.status !== 'running' && j.status !== 'queued') {
-        clearInterval(checkInterval);
-        const current = loadSchedules();
-        const cidx = current.findIndex((s) => s.id === schedule.id);
-        if (cidx !== -1) {
-          current[cidx].last_status = j.status as JobStatus;
-          saveSchedules(current);
-        }
+      if (j && (j.status === 'running' || j.status === 'queued')) return;
+      clearInterval(checkInterval);
+      if (!j) return;
+      const current = loadSchedules();
+      const cidx = current.findIndex((s) => s.id === schedule.id);
+      if (cidx !== -1) {
+        current[cidx].last_status = j.status as JobStatus;
+        saveSchedules(current);
       }
     }, 5000);
-
-    // Timeout after 30 minutes
-    setTimeout(() => clearInterval(checkInterval), 30 * 60 * 1000);
+    checkInterval.unref?.();
 
     saveSchedules(schedules);
   }
@@ -228,7 +341,7 @@ function registerTask(schedule: Schedule): void {
   const task = cron.schedule(schedule.cron, () => {
     executeSchedule(schedule);
   }, {
-    timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    timezone: SCHEDULE_TIMEZONE,
   });
 
   activeTasks.set(schedule.id, task);
@@ -267,15 +380,31 @@ export function initScheduler(): void {
   }
 }
 
+export type ScheduleUpdates = Partial<Pick<Schedule, 'name' | 'command' | 'cron' | 'enabled'>>;
+
+const EDITABLE_FIELDS = ['name', 'command', 'cron', 'enabled'] as const;
+
+/** Copy only the editable fields; ownership and run metadata can never be set from outside. */
+export function pickScheduleUpdates(input: unknown): ScheduleUpdates {
+  const src = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>;
+  const out: Record<string, unknown> = {};
+  for (const key of EDITABLE_FIELDS) {
+    const value = src[key];
+    if (value === undefined) continue;
+    if (key === 'enabled' ? typeof value === 'boolean' : typeof value === 'string') out[key] = value;
+  }
+  return out as ScheduleUpdates;
+}
+
 /**
  * Update a single schedule and re-register its cron task.
  */
-export function updateSchedule(id: string, updates: Partial<Schedule>): Schedule | null {
+export function updateSchedule(id: string, updates: ScheduleUpdates): Schedule | null {
   const schedules = loadSchedules();
   const idx = schedules.findIndex((s) => s.id === id);
   if (idx === -1) return null;
 
-  const updated = { ...schedules[idx], ...updates, id };
+  const updated = { ...schedules[idx], ...pickScheduleUpdates(updates), id };
   if (updated.enabled && updated.cron) {
     updated.next_run = getNextRun(updated.cron);
   } else {
@@ -338,8 +467,16 @@ export function triggerSchedule(id: string, userId?: string): string | null {
   const schedule = schedules.find((s) => s.id === id);
   if (!schedule) return null;
 
-  const workspace = getWorkspaceForSchedule(schedule);
-  const job = startJob(schedule.command, workspace, userId || schedule.created_by || 'scheduler', schedule.id);
+  // Re-validate at trigger time too: the stored command may be tampered or predate stricter rules
+  try {
+    validateBotCommand(schedule.command);
+  } catch {
+    throw new ApiError(400, 'Ungültiger Bot-Befehl');
+  }
+
+  const workspace = runnableWorkspace(schedule, userId);
+  if (!workspace) return null;
+  const job = startScheduleJob(schedule, workspace, userId || schedule.created_by || 'scheduler');
   return job.job_id;
 }
 

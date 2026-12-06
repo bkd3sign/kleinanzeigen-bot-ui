@@ -1,16 +1,25 @@
 'use client';
 
-import { useRef, useEffect, useCallback } from 'react';
+import { useRef, useEffect, useCallback, useMemo } from 'react';
+import Link from 'next/link';
 import { useJob, useCancelJob, useRepeatJob, useResumeJob } from '@/hooks/useJobs';
+import { useAdStats } from '@/hooks/useAdStats';
 import { useAuth } from '@/hooks/useAuth';
 import { useVncLogin } from '@/hooks/useVncLogin';
-import { Modal, Badge, Spinner, Button } from '@/components/ui';
+import { Modal, Badge, Spinner, Button, LinkButton, TextLink, UiIcon, useToast } from '@/components/ui';
+import { KA_MY_ADS_URL } from '@/lib/ka/links';
 import { BotBanner } from './BotBanner';
 import { MfaBanner } from './MfaBanner';
 import { VncLoginModal } from './VncLoginModal';
+import { isRepeatable } from '@/lib/bot/ads-selector';
+import { repeatErrorMessage } from '@/lib/bot/repeat-error';
+import { AdIssueList } from './AdIssueList';
+import { LogTerminal } from './LogTerminal';
 import { jobModalState } from '@/lib/bot/job-modal-state';
 import { jobStatusLabel } from '@/lib/bot/job-status';
+import { ORDER_FORM_HINT } from '@/lib/bot/diagnostics';
 import { toLocalISO } from '@/lib/format-date';
+import { jobStatusVariant } from '@/lib/bot/job-status-variant';
 import styles from './JobOutputModal.module.scss';
 
 interface JobOutputModalProps {
@@ -18,23 +27,25 @@ interface JobOutputModalProps {
   onClose: () => void;
 }
 
-function statusVariant(status: string): 'success' | 'danger' | 'running' | 'warning' {
-  if (status === 'completed') return 'success';
-  if (status === 'completed_with_errors') return 'warning';
-  if (status === 'failed') return 'danger';
-  if (status === 'mfa_required') return 'warning';
-  if (status === 'login_required') return 'warning';
-  if (status === 'running') return 'running';
-  return 'warning';
-}
-
 export function JobOutputModal({ jobId, onClose }: JobOutputModalProps) {
   const { data: job, isLoading } = useJob(jobId);
   const { user } = useAuth();
   const cancelJob = useCancelJob();
   const repeatJob = useRepeatJob();
+  const { toast } = useToast();
+  const { data: stats } = useAdStats();
+  // „Wiederholen“ closes the dialog only once the repeat started: a full quota opens its own dialog on top (the job
+  // stays open behind it), a failure is reported instead of vanishing with the modal.
+  const repeat = useCallback(() => {
+    repeatJob.mutate(jobId, {
+      onSuccess: (started) => { if (started) onClose(); },
+      onError: (err) => toast('error', repeatErrorMessage(err)),
+    });
+  }, [jobId, onClose, repeatJob, toast]);
   const resumeJob = useResumeJob();
-  const preRef = useRef<HTMLPreElement>(null);
+  const outputRef = useRef<HTMLDivElement>(null);
+  // Split once per output change, not on every poll re-render
+  const outputLines = useMemo(() => (job?.output ? job.output.replace(/\n+$/, '').split('\n') : []), [job?.output]);
   const isAdmin = user?.role === 'admin';
   const isRunning = job?.status === 'running' || job?.status === 'queued' || job?.status === 'waiting_for_user';
   const isFinished = job?.status === 'completed' || job?.status === 'completed_with_errors' || job?.status === 'failed' || job?.status === 'login_required';
@@ -47,9 +58,8 @@ export function JobOutputModal({ jobId, onClose }: JobOutputModalProps) {
       resumeJob.mutate(jobId);
       return;
     }
-    repeatJob.mutate(jobId);
-    onClose();
-  }, [jobId, job?.status, onClose, repeatJob, resumeJob]);
+    repeat();
+  }, [jobId, job?.status, repeat, resumeJob]);
   const vnc = useVncLogin(handleVncSuccess);
 
   // Signal to MfaOverlay that a job modal is open
@@ -60,8 +70,8 @@ export function JobOutputModal({ jobId, onClose }: JobOutputModalProps) {
 
   // Auto-scroll output to bottom while running
   useEffect(() => {
-    if (!preRef.current || !job) return;
-    const el = preRef.current;
+    if (!outputRef.current || !job) return;
+    const el = outputRef.current;
     const wasAtBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 30;
     if (wasAtBottom) {
       el.scrollTop = el.scrollHeight;
@@ -69,7 +79,14 @@ export function JobOutputModal({ jobId, onClose }: JobOutputModalProps) {
   }, [job?.output, job]);
 
   return (
-    <Modal open onClose={onClose} title={`Job ${jobId}`} wide>
+    <Modal
+      open
+      onClose={onClose}
+      title={`Job ${jobId}`}
+      description="Status und Ausgabe dieses Bot-Laufs."
+      icon={<UiIcon name="terminal" size={null} />}
+      wide
+    >
       {isLoading || !job ? (
         <div className={styles.loading}>
           <Spinner size="md" />
@@ -83,7 +100,7 @@ export function JobOutputModal({ jobId, onClose }: JobOutputModalProps) {
 
             <span className={styles.metaLabel}>Status</span>
             <span className={styles.metaValue}>
-              <Badge variant={statusVariant(job.status)}>
+              <Badge variant={jobStatusVariant(job.status)}>
                 {jobStatusLabel(job.status, job.queue_position, job.retry_at)}
               </Badge>
             </span>
@@ -132,35 +149,27 @@ export function JobOutputModal({ jobId, onClose }: JobOutputModalProps) {
               <>
                 <span className={styles.metaLabel}>Aktion</span>
                 <span className={styles.metaValue}>
-                  <button
-                    className={styles.metaLink}
-                    disabled={cancelJob.isPending}
-                    onClick={() => cancelJob.mutate(jobId)}
-                  >
+                  <LinkButton disabled={cancelJob.isPending} onClick={() => cancelJob.mutate(jobId)}>
                     {cancelJob.isPending ? 'Wird abgebrochen…' : 'Abbrechen'}
-                  </button>
+                  </LinkButton>
                   {vnc.mode === 'visible' && job.status !== 'waiting_for_user' && (
                     <>
                       {' · '}
-                      <button className={styles.metaLink} disabled={vnc.busy || vnc.modalOpen} onClick={vnc.openWindow}>
+                      <LinkButton disabled={vnc.busy || vnc.modalOpen} onClick={vnc.openWindow}>
                         {vnc.busy ? 'Wird gestartet…' : 'Ansehen'}
-                      </button>
+                      </LinkButton>
                     </>
                   )}
                 </span>
               </>
             )}
-            {isFinished && (
+            {isFinished && isRepeatable(job) && (
               <>
                 <span className={styles.metaLabel}>Aktion</span>
                 <span className={styles.metaValue}>
-                  <button
-                    className={styles.metaLink}
-                    disabled={repeatJob.isPending}
-                    onClick={() => { repeatJob.mutate(jobId); onClose(); }}
-                  >
+                  <LinkButton disabled={repeatJob.isPending} onClick={repeat}>
                     {repeatJob.isPending ? 'Wird gestartet…' : 'Wiederholen'}
-                  </button>
+                  </LinkButton>
                 </span>
               </>
             )}
@@ -210,16 +219,58 @@ export function JobOutputModal({ jobId, onClose }: JobOutputModalProps) {
             </BotBanner>
           )}
 
+          {/* Likely cause of a run that did not complete: run-wide hints, then the skipped ads by cause. */}
+          {isFinished && (job.hints?.length || job.ad_issues?.length) ? (
+            <BotBanner
+              title="Mögliche Ursache"
+              description={(
+                <>
+                  {job.hints?.map((hint) => (
+                    <p key={hint} className={styles.hint}>
+                      {hint}
+                      {hint === ORDER_FORM_HINT && stats?.quota && (
+                        <> <Link href="/dashboard#quota" onClick={onClose}>Kontingent ansehen</Link></>
+                      )}
+                    </p>
+                  ))}
+                  {job.ad_issues && job.ad_issues.length > 0 && (
+                    <AdIssueList issues={job.ad_issues} jobId={jobId} linkable={job.user_id === user?.id} onNavigate={onClose} />
+                  )}
+                </>
+              )}
+            />
+          ) : null}
+
+          {/* A republish kept old copies online until their replacements are active; the reminder follows on dashboard and list. */}
+          {isFinished && job.retained_old_ads?.length ? (
+            <BotBanner
+              tone="info"
+              icon={<UiIcon name="infoLucide" size={20} />}
+              title="Alte Kopie bleibt online, bis die neue freigeschaltet ist"
+              description={job.retained_old_ads.map((ad) => (
+                <p key={ad.old_id} className={styles.hint}>
+                  „{ad.title}“: alte ID {ad.old_id}, neue ID {ad.new_id} (in Prüfung). Sobald die neue aktiv ist, erinnern wir dich ans Löschen.
+                </p>
+              ))}
+            >
+              <TextLink href={KA_MY_ADS_URL} external>Meine Anzeigen öffnen ↗</TextLink>
+            </BotBanner>
+          ) : null}
+
           {/* VNC login modal — portal rendered while the window is open; shows a
               connecting state until the session token is available. */}
           {vnc.modalOpen && (
-            <VncLoginModal open={vnc.modalOpen} token={vnc.token} onClose={vnc.close} />
+            <VncLoginModal open={vnc.modalOpen} token={vnc.token} onClose={vnc.close} scaleToFit={vnc.jobRunning} />
           )}
 
-          {/* Output */}
-          <pre ref={preRef} className={styles.output}>
-            {job.output || '(Keine Ausgabe)'}
-          </pre>
+          {/* Output: same terminal and colours as the logs page */}
+          <LogTerminal
+            lines={outputLines}
+            label="Job-Ausgabe — stdout/stderr"
+            emptyText="(Keine Ausgabe)"
+            size="compact"
+            bodyRef={outputRef}
+          />
         </div>
       )}
     </Modal>

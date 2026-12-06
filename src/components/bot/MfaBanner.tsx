@@ -8,9 +8,11 @@ import { MfaCodeInput } from './MfaCodeInput';
 
 interface MfaBannerProps {
   jobId: string;
+  /** Only the controls, for use inside a Modal. */
+  inModal?: boolean;
 }
 
-export function MfaBanner({ jobId }: MfaBannerProps) {
+export function MfaBanner({ jobId, inModal = false }: MfaBannerProps) {
   const [preparePending, setPreparePending] = useState(false);
   const [submitPending, setSubmitPending] = useState(false);
   const { toast } = useToast();
@@ -49,6 +51,7 @@ export function MfaBanner({ jobId }: MfaBannerProps) {
       onPrepare={handlePrepare}
       submitPending={submitPending}
       preparePending={preparePending}
+      inModal={inModal}
     />
   );
 }

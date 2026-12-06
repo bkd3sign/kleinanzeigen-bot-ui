@@ -1,0 +1,133 @@
+.frame {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  overflow: hidden;
+}
+
+.img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* Deleted ad: the photo turns grey and fades into the frame, so the bin above it stands out */
+.imgGone {
+  filter: grayscale(1);
+  opacity: var(--opacity-faded);
+}
+
+/* Choice rows: same box as the row's icon tile */
+.choice {
+  width: var(--space-10);
+  height: var(--space-10);
+  border-radius: var(--radius-sm);
+  background: var(--choice-thumb-bg);
+  color: var(--text-secondary);
+}
+
+/* Draft list */
+.draft {
+  width: var(--space-10);
+  height: var(--space-10);
+  border-radius: var(--radius-md);
+  background-color: var(--bg-tertiary);
+}
+
+/* Up to two drafts overlapping like a stack */
+.stack {
+  width: var(--space-7);
+  height: var(--space-7);
+  border: var(--border-width-thick) solid var(--bg-elevated);
+  border-radius: var(--radius-circle);
+  background-color: var(--bg-tertiary);
+
+  & + & {
+    margin-left: calc(-1 * var(--space-2));
+  }
+}
+
+/* Ad table and phone list */
+.row {
+  position: relative;
+  width: var(--space-11);
+  height: var(--space-11);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-lg-plus);
+  background-color: var(--bg-tertiary);
+}
+
+/* Ad card: full-width photo; compact tile on phones */
+.card {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 200px;
+  background-color: var(--bg-tertiary);
+
+  @media (max-width: 767px) {
+    height: var(--card-thumb-size);
+    border-radius: var(--radius-lg);
+  }
+}
+
+.cardPlaceholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  color: var(--text-muted);
+}
+
+/* Conversation list and chat header */
+.conv,
+.header {
+  position: relative;
+  display: block;
+  border-radius: var(--radius-xl);
+}
+
+.conv {
+  width: var(--conv-avatar-size);
+  height: var(--conv-avatar-size);
+  background: var(--bg-secondary);
+}
+
+.header {
+  width: var(--space-11);
+  height: var(--space-11);
+  background: var(--bg-tertiary);
+  box-shadow: var(--shadow-card-rest);
+}
+
+/* No photo (or deleted ad): neutral tile centred in the frame */
+.tileLayer {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: color-mix(in srgb, var(--bg-primary) 80%, transparent);
+}
+
+/* Deleted ad whose photo still loads: the bare bin sits on the faded photo, no tile behind it */
+.tileLayerOnPhoto {
+  z-index: var(--z-local-1);
+  background: none;
+  color: var(--text-primary);
+
+  > svg {
+    width: var(--space-5);
+    height: var(--space-5);
+  }
+}
+
+/* Without a photo the draft and stack frames get their own border and field surface */
+.draft.empty,
+.stack.empty {
+  border: 1px solid var(--border-color);
+  background-color: var(--bg-field);
+  color: var(--text-muted);
+}

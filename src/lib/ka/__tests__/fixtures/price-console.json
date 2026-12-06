@@ -1,0 +1,210 @@
+{
+ "request": {
+  "title": "Spielkonsole mit Controller",
+  "categoryId": 227,
+  "attributes": {
+   "pc_videospiele.art": "playstation",
+   "pc_videospiele.platform": "playstation_4"
+  },
+  "posterType": "PRIVATE"
+ },
+ "answer": {
+  "recommendedPrice": 139,
+  "minTypicalRange": 117,
+  "maxTypicalRange": 202,
+  "priceRange": [
+   {
+    "count": 4,
+    "price": 99
+   },
+   {
+    "count": 1,
+    "price": 112
+   },
+   {
+    "count": 0,
+    "price": 119
+   },
+   {
+    "count": 5,
+    "price": 126
+   },
+   {
+    "count": 5,
+    "price": 133
+   },
+   {
+    "count": 3,
+    "price": 139
+   },
+   {
+    "count": 10,
+    "price": 146
+   },
+   {
+    "count": 10,
+    "price": 153
+   },
+   {
+    "count": 7,
+    "price": 160
+   },
+   {
+    "count": 2,
+    "price": 167
+   },
+   {
+    "count": 3,
+    "price": 173
+   },
+   {
+    "count": 13,
+    "price": 180
+   },
+   {
+    "count": 0,
+    "price": 187
+   },
+   {
+    "count": 2,
+    "price": 194
+   },
+   {
+    "count": 4,
+    "price": 201
+   },
+   {
+    "count": 0,
+    "price": 207
+   },
+   {
+    "count": 1,
+    "price": 214
+   },
+   {
+    "count": 6,
+    "price": 221
+   },
+   {
+    "count": 0,
+    "price": 228
+   },
+   {
+    "count": 2,
+    "price": 235
+   }
+  ],
+  "ads": [
+   {
+    "title": "Spielkonsole mit Controller 1",
+    "price": 99,
+    "creationDate": "20.11.2026",
+    "locationCity": "Musterstadt",
+    "attributes": [
+     {
+      "pc_videospiele.condition_s": "Gut"
+     }
+    ]
+   },
+   {
+    "title": "Spielkonsole mit Controller 2",
+    "price": 125,
+    "creationDate": "10.11.2026",
+    "locationCity": "Beispielhausen",
+    "attributes": [
+     {
+      "pc_videospiele.condition_s": "Sehr Gut"
+     }
+    ]
+   },
+   {
+    "title": "Spielkonsole mit Controller 3",
+    "price": 139,
+    "creationDate": "21.11.2026",
+    "locationCity": "Probeburg",
+    "attributes": [
+     {
+      "pc_videospiele.condition_s": "Sehr Gut"
+     }
+    ]
+   },
+   {
+    "title": "Spielkonsole mit Controller 4",
+    "price": 140,
+    "creationDate": "Gestern 16:01",
+    "locationCity": "Testdorf",
+    "attributes": [
+     {
+      "pc_videospiele.condition_s": "Gut"
+     }
+    ]
+   },
+   {
+    "title": "Spielkonsole mit Controller 5",
+    "price": 150,
+    "creationDate": "23.11.2026",
+    "locationCity": "Demostadt",
+    "attributes": [
+     {
+      "pc_videospiele.condition_s": "Sehr Gut"
+     }
+    ]
+   },
+   {
+    "title": "Spielkonsole mit Controller 6",
+    "price": 160,
+    "creationDate": "14.11.2026",
+    "locationCity": "Musterstadt",
+    "attributes": [
+     {
+      "pc_videospiele.condition_s": "Sehr Gut"
+     }
+    ]
+   },
+   {
+    "title": "Spielkonsole mit Controller 7",
+    "price": 179,
+    "creationDate": "11.11.2026",
+    "locationCity": "Beispielhausen",
+    "attributes": [
+     {
+      "pc_videospiele.condition_s": "Sehr Gut"
+     }
+    ]
+   },
+   {
+    "title": "Spielkonsole mit Controller 8",
+    "price": 180,
+    "creationDate": "15.11.2026",
+    "locationCity": "Probeburg",
+    "attributes": [
+     {
+      "pc_videospiele.condition_s": "Sehr Gut"
+     }
+    ]
+   },
+   {
+    "title": "Spielkonsole mit Controller 9",
+    "price": 200,
+    "creationDate": "11.11.2026",
+    "locationCity": "Testdorf",
+    "attributes": [
+     {
+      "pc_videospiele.condition_s": "Gut"
+     }
+    ]
+   },
+   {
+    "title": "Spielkonsole mit Controller 10",
+    "price": 235,
+    "creationDate": "20.11.2026",
+    "locationCity": "Demostadt",
+    "attributes": [
+     {
+      "pc_videospiele.condition_s": "Sehr Gut"
+     }
+    ]
+   }
+  ]
+ }
+}

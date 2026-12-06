@@ -2,11 +2,14 @@ import { handleApiError } from '@/lib/api/error-handler';
 import { NextRequest, NextResponse } from 'next/server';
 import { templateCreateSchema } from '@/validation/schemas';
 import { getCurrentUser } from '@/lib/auth/middleware';
-import { readAd, writeAd } from '@/lib/yaml/ads';
+import { readAd, writeAd, fitAdToCategory } from '@/lib/yaml/ads';
 import { getTemplatesDir, findTemplateFiles, slugFromName } from '@/lib/yaml/templates';
 import { resolveImageFiles } from '@/lib/images/resolve';
 import { toNFC } from '@/lib/images/normalize';
 import { resolveExistingPath } from '@/lib/fs/resolve-path';
+import { validatePathWithin } from '@/lib/security/validation';
+import { catalogIssues } from '@/lib/ads/catalog-check';
+import { loadCatAttrsData } from '@/lib/ads/normalize-attributes';
 import path from 'path';
 import fs from 'fs';
 
@@ -14,9 +17,10 @@ export async function GET(request: NextRequest) {
   try {
     const user = await getCurrentUser(request);
     if (!user) {
-      return NextResponse.json({ detail: 'Authentication required' }, { status: 401 });
+      return NextResponse.json({ detail: 'Anmeldung erforderlich' }, { status: 401 });
     }
 
+    const catalog = loadCatAttrsData();
     const templates = [];
     for (const filePath of findTemplateFiles(user.workspace)) {
       const data = readAd(filePath);
@@ -27,6 +31,8 @@ export async function GET(request: NextRequest) {
         description: data._template_description ?? '',
         locked_fields: data._locked_fields ?? [],
         category: data.category ?? '',
+        // Templates are partial on purpose: only what the catalog no longer knows, never an empty required field.
+        catalog_issues: catalog ? catalogIssues(data, catalog, { template: true }) : undefined,
         file: toNFC(path.relative(user.workspace, filePath)),
       });
     }
@@ -41,14 +47,14 @@ export async function POST(request: NextRequest) {
   try {
     const user = await getCurrentUser(request);
     if (!user) {
-      return NextResponse.json({ detail: 'Authentication required' }, { status: 401 });
+      return NextResponse.json({ detail: 'Anmeldung erforderlich' }, { status: 401 });
     }
 
     const body = await request.json().catch(() => ({}));
     const parsed = templateCreateSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(
-        { detail: parsed.error.issues[0]?.message ?? 'Invalid input' },
+        { detail: parsed.error.issues[0]?.message ?? 'Ungültige Eingabe' },
         { status: 400 },
       );
     }
@@ -56,7 +62,7 @@ export async function POST(request: NextRequest) {
     const { name, description, locked_fields, ad_data } = parsed.data;
     const slug = slugFromName(name);
     if (!slug) {
-      return NextResponse.json({ detail: 'Invalid template name' }, { status: 400 });
+      return NextResponse.json({ detail: 'Ungültiger Vorlagenname' }, { status: 400 });
     }
 
     const templatesDir = getTemplatesDir(user.workspace);
@@ -70,7 +76,7 @@ export async function POST(request: NextRequest) {
     const legacyPath = path.join(templatesDir, `tpl_${slug}.yaml`);
     if (fs.existsSync(filePath) || fs.existsSync(legacyPath)) {
       return NextResponse.json(
-        { detail: `Template '${slug}' already exists` },
+        { detail: `Vorlage „${slug}“ gibt es bereits` },
         { status: 409 },
       );
     }
@@ -80,7 +86,8 @@ export async function POST(request: NextRequest) {
     let resolvedImages: string[] = [];
     let resolvedSourceAdPath: string | null = null;
     if (sourceAdFile && Array.isArray(ad_data.images) && (ad_data.images as string[]).length > 0) {
-      resolvedSourceAdPath = resolveExistingPath(path.join(user.workspace, sourceAdFile));
+      // _source_ad_file comes from the client: keep it inside the user's workspace (multi-user).
+      resolvedSourceAdPath = resolveExistingPath(validatePathWithin(path.join(user.workspace, sourceAdFile), user.workspace));
       if (resolvedSourceAdPath) {
         const sourceAdDir = path.dirname(resolvedSourceAdPath);
         resolvedImages = resolveImageFiles(sourceAdDir, ad_data.images as string[]);
@@ -109,10 +116,11 @@ export async function POST(request: NextRequest) {
       // Store resolved filenames, not globs
       images: resolvedImages,
     };
+    fitAdToCategory(data, loadCatAttrsData());
     writeAd(filePath, data);
 
     return NextResponse.json({
-      message: 'Template created',
+      message: 'Vorlage erstellt',
       slug,
       file: toNFC(path.relative(user.workspace, filePath)),
     });

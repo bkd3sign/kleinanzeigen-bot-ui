@@ -1,0 +1,82 @@
+/* Ad card: price and struck-through original side by side on one baseline */
+.inline {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--space-1-5);
+}
+
+.inlineWas {
+  color: var(--text-muted);
+  font-size: var(--font-size-sm-minus);
+  font-weight: var(--font-medium);
+  text-decoration: line-through;
+
+  @media (max-width: 767px) {
+    font-size: var(--font-size-3xs);
+  }
+}
+
+/* Ad table: original under the price */
+.stacked {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-px);
+  line-height: var(--leading-tight);
+}
+
+.stackedWas {
+  text-decoration: line-through;
+  color: var(--text-muted);
+  font-size: var(--font-size-xs);
+}
+
+/* Choice rows (trailing): right-aligned column, original under the price */
+.column {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  align-items: flex-end;
+  gap: var(--space-px);
+  min-width: var(--space-16);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-semibold);
+  line-height: var(--leading-tight);
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+
+.columnWas {
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-normal);
+  color: var(--text-muted);
+  text-decoration: line-through;
+}
+
+/* Dashboard sales value: the number keeps the heading's size, unit and original beside it smaller; the line wraps on phones */
+.hero {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--space-3);
+}
+
+.heroUnit {
+  font-size: var(--font-size-2xl);
+  font-weight: var(--font-bold);
+
+  @media (max-width: 560px) {
+    font-size: var(--font-size-xl);
+  }
+}
+
+.heroWas {
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-medium);
+  letter-spacing: var(--tracking-normal);
+  color: var(--text-muted);
+  text-decoration: line-through;
+
+  @media (max-width: 560px) {
+    font-size: var(--font-size-base);
+  }
+}

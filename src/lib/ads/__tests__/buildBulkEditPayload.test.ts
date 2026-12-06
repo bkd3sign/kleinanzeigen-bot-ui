@@ -2,6 +2,10 @@ import { describe, it, expect } from 'vitest';
 import { buildBulkEditPayload } from '../buildBulkEditPayload';
 import type { BulkEditOptions } from '../buildBulkEditPayload';
 import { allCarriersOf } from '@/lib/shipping';
+import { readFileSync } from 'node:fs';
+import { bulkEditBlocked, bulkEditSummary } from '../buildBulkEditPayload';
+import { getCategoryRules } from '../category-rules';
+import type { Catalog } from '@/types/catalog';
 
 const none: BulkEditOptions = {
   priceType: null,
@@ -39,10 +43,11 @@ describe('buildBulkEditPayload', () => {
     expect(p.price_type).toBe('NEGOTIABLE');
   });
 
-  it('sets price_type GIVE_AWAY and forces price to 0', () => {
+  // The bot rejects ANY price on GIVE_AWAY ads, even 0 ("price must not be specified").
+  it('sets price_type GIVE_AWAY and clears the price', () => {
     const p = buildBulkEditPayload(ad, { ...none, priceType: 'GIVE_AWAY' });
     expect(p.price_type).toBe('GIVE_AWAY');
-    expect(p.price).toBe(0);
+    expect(p.price).toBeNull();
   });
 
   // ── Price adjustment ───────────────────────────────────────────────────────
@@ -77,9 +82,9 @@ describe('buildBulkEditPayload', () => {
     expect(p.price).toBeUndefined();
   });
 
-  it('ignores priceAdjust when priceType is GIVE_AWAY — price stays 0', () => {
+  it('ignores priceAdjust when priceType is GIVE_AWAY — price stays cleared', () => {
     const p = buildBulkEditPayload(ad, { ...none, priceType: 'GIVE_AWAY', priceAdjust: -10 });
-    expect(p.price).toBe(0);
+    expect(p.price).toBeNull();
     expect(p.price_type).toBe('GIVE_AWAY');
   });
 
@@ -100,9 +105,9 @@ describe('buildBulkEditPayload', () => {
     expect(p.price).toBe(25);
   });
 
-  it('ignores absolutePrice when priceType is GIVE_AWAY — price stays 0', () => {
+  it('ignores absolutePrice when priceType is GIVE_AWAY — price stays cleared', () => {
     const p = buildBulkEditPayload(ad, { ...none, priceType: 'GIVE_AWAY', absolutePrice: 99 });
-    expect(p.price).toBe(0);
+    expect(p.price).toBeNull();
     expect(p.price_type).toBe('GIVE_AWAY');
   });
 
@@ -286,5 +291,58 @@ describe('buildBulkEditPayload', () => {
     expect(p.shipping_options).toEqual(allCarriersOf('S'));
     expect(p.auto_price_reduction).toEqual({ enabled: true, strategy: 'PERCENTAGE', amount: 5, min_price: 20, on_update: true });
     expect(p.republication_interval).toBe(14);
+  });
+});
+
+describe('buildBulkEditPayload with category rules', () => {
+  const catalog = JSON.parse(readFileSync('public/data/category_attributes.json', 'utf8')) as Catalog;
+  const jobs = getCategoryRules(catalog, '102/118');
+  const entlaufen = getCategoryRules(catalog, '130/283/entlaufen');
+  const pets = getCategoryRules(catalog, '130/138');
+
+  it('leaves price edits out where the category has no price, and reports it', () => {
+    const opts = { ...none, priceType: 'FIXED' as const, absolutePrice: 50, aprEnabled: true };
+    expect(buildBulkEditPayload(ad, opts, jobs)).toEqual({ auto_price_reduction: { enabled: true } });
+    expect(bulkEditBlocked(opts, jobs)).toEqual({ price: true, priceType: false, shipping: false });
+  });
+
+  it('leaves a price type the category lacks out (no „Zu verschenken“ in an offer-only category)', () => {
+    expect(buildBulkEditPayload(ad, { ...none, priceType: 'GIVE_AWAY' }, pets)).toEqual({});
+    expect(bulkEditBlocked({ ...none, priceType: 'GIVE_AWAY' }, pets).priceType).toBe(true);
+    expect(buildBulkEditPayload(ad, { ...none, priceType: 'FIXED' }, pets)).toEqual({ price_type: 'FIXED' });
+  });
+
+  it('leaves Versand out where the category has none', () => {
+    expect(buildBulkEditPayload(ad, { ...none, shippingChoice: 'S' }, entlaufen)).toEqual({});
+    expect(bulkEditBlocked({ ...none, shippingChoice: 'S' }, entlaufen).shipping).toBe(true);
+  });
+
+  it('changes nothing for an ad without rules', () => {
+    expect(buildBulkEditPayload(ad, { ...none, priceType: 'GIVE_AWAY' }, null)).toEqual({ price_type: 'GIVE_AWAY', price: null });
+    expect(bulkEditBlocked({ ...none, priceType: 'GIVE_AWAY', shippingChoice: 'M' }, null)).toEqual({ price: false, priceType: false, shipping: false });
+  });
+});
+
+describe('bulkEditSummary', () => {
+  it('counts an ad the category blocks entirely as skipped, not updated', () => {
+    expect(bulkEditSummary({ total: 2, updated: 1, failed: 0, skipped: 1, skippedWhat: ['Preis'] }))
+      .toEqual({ kind: 'info', text: '1 Anzeige aktualisiert, 1 übersprungen (Kategorie ohne Preis)' });
+  });
+
+  it('says nothing changed when every ad was skipped', () => {
+    expect(bulkEditSummary({ total: 2, updated: 0, failed: 0, skipped: 2, skippedWhat: ['Preis', 'Versand'] }))
+      .toEqual({ kind: 'info', text: 'Nichts geändert – 2 Anzeigen übersprungen (Kategorie ohne Preis/Versand)' });
+  });
+
+  it('reports plain success without a skip note', () => {
+    expect(bulkEditSummary({ total: 3, updated: 3, failed: 0, skipped: 0, skippedWhat: [] }))
+      .toEqual({ kind: 'success', text: '3 Anzeigen aktualisiert' });
+  });
+
+  it('reports failures with the first reason', () => {
+    expect(bulkEditSummary({ total: 3, updated: 2, failed: 1, skipped: 0, skippedWhat: [], firstReason: 'Netzwerk' }))
+      .toEqual({ kind: 'info', text: '2 von 3 gespeichert – 1 Fehler (Netzwerk)' });
+    expect(bulkEditSummary({ total: 2, updated: 0, failed: 2, skipped: 0, skippedWhat: [] }))
+      .toEqual({ kind: 'error', text: 'Keine Anzeige konnte gespeichert werden' });
   });
 });

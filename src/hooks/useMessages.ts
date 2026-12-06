@@ -2,7 +2,10 @@
 
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api/client';
-import type { ConversationsResponse, ConversationDetail } from '@/types/message';
+import type { ConversationsResponse, ConversationDetail, ResponderStatus } from '@/types/message';
+import type { LoginLoopState } from '@/lib/vnc/loop-state';
+import { MESSAGES_VIEW_META } from '@/lib/messaging/status-view';
+import { readBlocked } from '@/lib/messaging/blocked';
 
 interface MessagingStatus {
   status: 'ready' | 'starting' | 'logging_in' | 'error' | 'not_started' | 'browserless' | 'awaiting_mfa';
@@ -10,11 +13,15 @@ interface MessagingStatus {
   numUnreadMessages?: number;
   botCommand?: string | null;
   error?: string;
+  /** The last browser login ended in a Kleinanzeigen redirect loop. */
+  loginLoop?: LoginLoopState;
 }
 
-export function useMessagingStatus() {
+/** @param opts.view true on the Nachrichten page: marks the observer as a mounted messages view (see status-view). */
+export function useMessagingStatus(opts: { view?: boolean } = {}) {
   return useQuery<MessagingStatus>({
     queryKey: ['messaging-status'],
+    meta: opts.view ? MESSAGES_VIEW_META : undefined,
     queryFn: () => api.get('/api/messages/status'),
     retry: 2,
     refetchInterval: (query) => {
@@ -91,40 +98,24 @@ export function useConversations(size = 25) {
       return nextPage * meta.pageSize < meta.numFound ? nextPage : undefined;
     },
     retry: false,
-    refetchInterval: (query) => query.state.error ? false : 30000,
+    // A busy browser clears by itself: keep trying every 30 s, any other error stops the polling.
+    refetchInterval: (query) => query.state.error && !readBlocked(query.state.error) ? false : 30000,
   });
 }
 
 export function useConversation(conversationId: string | null) {
-  return useQuery<ConversationDetail & { aiSentTexts?: string[] }>({
+  return useQuery<ConversationDetail & { aiSentTexts?: string[]; autoReplyLimit?: { streak: number; unlimited: boolean } }>({
     queryKey: ['conversation', conversationId],
     queryFn: () => api.get(`/api/messages/${conversationId}`),
     enabled: !!conversationId,
     retry: false,
-    refetchInterval: (query) => query.state.error ? false : 15000,
+    // A busy browser clears by itself (as in useConversations): keep looking, any other error stops the polling.
+    refetchInterval: (query) => query.state.error && !readBlocked(query.state.error) ? false : 15000,
   });
 }
 
-interface ResponderStatus {
-  mode: 'auto' | 'review' | 'off' | 'out_of_office';
-  running: boolean;
-  lastPoll: number;
-  sentCount: number;
-  oooSentCount: number;
-  pendingCount: number;
-  pendingReplies: Array<{
-    conversationId: string;
-    buyerName: string;
-    adTitle: string;
-    suggestedReply: string;
-    status: string;
-    createdAt: number;
-  }>;
-  aiAdGen: { adGenerations: number; adImageAnalyses: number };
-}
-
 export function useResponderStatus() {
-  return useQuery<ResponderStatus>({
+  return useQuery<ResponderStatus & { aiAdGen: { adGenerations: number; adImageAnalyses: number } }>({
     queryKey: ['responder-status'],
     queryFn: () => api.get('/api/messages/responder'),
     refetchInterval: 10000,

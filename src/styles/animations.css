@@ -2,15 +2,17 @@
    Animations - Keyframes, transitions, motion utilities
    ========================================================================== */
 
-/* --- View Transitions (circle-reveal for theme switch) --- */
+/* --- View Transitions --- */
 
-::view-transition-old(root) {
+/* Theme switch: circle reveal (only while no page transition runs; those carry html[data-vt]) */
+
+html:not([data-vt])::view-transition-old(root) {
   animation: none;
   z-index: -1;
 }
 
-::view-transition-new(root) {
-  animation: circleReveal 1200ms cubic-bezier(0.22, 1, 0.36, 1);
+html:not([data-vt])::view-transition-new(root) {
+  animation: circleReveal var(--duration-reveal) cubic-bezier(0.22, 1, 0.36, 1);
   will-change: clip-path;
 }
 
@@ -20,6 +22,85 @@
   }
   100% {
     clip-path: circle(150% at var(--reveal-x, 50%) var(--reveal-y, 50%));
+  }
+}
+
+/* Page transition (navigation, messages list <-> conversation): cross-fade; the header layer stays still */
+
+html[data-vt="page"]::view-transition-old(root) {
+  animation: vtFadeOut var(--duration-fast) var(--ease-out) both;
+}
+
+html[data-vt="page"]::view-transition-new(root) {
+  animation: vtFadeIn var(--duration-fast) var(--ease-out) both;
+}
+
+html[data-vt="page"]::view-transition-group(app-header),
+html[data-vt="page"]::view-transition-old(app-header),
+html[data-vt="page"]::view-transition-new(app-header),
+html[data-vt="page"]::view-transition-group(app-tabbar),
+html[data-vt="page"]::view-transition-old(app-tabbar),
+html[data-vt="page"]::view-transition-new(app-tabbar) {
+  animation: none;
+}
+
+html[data-vt="page"]::view-transition-old(app-header),
+html[data-vt="page"]::view-transition-old(app-tabbar) {
+  display: none;
+}
+
+@keyframes vtFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes vtFadeOut {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes vtSlideInRight {
+  from {
+    opacity: 0;
+    transform: translateX(12%);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes vtSlideOutRight {
+  from {
+    opacity: 1;
+    transform: translateX(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateX(12%);
+  }
+}
+
+@media (max-width: 768px) {
+  /* Forward: the new page slides in from the right */
+  html[data-vt="page"]::view-transition-new(root) {
+    animation: vtSlideInRight var(--duration-medium) var(--ease-out) both;
+  }
+  /* Back: the page being left slides out to the right, the page behind it is already there */
+  html[data-vt="page"][data-vt-direction="back"]::view-transition-old(root) {
+    animation: vtSlideOutRight var(--duration-medium) var(--ease-out) both;
+    z-index: 1;
+  }
+  html[data-vt="page"][data-vt-direction="back"]::view-transition-new(root) {
+    animation: none;
   }
 }
 
@@ -38,12 +119,14 @@
 
 .animPageEnter {
   /* backwards fill: no transform persists after animation ends, so position:fixed children stay viewport-relative */
-  animation: pageEnter 250ms var(--ease-out) backwards;
+  animation: pageEnter var(--duration-base) var(--ease-out) backwards;
 }
 
 @media (prefers-reduced-motion: reduce) {
   ::view-transition-old(root),
-  ::view-transition-new(root) {
+  ::view-transition-new(root),
+  html[data-vt]::view-transition-old(root),
+  html[data-vt]::view-transition-new(root) {
     animation: none;
   }
   .animPageEnter {
@@ -100,16 +183,7 @@
     opacity: 1;
   }
   50% {
-    opacity: 0.6;
-  }
-}
-
-@keyframes skeleton {
-  0% {
-    background-position: 200% 0;
-  }
-  100% {
-    background-position: -200% 0;
+    opacity: var(--opacity-medium);
   }
 }
 
@@ -131,6 +205,34 @@
     opacity: 1;
     transform: translateY(0);
   }
+}
+
+@keyframes popoverIn {
+  from { opacity: 0; transform: translateY(-6px) scale(0.985); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes sheetIn {
+  from { transform: translateY(100%); }
+  to { transform: none; }
+}
+
+/* Exits: shorter than their enters, played while the owner keeps the element mounted */
+
+@keyframes fadeOut {
+  to { opacity: 0; }
+}
+
+@keyframes scaleOut {
+  to { opacity: 0; transform: scale(0.95); }
+}
+
+@keyframes popoverOut {
+  to { opacity: 0; transform: translateY(-6px) scale(0.985); }
+}
+
+@keyframes sheetOut {
+  to { transform: translateY(100%); }
 }
 
 /* --- @starting-style (progressive enhancement for open/close) --- */
@@ -156,22 +258,6 @@
   animation: fadeIn var(--duration-slower) var(--ease-out);
 }
 
-.animSlideUp {
-  animation: slideUp var(--duration-slower) var(--ease-out);
-}
-
-.animSlideInRight {
-  animation: slideInRight var(--duration-slower) var(--ease-out);
-}
-
-.animScaleIn {
-  animation: scaleIn 250ms var(--ease-out);
-}
-
-.animSpin {
-  animation: spin 1s linear infinite;
-}
-
 /* --- Staggered children animation --- */
 
 .animStagger > * {
@@ -187,63 +273,7 @@
 .animStagger > *:nth-child(7) { animation-delay: 300ms; }
 .animStagger > *:nth-child(8) { animation-delay: 350ms; }
 
-/* --- Hover Transitions --- */
-
-.hoverLift {
-  transition: transform var(--transition-base), box-shadow var(--transition-base);
-}
-
-.hoverLift:hover {
-  transform: translateY(-2px);
-  box-shadow: var(--shadow-md);
-}
-
-@keyframes drawLine {
-  from { stroke-dashoffset: var(--line-length); }
-  to { stroke-dashoffset: 0; }
-}
-
-@keyframes growBar {
-  from { width: 0; }
-}
-
-@keyframes slideUpFromBottom {
-  from {
-    opacity: 0;
-    transform: translateY(100%);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-.animSlideUpFromBottom {
-  animation: slideUpFromBottom var(--duration-slower) var(--ease-out);
-}
-
-@keyframes checkDraw {
-  to { stroke-dashoffset: 0; }
-}
-
-@keyframes countUp {
-  from { opacity: 0; transform: translateY(4px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-
 /* --- Micro-Interactions --- */
-
-@keyframes checkDone {
-  0% { stroke-dashoffset: 24; opacity: 0; }
-  30% { opacity: 1; }
-  100% { stroke-dashoffset: 0; opacity: 1; }
-}
-
-@keyframes checkCircle {
-  0% { stroke-dashoffset: 100; opacity: 0; }
-  20% { opacity: 1; }
-  100% { stroke-dashoffset: 0; opacity: 1; }
-}
 
 @keyframes shake {
   0%, 100% { transform: translateX(0); }
@@ -255,47 +285,6 @@
   90% { transform: translateX(1px); }
 }
 
-.animShake {
-  animation: shake 500ms var(--ease-out);
-}
-
-@keyframes confettiBurst {
-  0% { transform: translateY(0) rotate(0deg) scale(1); opacity: 1; }
-  100% { transform: translateY(-120px) rotate(var(--confetti-rot, 360deg)) scale(0); opacity: 0; }
-}
-
-@keyframes statusPulse {
-  0%, 100% { box-shadow: 0 0 0 0 var(--pulse-color); }
-  50% { box-shadow: 0 0 0 4px var(--pulse-color); }
-}
-
-@keyframes sparkleGlow {
-  0%, 100% {
-    box-shadow: 0 0 0 0 var(--ai-glow-transparent), inset 0 0 0 1px var(--ai-glow-transparent);
-  }
-  50% {
-    box-shadow: 0 0 12px 2px var(--ai-glow-strong), inset 0 0 0 1px var(--ai-glow-soft);
-  }
-}
-
-@keyframes sparkleBadge {
-  0% { opacity: 0; transform: scale(0.5); }
-  50% { transform: scale(1.15); }
-  100% { opacity: 1; transform: scale(1); }
-}
-
-@keyframes sparkleShine {
-  0% { background-position: -200% center; }
-  100% { background-position: 200% center; }
-}
-
-/* --- Drag Feedback --- */
-
-@keyframes dropzonePulse {
-  0%, 100% { border-color: var(--accent); background: var(--accent-subtle); }
-  50% { border-color: var(--accent-hover); background: var(--accent-muted); }
-}
-
 /* --- Micro-Interaction Keyframes --- */
 
 @keyframes bounceIn {
@@ -303,12 +292,6 @@
   60%  { opacity: 1; transform: scale(1.12); }
   80%  { transform: scale(0.95); }
   100% { opacity: 1; transform: scale(1); }
-}
-
-@keyframes popIn {
-  0%   { transform: scale(0.6); opacity: 0; }
-  70%  { transform: scale(1.15); opacity: 1; }
-  100% { transform: scale(1); opacity: 1; }
 }
 
 @keyframes cardSlideUp {
@@ -341,11 +324,15 @@
 /* --- Reduced Motion --- */
 
 @media (prefers-reduced-motion: reduce) {
+  :root {
+    --press-scale: 1;
+  }
+
   *,
   *::before,
   *::after {
-    animation-duration: 0.01ms !important;
+    animation-duration: var(--duration-reduced) !important;
     animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+    transition-duration: var(--duration-reduced) !important;
   }
 }

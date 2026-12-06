@@ -3,8 +3,13 @@ import { NextRequest, NextResponse } from 'next/server';
 import { configUpdateSchema } from '@/validation/schemas';
 import { getCurrentUser } from '@/lib/auth/middleware';
 import { readMergedConfig, writeUserConfig, isEnvPlaceholder, USER_CONFIG_KEYS } from '@/lib/yaml/config';
-import { loadUsers, saveUsers } from '@/lib/yaml/users';
+import { getUserWorkspace, loadUsers, saveUsers, isEmailTaken, ensureJwtSecret } from '@/lib/yaml/users';
+import { resolveBrowserMode } from '@/lib/bot/browser-mode';
+import { clearAutoVisible } from '@/lib/bot/auto-visible';
 import { hashPassword } from '@/lib/auth/password';
+import { revokeSessions } from '@/lib/auth/revoke-sessions';
+import { createJwt, createRefreshToken } from '@/lib/auth/jwt';
+import { REFRESH_COOKIE, REFRESH_COOKIE_OPTIONS, ACCESS_COOKIE, ACCESS_COOKIE_OPTIONS } from '@/lib/auth/cookies';
 import { z } from 'zod';
 
 const emailSchema = z.string().email();
@@ -17,7 +22,7 @@ export async function GET(request: NextRequest) {
   try {
     const user = await getCurrentUser(request);
     if (!user) {
-      return NextResponse.json({ detail: 'Authentication required' }, { status: 401 });
+      return NextResponse.json({ detail: 'Anmeldung erforderlich' }, { status: 401 });
     }
 
     const config = readMergedConfig(user.workspace);
@@ -69,14 +74,14 @@ export async function PUT(request: NextRequest) {
   try {
     const user = await getCurrentUser(request);
     if (!user) {
-      return NextResponse.json({ detail: 'Authentication required' }, { status: 401 });
+      return NextResponse.json({ detail: 'Anmeldung erforderlich' }, { status: 401 });
     }
 
     const body = await request.json().catch(() => ({}));
     const parsed = configUpdateSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(
-        { detail: parsed.error.issues[0]?.message ?? 'Invalid input' },
+        { detail: parsed.error.issues[0]?.message ?? 'Ungültige Eingabe' },
         { status: 400 },
       );
     }
@@ -105,6 +110,18 @@ export async function PUT(request: NextRequest) {
     }
 
     const loginUpdate = updates.login as Record<string, string> | undefined;
+
+    // ${VAR} placeholders are expanded by the bot from the server environment,
+    // so only admins may set them.
+    if (
+      user.role !== 'admin' &&
+      (isEnvPlaceholder(loginUpdate?.username) || isEnvPlaceholder(loginUpdate?.password))
+    ) {
+      return NextResponse.json(
+        { detail: 'Umgebungsvariablen-Platzhalter dürfen nur von Administratoren verwendet werden.' },
+        { status: 403 },
+      );
+    }
 
     // A real password change = client sent a non-empty, non-masked value.
     // Env-var placeholders (${VAR}) are managed by the bot, never synced to
@@ -145,9 +162,7 @@ export async function PUT(request: NextRequest) {
       // Reject a duplicate email before writing anything, so config.yaml and
       // users.yaml can never drift apart on a rejected change.
       const existing = loadUsers();
-      const collision = existing?.users.some(
-        (u) => u.id !== user.id && u.email.toLowerCase() === newEmail!.toLowerCase(),
-      );
+      const collision = isEmailTaken(existing?.users ?? [], newEmail!, { excludeId: user.id });
       if (collision) {
         return NextResponse.json(
           { detail: 'Diese E-Mail wird bereits von einem anderen Benutzer verwendet.' },
@@ -157,20 +172,43 @@ export async function PUT(request: NextRequest) {
     }
 
     // Write config (auto-splits user vs server keys in multi-user mode)
+    const previousMode = resolveBrowserMode(readMergedConfig(user.workspace));
     writeUserConfig(user.workspace, updates);
 
+    // The learned AUTO preference ("visible for 7 days") belongs to the old browser mode, which is
+    // server-wide: after a change every workspace starts fresh.
+    if (updates.browser && resolveBrowserMode(readMergedConfig(user.workspace)) !== previousMode) {
+      for (const ws of new Set([user.workspace, ...(loadUsers()?.users ?? []).map((u) => getUserWorkspace(u.id))])) {
+        clearAutoVisible(ws);
+      }
+    }
+
     // Sync login changes to the app account (users.yaml) so GUI + KA stay 1:1.
+    let reissue: { token: string; refreshToken: string } | null = null;
     if (newPassword || emailChanged) {
       const usersData = loadUsers();
       const userEntry = usersData?.users.find((u) => u.id === user.id);
       if (usersData && userEntry) {
-        if (newPassword) userEntry.password_hash = await hashPassword(newPassword);
+        if (newPassword) {
+          userEntry.password_hash = await hashPassword(newPassword);
+          // Other devices are signed out and lose push; this session continues on fresh tokens
+          revokeSessions(userEntry, user.workspace);
+        }
         if (emailChanged) userEntry.email = newEmail!;
         saveUsers(usersData);
+        if (newPassword) {
+          const secret = ensureJwtSecret(usersData);
+          reissue = { token: createJwt(userEntry, secret), refreshToken: createRefreshToken(userEntry, secret, false) };
+        }
       }
     }
 
-    return NextResponse.json({ status: 'ok' });
+    const response = NextResponse.json({ status: 'ok' });
+    if (reissue) {
+      response.cookies.set(REFRESH_COOKIE, reissue.refreshToken, REFRESH_COOKIE_OPTIONS);
+      response.cookies.set(ACCESS_COOKIE, reissue.token, ACCESS_COOKIE_OPTIONS);
+    }
+    return response;
   } catch (error) {
     return handleApiError(error);
   }

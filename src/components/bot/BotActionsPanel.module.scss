@@ -1,3 +1,5 @@
+@use '../../styles/mixins' as *;
+
 /* Bot Actions Panel - matches legacy botCmdGroups / collapse pattern */
 
 .panel {
@@ -58,36 +60,9 @@
   padding: 0 var(--space-4) var(--space-4);
 }
 
-/* Command buttons row */
+/* Command chips row (layout only) */
 .commandBtns {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
   margin-bottom: var(--space-3);
-}
-
-.commandBtn {
-  padding: var(--space-1-5) var(--space-3);
-  background: transparent;
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-md);
-  color: var(--text-secondary);
-  font-size: var(--font-size-xs);
-  font-weight: var(--font-medium);
-  cursor: pointer;
-  transition: all var(--transition-fast);
-  font-family: inherit;
-}
-
-.commandBtn:hover {
-  border-color: var(--border-color-hover);
-  color: var(--text-primary);
-}
-
-.commandBtnActive {
-  background-color: var(--accent-muted);
-  border-color: var(--accent);
-  color: var(--accent);
 }
 
 /* Command detail panel */
@@ -112,11 +87,18 @@
   gap: var(--space-2);
 }
 
-.optsRow select {
-  width: auto;
-  min-width: 120px;
-  padding: var(--space-1) var(--space-6) var(--space-1) var(--space-2);
-  font-size: var(--font-size-xs);
+.optSelect {
+  min-width: var(--size-120);
+}
+
+.selectOpt {
+  display: flex;
+  gap: var(--space-1);
+  align-items: center;
+}
+
+.customInput {
+  min-width: 160px;
 }
 
 .checkRow {

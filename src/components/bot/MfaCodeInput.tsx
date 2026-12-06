@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useCallback } from 'react';
-import { useToast } from '@/components/ui';
+import { Button, Input, LinkButton, UiIcon, useToast } from '@/components/ui';
 import { BotBanner } from './BotBanner';
 import styles from './MfaBanner.module.scss';
 
@@ -12,21 +12,15 @@ interface MfaCodeInputProps {
   onPrepare: () => Promise<void>;
   submitPending: boolean;
   preparePending: boolean;
+  /** Inside a Modal: only the controls (the dialog header carries icon, title and description). */
+  inModal?: boolean;
 }
-
-// Lock icon — signals MFA / authentication required
-const LockIcon = () => (
-  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
-    <path d="M7 11V7a5 5 0 0110 0v4" />
-  </svg>
-);
 
 /**
  * Shared MFA code input — same UI for bot MFA, messaging MFA modal, and /messages inline.
  * Shows: code input + submit button + "Neuen Code anfordern" link.
  */
-export function MfaCodeInput({ title, description, onSubmit, onPrepare, submitPending, preparePending }: MfaCodeInputProps) {
+export function MfaCodeInput({ title, description, onSubmit, onPrepare, submitPending, preparePending, inModal = false }: MfaCodeInputProps) {
   const [code, setCode] = useState('');
   const { toast } = useToast();
 
@@ -42,8 +36,44 @@ export function MfaCodeInput({ title, description, onSubmit, onPrepare, submitPe
     onPrepare();
   }, [onPrepare]);
 
+  if (inModal) {
+    return (
+      <>
+        <div className={styles.modalForm}>
+          <Input
+            type="text"
+            inputMode="numeric"
+            pattern="[0-9]*"
+            maxLength={8}
+            placeholder="000000"
+            value={code}
+            onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
+            onKeyDown={(e) => e.key === 'Enter' && handleSubmit()}
+            disabled={submitPending || preparePending}
+            autoFocus
+          />
+          <Button
+            variant="primary"
+            size="sm"
+            onClick={handleSubmit}
+            loading={submitPending}
+            disabled={submitPending || preparePending || code.length < 4}
+          >
+            {submitPending ? 'Wird geprüft…' : 'Code bestätigen'}
+          </Button>
+        </div>
+        <div className={styles.modalHelp}>
+          Code abgelaufen?{' '}
+          <Button variant="ghost" size="sm" onClick={handlePrepare} disabled={preparePending}>
+            {preparePending ? 'Wird neu gestartet…' : 'Neuen Code anfordern'}
+          </Button>
+        </div>
+      </>
+    );
+  }
+
   return (
-    <BotBanner icon={<LockIcon />} title={title} description={description}>
+    <BotBanner icon={<UiIcon name="lock" size={20} />} title={title} description={description}>
       <div className={styles.form}>
         <input
           className={styles.input}
@@ -58,23 +88,20 @@ export function MfaCodeInput({ title, description, onSubmit, onPrepare, submitPe
           disabled={submitPending || preparePending}
           autoFocus
         />
-        <button
-          className={styles.btn}
+        <Button
+          variant="primary"
+          size="sm"
           onClick={handleSubmit}
           disabled={submitPending || preparePending || code.length < 4}
         >
           {submitPending ? 'Wird geprüft…' : 'Code bestätigen'}
-        </button>
+        </Button>
       </div>
-      <div className={styles.desc} style={{ marginTop: 'var(--space-2)' }}>
+      <div className={styles.desc}>
         Code abgelaufen?{' '}
-        <button
-          onClick={handlePrepare}
-          disabled={preparePending}
-          style={{ background: 'none', border: 'none', color: 'var(--accent)', cursor: 'pointer', padding: 0, font: 'inherit', textDecoration: 'underline' }}
-        >
+        <LinkButton onClick={handlePrepare} disabled={preparePending}>
           {preparePending ? 'Wird neu gestartet…' : 'Neuen Code anfordern'}
-        </button>
+        </LinkButton>
       </div>
     </BotBanner>
   );

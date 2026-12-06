@@ -8,7 +8,10 @@ import {
   approvePendingReply,
   rejectPendingReply,
   readAiStats,
+  setConversationUnlimited,
+  liftHourlyLimit,
 } from '@/lib/messaging/responder';
+import { readJsonBody } from '@/lib/api/request-body';
 
 /**
  * GET: Get responder status + pending replies.
@@ -17,7 +20,7 @@ export async function GET(request: NextRequest) {
   try {
     const user = await getCurrentUser(request);
     if (!user) {
-      return NextResponse.json({ detail: 'Authentication required' }, { status: 401 });
+      return NextResponse.json({ detail: 'Anmeldung erforderlich' }, { status: 401 });
     }
 
     const status = await getResponderStatus(user.workspace);
@@ -38,10 +41,10 @@ export async function POST(request: NextRequest) {
   try {
     const user = await getCurrentUser(request);
     if (!user) {
-      return NextResponse.json({ detail: 'Authentication required' }, { status: 401 });
+      return NextResponse.json({ detail: 'Anmeldung erforderlich' }, { status: 401 });
     }
 
-    const body = await request.json();
+    const body = await readJsonBody(request);
     const action = body.action as string;
 
     switch (action) {
@@ -69,6 +72,20 @@ export async function POST(request: NextRequest) {
         }
         rejectPendingReply(user.workspace, convId);
         return NextResponse.json({ message: 'Antwort verworfen' });
+      }
+      case 'set_unlimited': {
+        // Lift or restore the per-conversation auto-reply limit (persisted per workspace).
+        const convId = body.conversationId;
+        if (typeof convId !== 'string' || !convId || typeof body.unlimited !== 'boolean') {
+          return NextResponse.json({ detail: 'conversationId und unlimited erforderlich' }, { status: 400 });
+        }
+        setConversationUnlimited(user.workspace, convId, body.unlimited);
+        return NextResponse.json({ message: body.unlimited ? 'Limit aufgehoben' : 'Limit wieder aktiv' });
+      }
+      case 'lift_hourly_limit': {
+        // "Limit aufheben" in the inbox banner (no responder restart: that would drop the suggestions).
+        liftHourlyLimit(user.workspace);
+        return NextResponse.json({ message: 'Stundenlimit aufgehoben' });
       }
       default:
         return NextResponse.json({ detail: `Unbekannte Aktion: ${action}` }, { status: 400 });

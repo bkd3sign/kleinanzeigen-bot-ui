@@ -1,48 +1,85 @@
-// Messages layout — split panel: list (left) + chat (right)
+@use '../../styles/mixins' as *;
+
+// Messages layout — banners above, then one card: list (left) + chat (right)
+
+/* Desktop: the page column fills the viewport height minus the shell's main padding (top --space-12, bottom the
+   larger of --space-8 + inset and the job pill's clearance, like AppShell); the head keeps its size */
+.page {
+  height: calc(100dvh - var(--header-offset) - var(--space-12) - max(calc(var(--space-8) + var(--bottom-inset)), calc(var(--pill-clearance) + var(--space-3))));
+  min-height: var(--size-560);
+}
+
+.workspace {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+// Banners and notices sit above the card; empty wrappers take no space
+.notices {
+  flex-shrink: 0;
+}
 
 .container {
   display: flex;
-  height: calc(100dvh - var(--header-height) - 2 * var(--space-8));
+  flex: 1;
+  min-height: 0;
   overflow: hidden;
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-card);
   border: 1px solid var(--border-color);
-  background: var(--bg-primary);
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow-card-rest);
 }
 
 // Left panel: conversation list
 .listPanel {
-  width: 360px;
-  min-width: 280px;
+  width: var(--size-300);
+  min-width: 0;
+  flex-shrink: 0;
   border-right: 1px solid var(--border-color);
+  background: var(--bg-secondary);
   display: flex;
   flex-direction: column;
   overflow: hidden;
 }
 
-.listHeader {
+// Search + filter pills above the list
+.listFilters {
   padding: var(--space-3) var(--space-4);
-  border-bottom: 1px solid var(--border-color);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+// Search beside the KI mode pill; the pill shows on phones only (the header nav carries it from tablets up)
+.listSearchRow {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: var(--space-2);
 }
 
-.listTitle {
-  font-size: var(--font-size-lg);
-  font-weight: var(--font-semibold);
-  color: var(--text-primary);
+.listSearch {
+  flex: 1;
+  min-width: 0;
 }
 
-.unreadBadge {
-  background: var(--accent);
-  color: white;
-  font-size: var(--font-size-xs);
-  font-weight: var(--font-semibold);
-  padding: var(--space-0-5) var(--space-2);
-  border-radius: var(--radius-lg-plus);
-  min-width: 20px;
+.listModePill {
+  display: none;
+
+  @media (max-width: 560px) {
+    display: inline-flex;
+    flex-shrink: 0;
+  }
+}
+
+.listEmpty {
+  flex: 1;
+  margin: 0;
+  padding: var(--space-6) var(--space-4);
   text-align: center;
+  font-size: var(--font-size-sm);
+  color: var(--text-muted);
 }
 
 .list {
@@ -55,7 +92,7 @@
   display: flex;
   align-items: flex-start;
   gap: var(--space-3);
-  padding: var(--space-3) var(--space-4);
+  padding: var(--space-3);
   border: none;
   background: transparent;
   width: 100%;
@@ -65,47 +102,55 @@
   transition: background var(--duration-fast) var(--ease-out);
   position: relative;
 
-  &:hover {
-    background: var(--bg-secondary);
+  @media (hover: hover) {
+    &:hover {
+      background: var(--bg-tertiary);
+    }
+  }
+
+  // Phones: iOS list row — 44px minimum, press tint, hairline inset past the avatar
+  @media (max-width: 560px) {
+    min-height: var(--touch-target);
+    border-bottom: none;
+
+    &::after {
+      content: '';
+      position: absolute;
+      left: calc(2 * var(--space-3) + var(--conv-avatar-size));
+      right: 0;
+      bottom: 0;
+      height: var(--space-px);
+      background: var(--border-color);
+    }
+
+    &:active {
+      background: var(--bg-active);
+    }
+  }
+}
+
+// Unread and active conversations carry the accent bar on the left edge; the active one is also tinted like a chosen option
+.convItemSelected,
+.convItemUnread {
+  &::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: var(--selection-bar-width);
+    background: var(--accent);
   }
 }
 
 .convItemSelected {
-  background: var(--bg-tertiary);
+  background: var(--accent-muted);
 
-  &:hover {
-    background: var(--bg-tertiary);
+  @media (hover: hover) {
+    &:hover {
+      background: var(--accent-muted);
+    }
   }
-}
-
-.convItemUnread {
-  background: color-mix(in srgb, var(--accent) 5%, transparent);
-}
-
-.convImage {
-  width: 56px;
-  height: 56px;
-  border-radius: var(--radius-md);
-  overflow: hidden;
-  flex-shrink: 0;
-  position: relative;
-  background: var(--bg-secondary);
-
-  img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-  }
-}
-
-.convImagePlaceholder {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: color-mix(in srgb, var(--bg-primary) 80%, transparent);
-  color: var(--text-muted);
 }
 
 .convContent {
@@ -113,18 +158,34 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: var(--space-0-5);
+  gap: 0;
 }
 
 .convHeader {
   display: flex;
   justify-content: space-between;
-  align-items: baseline;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* Name with its KI hint; the name truncates, the hint never shrinks */
+.convNameGroup {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  min-width: 0;
+}
+
+.convAi {
+  display: inline-flex;
+  flex-shrink: 0;
+  color: var(--text-warning);
 }
 
 .convName {
   font-weight: var(--font-semibold);
-  font-size: var(--font-size-sm);
+  font-size: var(--font-size-base);
+  line-height: var(--leading-snug);
   color: var(--text-primary);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -137,64 +198,36 @@
 }
 
 .convDate {
-  font-size: var(--font-size-xs);
+  font-size: var(--font-size-xs-plus);
   color: var(--text-muted);
   white-space: nowrap;
   flex-shrink: 0;
-  margin-left: var(--space-2);
+
+  .convItemUnread &,
+  .convItemSelected & {
+    color: var(--accent);
+    font-weight: var(--font-semibold);
+  }
 }
 
 .convTitle {
   font-size: var(--font-size-xs);
-  font-weight: var(--font-semibold);
+  font-weight: var(--font-medium);
   color: var(--text-secondary);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.convDeletedLabel {
-  color: var(--text-muted);
-}
-
-
+/* One line, then an ellipsis */
 .convPreview {
-  font-size: var(--font-size-xs);
-  color: var(--text-muted);
+  margin-top: var(--space-1-5);
+  font-size: var(--font-size-sm);
+  line-height: var(--leading-snug);
+  color: var(--text-secondary);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-
-  .convItemUnread & {
-    color: var(--text-primary);
-    font-weight: var(--font-medium);
-  }
-}
-
-.convYou {
-  color: var(--text-muted);
-}
-
-.convPending {
-  background: var(--yellow);
-  color: var(--on-bright);
-  font-size: var(--font-size-2xs);
-  font-weight: var(--font-bold);
-  padding: var(--space-px) var(--space-1-5);
-  border-radius: var(--radius-lg);
-  align-self: center;
-  flex-shrink: 0;
-}
-
-.convBadge {
-  background: var(--accent);
-  color: white;
-  font-size: var(--font-size-xs-plus);
-  font-weight: var(--font-bold);
-  padding: var(--space-0-5) var(--space-1-75);
-  border-radius: var(--radius-lg-plus);
-  align-self: center;
-  flex-shrink: 0;
 }
 
 // Right panel: chat
@@ -208,12 +241,48 @@
 .chatEmpty {
   flex: 1;
   display: flex;
-  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: var(--space-3);
+}
+
+.loadError {
+  display: flex;
+  justify-content: center;
+  padding: var(--space-10);
+}
+
+// Footer meta line under the list; doubles as the infinite-scroll sentinel
+.listEnd {
+  padding: var(--space-2) var(--space-4);
+  text-align: center;
+  border-top: 1px solid var(--border-color);
+  flex-shrink: 0;
+}
+
+.listEndText {
   color: var(--text-muted);
-  font-size: var(--font-size-base);
+  font-size: var(--font-size-xs);
+}
+
+.upsellBanner {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3) var(--space-2) var(--space-4);
+  border-radius: var(--radius-lg);
+  margin: 0 0 var(--space-3);
+  font-size: var(--font-size-xs);
+  color: var(--text-secondary);
+  line-height: var(--leading-relaxed);
+}
+
+.upsellIcon {
+  flex-shrink: 0;
+  color: var(--accent);
+}
+
+.upsellText {
+  flex: 1;
 }
 
 .chatLoading {
@@ -233,44 +302,24 @@
 .chatHeader {
   padding: var(--space-3) var(--space-4);
   border-bottom: 1px solid var(--border-color);
-  background: var(--bg-primary);
+  background: var(--bg-elevated);
   display: flex;
   align-items: center;
   gap: var(--space-3);
   flex-shrink: 0;
 }
 
-.chatHeaderImageWrap {
-  width: 48px;
-  height: 48px;
-  border-radius: var(--radius-md);
-  overflow: hidden;
-  flex-shrink: 0;
-  position: relative;
-  background: var(--bg-secondary);
-}
-
-.chatHeaderImage {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.chatHeaderImageOverlay {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: color-mix(in srgb, var(--bg-primary) 80%, transparent);
-  color: var(--text-muted);
-}
-
 .chatHeaderInfo {
   display: flex;
   flex-direction: column;
-  gap: var(--space-0-5);
+  gap: var(--space-1);
   min-width: 0;
+}
+
+/* Right end of the chat header (⋮ menu) */
+.chatHeaderActions {
+  margin-left: auto;
+  flex-shrink: 0;
 }
 
 .chatHeaderName {
@@ -278,16 +327,22 @@
   font-weight: var(--font-semibold);
   color: var(--text-primary);
   margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .chatHeaderAd {
-  font-size: var(--font-size-xs);
-  color: var(--text-muted);
+  font-size: var(--font-size-sm);
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .chatHeaderPrice {
   font-weight: var(--font-semibold);
-  color: var(--accent);
+  color: var(--text-primary);
 }
 
 .chatHeaderAction {
@@ -298,17 +353,34 @@
 .chatMessages {
   flex: 1;
   overflow-y: auto;
-  padding: var(--space-4);
+  padding: var(--space-6);
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
+  gap: var(--space-3);
+}
+
+// Date divider pill between days
+.dayDivider {
+  align-self: center;
+  margin: var(--space-2) 0;
+}
+
+.dayDividerLabel {
+  display: block;
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-full);
+  background: var(--bg-secondary);
+  color: var(--text-secondary);
+  font-size: var(--font-size-xs-plus);
+  font-weight: var(--font-semibold);
+  letter-spacing: var(--tracking-wide);
 }
 
 // Bubbles
 .bubble {
-  max-width: 75%;
-  padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius-lg);
+  max-width: 70%;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-2xl);
   position: relative;
   word-wrap: break-word;
   white-space: pre-wrap;
@@ -316,109 +388,130 @@
 
 .bubbleIn {
   align-self: flex-start;
-  background: color-mix(in srgb, var(--accent) 15%, var(--bg-secondary));
+  background: var(--chat-bubble-in-bg);
   color: var(--text-primary);
-  border-bottom-left-radius: var(--radius-sm);
+  border-top-left-radius: var(--radius-sm);
 }
 
 .bubbleOut {
-  align-self: flex-end;
-  background: var(--accent);
-  color: var(--accent-text);
-  border-bottom-right-radius: var(--radius-sm);
+  @include chat-bubble-out;
 }
 
 .bubbleAi {
   align-self: flex-end;
   background: color-mix(in srgb, var(--purple) 80%, var(--bg-secondary));
   color: var(--on-overlay);
-  border-bottom-right-radius: var(--radius-sm);
+  border-top-right-radius: var(--radius-sm);
+  box-shadow: var(--shadow-card-rest);
 }
 
 .bubbleText {
   font-size: var(--font-size-sm);
-  line-height: var(--leading-normal);
+  line-height: var(--leading-relaxed);
 }
 
 .bubbleTime {
   display: block;
-  font-size: var(--font-size-2xs);
-  opacity: 0.7;
-  margin-top: var(--space-0-5);
+  font-size: var(--font-size-xs-plus);
+  opacity: var(--opacity-strong);
+  margin-top: var(--space-1);
   text-align: right;
 }
 
 .systemMessage {
   align-self: center;
-  font-size: var(--font-size-xs);
-  color: var(--text-muted);
+  font-size: var(--font-size-xs-plus);
+  font-weight: var(--font-semibold);
+  letter-spacing: var(--tracking-wide);
+  color: var(--text-secondary);
   padding: var(--space-1) var(--space-3);
   background: var(--bg-secondary);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-full);
 }
 
-// Input
+// Composer: one rounded field box, send action in a bottom row
 .chatInput {
-  padding: var(--space-3) var(--space-4);
-  border-top: 1px solid var(--border-color);
-  display: flex;
-  gap: var(--space-2);
-  align-items: flex-end;
-  background: var(--bg-primary);
+  padding: var(--space-3) var(--space-4) var(--space-4);
+  background: var(--bg-elevated);
   flex-shrink: 0;
 }
 
-.chatTextarea {
-  flex: 1;
-  resize: none;
+.composer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
   border: 1px solid var(--border-color);
-  border-radius: var(--radius-md);
-  padding: var(--space-2) var(--space-3);
-  font-size: var(--font-size-sm);
-  font-family: inherit;
+  border-radius: var(--radius-2xl);
   background: var(--bg-secondary);
+  transition: border-color var(--duration-fast) var(--ease-out), box-shadow var(--duration-fast) var(--ease-out);
+
+  &:focus-within {
+    border-color: var(--accent);
+    box-shadow: var(--ring-accent);
+  }
+}
+
+.composerActions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.chatTextarea {
+  width: 100%;
+  resize: none;
+  border: none;
+  padding: var(--space-1) 0;
+  font-size: var(--font-size-sm);
+  line-height: var(--leading-normal);
+  font-family: inherit;
+  background: transparent;
   color: var(--text-primary);
   outline: none;
-  min-height: 38px;
-  max-height: 120px;
-
-  &:focus {
-    border-color: var(--accent);
-  }
+  max-height: var(--size-120);
 
   &::placeholder {
     color: var(--text-muted);
   }
 }
 
-.chatSendBtn {
-  width: 38px;
-  height: 38px;
-  border-radius: var(--radius-md);
-  background: var(--accent);
-  color: white;
-  border: none;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  transition: opacity var(--transition-fast);
+.bubbleIcon {
+  display: inline;
+  vertical-align: middle;
+  margin-right: var(--space-0-75);
+}
 
-  &:hover {
-    opacity: 0.9;
-  }
+// Per-conversation auto-reply limit (banner when reached, note while lifted)
+.limitBanner {
+  padding: var(--space-3) var(--space-4) 0;
+  border-top: 1px solid var(--border-color);
+}
 
-  &:disabled {
-    opacity: 0.4;
-    cursor: not-allowed;
-  }
+.limitNote {
+  padding: var(--space-2) var(--space-4);
+  border-top: 1px solid var(--border-color);
+  font-size: var(--font-size-xs);
+  color: var(--text-muted);
+}
+
+.loginBtn {
+  margin-top: var(--space-2);
+}
+
+.statusIcon {
+  color: var(--text-muted);
+}
+
+.cancelStartBtn {
+  margin-top: var(--space-2);
 }
 
 // Pending reply banner (AI needs confirmation)
 .pendingBanner {
+  margin: 0 var(--space-4) var(--space-2);
   padding: var(--space-3) var(--space-4);
-  border-top: 2px solid var(--accent);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-2xl);
   background: var(--accent-muted);
 }
 
@@ -436,9 +529,9 @@
   width: 100%;
   resize: none;
   border: 1px solid var(--border-color);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-xl);
   padding: var(--space-2) var(--space-3);
-  font-size: var(--font-size-sm);
+  font-size: var(--control-font-size);
   font-family: inherit;
   background: var(--bg-primary);
   color: var(--text-primary);
@@ -455,30 +548,45 @@
   gap: var(--space-2);
 }
 
-// Mobile: full-viewport chat overlay.
-// animPageEnter uses fill-mode:backwards so <main> has no transform after 250ms —
-// position:fixed children are viewport-relative. Use top:var(--header-height) so nav stays visible.
+// Phone: page head, notices and the list card in the normal flow; the list grows with its rows and the page
+// scrolls (a fixed-height card left almost no room for rows under the head and filters).
+// An open chat becomes a full-screen overlay below the app header (fixed, see .containerChatOpen).
 @media (max-width: 768px) {
-  .container {
-    position: fixed;
-    top: var(--header-height);
-    left: 0;
-    right: 0;
-    bottom: 0;
+  .page {
     height: auto;
-    border-radius: 0;
-    border: none;
-    z-index: var(--z-elevated);
+    min-height: 0;
+  }
+
+  .workspace,
+  .container,
+  .listPanel,
+  .list {
+    flex: none;
+    min-height: 0;
+    overflow: visible;
+  }
+
+  .upsellBanner,
+  .protectionBanner,
+  .browserlessBanner,
+  .blockedNotice {
+    margin-bottom: var(--space-3);
   }
 
   .listPanel {
     width: 100%;
     min-width: unset;
     border-right: none;
+    border-radius: var(--radius-card);
   }
 
   .chatPanel {
     display: none;
+  }
+
+  // The full-screen chat reaches the screen edge: keep the field above the home indicator (0 in a browser tab)
+  .chatInput {
+    padding-bottom: calc(var(--space-3) + max(0px, var(--safe-bottom) - var(--bottom-chrome)));
   }
 
   .chatHeader {
@@ -495,10 +603,10 @@
     .chatPanel {
       display: flex;
       position: fixed;
-      top: var(--header-height);
+      top: var(--header-offset);
       left: 0;
       right: 0;
-      bottom: 0;
+      bottom: var(--bottom-chrome);
       z-index: var(--z-elevated-plus);
       overflow: hidden;
       background: var(--bg-primary);
@@ -515,25 +623,20 @@
     touch-action: pan-y;
   }
 
-  .chatBackBtn {
+  .chatBack {
     display: flex;
   }
 }
 
 @media (min-width: 769px) {
-  .chatBackBtn {
+  .chatBack {
     display: none;
   }
 }
 
-.chatBackBtn {
-  background: none;
-  border: none;
-  cursor: pointer;
-  color: var(--text-secondary);
-  padding: 0;
-  margin: 0 calc(-1 * var(--space-1)) 0 0;
+.chatBack {
   flex-shrink: 0;
+  margin: 0 calc(-1 * var(--space-1)) 0 0;
 }
 
 // Status views (loading + error)
@@ -549,6 +652,29 @@
 .statusText {
   color: var(--text-muted);
   font-size: var(--font-size-sm);
+  text-align: center;
+  max-width: 480px;
+}
+
+// Heading above statusText (e.g. paused auto-responder on the login view)
+.statusTitle {
+  margin-bottom: calc(-1 * var(--space-2));
+  color: var(--text-primary);
+  font-size: var(--font-size-base);
+  font-weight: var(--font-semibold);
+  text-align: center;
+}
+// What actually went wrong with the last login (real error text / redirect loop)
+.statusReason {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  max-width: 480px;
+  border: 1px solid var(--warning-border);
+  border-radius: var(--radius-md);
+  background: var(--warning-bg);
+  color: var(--text-primary);
+  font-size: var(--font-size-sm);
+  text-align: center;
 }
 
 .statusCenterRow {
@@ -567,20 +693,69 @@
 }
 
 
-// Browserless info banner (bot running, API still works)
+// Info strip above the card: browserless banner (bot running, API still works) and the „not retrievable“ notice
+.browserlessBanner,
+.blockedNotice {
+  margin: 0 0 var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  background: var(--accent-subtle);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-xl);
+  font-size: var(--font-size-xs);
+  color: var(--text-secondary);
+  line-height: var(--leading-relaxed);
+}
+
 .browserlessBanner {
   display: flex;
   align-items: center;
   gap: var(--space-3);
-  padding: var(--space-3) var(--space-4);
-  background: var(--accent-subtle);
-  border-bottom: 1px solid var(--border-color);
-  font-size: var(--font-size-xs);
-  color: var(--text-secondary);
-  line-height: var(--leading-relaxed);
 
   svg {
     flex-shrink: 0;
     color: var(--accent);
   }
+}
+
+// Nachrichten blocked by a busy browser or a refusal
+.blockedPage {
+  display: flex;
+  justify-content: center;
+  padding: var(--space-10);
+}
+
+.blockedNotice {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.blockedTitle {
+  color: var(--text-primary);
+  font-weight: var(--font-semibold);
+}
+
+.blockedActions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-2);
+}
+
+.blockedActionsStart {
+  justify-content: flex-start;
+}
+
+// Touch target: 44 px high on phones
+@media (max-width: 767px) {
+  .blockedButton {
+    min-height: var(--space-11);
+  }
+}
+
+// Responder protection banner wrapper (empty when nothing to report)
+.protectionBanner {
+  margin: 0 0 var(--space-3);
+
+  &:empty { display: none; }
 }

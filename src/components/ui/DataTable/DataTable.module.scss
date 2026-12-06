@@ -1,0 +1,220 @@
+@use '../../../styles/mixins' as *;
+
+/* The one table look of the app: card, uppercase head, 13px body, hairline rows, action column */
+
+.card {
+  position: relative;
+  background-color: var(--bg-elevated);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card-rest);
+  overflow: hidden;
+}
+
+/* Table inside another card: keeps the outline, drops fill and shadow */
+.cardBare {
+  background-color: transparent;
+  box-shadow: none;
+}
+
+.scroll {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* Scroll shadows: shown while content is hidden to that side, next to the sticky column */
+.shadowLeft,
+.shadowRight {
+  position: absolute;
+  top: 0;
+  height: 100%;
+  width: var(--space-3);
+  pointer-events: none;
+  z-index: var(--z-local-4);
+}
+
+.shadowLeft {
+  left: var(--shadow-offset);
+  background: linear-gradient(to right, var(--overlay-faint), transparent);
+}
+
+.shadowRight {
+  right: var(--shadow-offset);
+  background: linear-gradient(to left, var(--overlay-faint), transparent);
+}
+
+:global([data-theme="dark"]) .shadowLeft {
+  background: linear-gradient(to right, var(--overlay-soft), transparent);
+}
+
+:global([data-theme="dark"]) .shadowRight {
+  background: linear-gradient(to left, var(--overlay-soft), transparent);
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+.th {
+  padding: var(--space-3) clamp(var(--space-2), 2vw, var(--space-5));
+  text-align: left;
+  font-size: var(--font-size-xs-plus);
+  font-weight: var(--font-bold);
+  letter-spacing: var(--tracking-normal);
+  text-transform: uppercase;
+  color: var(--text-muted);
+  background-color: var(--bg-secondary);
+  border-bottom: 1px solid var(--border-color);
+  white-space: nowrap;
+
+  /* Phones: two-word headers („ERSTELLT VON“) wrap instead of running past their column */
+  @media (max-width: 560px) {
+    white-space: normal;
+  }
+}
+
+.tr {
+  border-bottom: 1px solid var(--border-color);
+  transition: background-color var(--transition-fast);
+
+  &:last-child {
+    border-bottom: none;
+  }
+}
+
+.trHover:hover {
+  background-color: var(--bg-secondary);
+}
+
+.trClickable {
+  cursor: pointer;
+}
+
+.td {
+  padding: var(--space-3-5) clamp(var(--space-2), 2vw, var(--space-5));
+  font-size: var(--font-size-sm-minus);
+  color: var(--text-secondary);
+  vertical-align: middle;
+}
+
+.tdStrong {
+  font-weight: var(--font-semibold);
+  color: var(--text-primary);
+}
+
+.tdMono {
+  font-family: var(--font-mono);
+}
+
+.tdFlush {
+  padding: 0;
+}
+
+.truncate {
+  @include truncate;
+}
+
+.nowrap {
+  white-space: nowrap;
+}
+
+.alignCenter {
+  text-align: center;
+}
+
+.alignEnd {
+  text-align: right;
+}
+
+/* Fits the uppercase „AKTION“ head and the ⋮ button; cell content may widen it (fixed layouts keep it) */
+.thActions,
+.tdActions {
+  width: var(--table-actions-width);
+  text-align: center;
+}
+
+.tdActions {
+  position: relative;
+}
+
+.actionsWrap {
+  position: relative;
+  display: inline-block;
+}
+
+/* Sticky columns: opaque so scrolled content never bleeds through. The action column (end) sticks at every
+   width; a sticky first column (start) only from 768px, on phones it would eat the scroll area. */
+.sticky {
+  background-color: var(--bg-elevated);
+}
+
+.th.sticky {
+  background-color: var(--bg-secondary);
+}
+
+.tr:hover .td.sticky {
+  background-color: var(--bg-secondary);
+  background-image: none;
+}
+
+.stickyEnd {
+  position: sticky;
+  right: 0;
+  z-index: var(--z-local-1);
+}
+
+.th.stickyEnd {
+  z-index: var(--z-local-3);
+}
+
+.stickyStart {
+  position: relative;
+  left: 0;
+}
+
+@media (min-width: 768px) {
+  .stickyStart {
+    position: sticky;
+    z-index: var(--z-local-1);
+  }
+
+  .th.stickyStart {
+    z-index: var(--z-local-3);
+  }
+}
+
+.empty {
+  padding: var(--space-6);
+  text-align: center;
+  font-size: var(--font-size-sm);
+  color: var(--text-muted);
+}
+
+@media (max-width: 767px) {
+  .table colgroup {
+    display: none;
+  }
+
+  .hideNarrow {
+    display: none;
+  }
+
+  .th,
+  .td {
+    padding: var(--space-3);
+  }
+
+  .tdFlush {
+    padding: 0;
+  }
+
+  /* 64px: the uppercase „AKTION“ head fits beside the ⋮ button */
+  .thActions,
+  .tdActions {
+    width: var(--space-16);
+    padding-inline: var(--space-1);
+  }
+}

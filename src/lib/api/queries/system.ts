@@ -1,7 +1,5 @@
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api/client';
-import type { SetupData } from '@/types/bot';
-import type { AuthResponse } from '@/types/auth';
 import type { AiModelOption } from '@/app/api/system/ai-models/route';
 
 interface HealthResponse {
@@ -14,23 +12,11 @@ interface HealthResponse {
   ai_configured?: boolean;
 }
 
-interface CategoriesResponse {
-  categories: { id: string; name: string }[];
-}
-
 export function useHealth() {
   return useQuery<HealthResponse>({
     queryKey: ['health'],
     queryFn: () => api.get('/api/system/health'),
     retry: false,
-  });
-}
-
-export function useCategories() {
-  return useQuery<CategoriesResponse>({
-    queryKey: ['categories'],
-    queryFn: () => api.get('/api/system/categories'),
-    staleTime: Infinity,
   });
 }
 
@@ -48,12 +34,5 @@ export function useAiModels(enabled = true) {
     staleTime: 60 * 60 * 1000, // models change rarely
     retry: false,
     enabled,
-  });
-}
-
-export function useSetup() {
-  return useMutation({
-    mutationFn: (data: SetupData) =>
-      api.post<AuthResponse & { status: string }>('/api/system/setup', data),
   });
 }

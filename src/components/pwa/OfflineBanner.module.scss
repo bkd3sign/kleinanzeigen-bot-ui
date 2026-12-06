@@ -1,0 +1,25 @@
+// The offline bar sits above the header in the page flow and shifts everything below down while it shows (AppShell).
+// It owns the notch inset as the topmost element in the installed app; the header drops its own --safe-top
+// while html[data-offline] is set.
+.banner {
+  display: flex;
+  justify-content: center;
+  padding-top: var(--safe-top);
+  background: var(--bg-elevated);
+  border-bottom: 1px solid var(--border-color);
+}
+
+.link {
+  display: flex;
+  align-items: center;
+  min-height: var(--space-11);
+  padding: 0 var(--space-4);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-medium);
+  color: var(--text-warning);
+  text-decoration: none;
+
+  &:hover {
+    text-decoration: underline;
+  }
+}

@@ -19,10 +19,9 @@ describe('jobStatusLabel', () => {
     expect(jobStatusLabel('queued')).toBe('queued');
   });
 
-  it('shows the retry time for a queued job waiting out a delayed retry', () => {
+  it('shows the retry time (24-hour, whatever the device locale) for a queued job waiting out a delayed retry', () => {
     const at = new Date(); at.setHours(7, 5, 0, 0);
-    const hhmm = at.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-    expect(jobStatusLabel('queued', undefined, at.toISOString())).toBe(`retry at ${hhmm}`);
+    expect(jobStatusLabel('queued', undefined, at.toISOString())).toBe('retry at 07:05');
     // A live queue position takes precedence over the retry hint.
     expect(jobStatusLabel('queued', 1, at.toISOString())).toBe('queued (#1)');
     // Invalid/absent retryAt falls back to plain "queued".
@@ -53,8 +52,7 @@ describe('jobStatusShortLabel', () => {
 
   it('shows a compact retry time for a queued job in the delayed-retry wait', () => {
     const at = new Date(); at.setHours(7, 5, 0, 0);
-    const hhmm = at.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-    expect(jobStatusShortLabel('queued', undefined, at.toISOString())).toBe(`retry ${hhmm}`);
+    expect(jobStatusShortLabel('queued', undefined, at.toISOString())).toBe('retry 07:05');
     expect(jobStatusShortLabel('queued', 2, at.toISOString())).toBe('#2');
   });
 });

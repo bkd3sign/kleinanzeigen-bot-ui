@@ -1,0 +1,81 @@
+@use '../../../styles/mixins' as *;
+
+.check {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  padding: 0;
+  color: transparent;
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: none;
+    box-shadow: var(--shadow-accent);
+  }
+}
+
+/* Quiet outlined box, accent fill when checked */
+.box {
+  @include check-box;
+
+  /* 44px hit area without growing the box */
+  &::after {
+    content: '';
+    position: absolute;
+    inset: calc(-1 * var(--space-3-5));
+  }
+
+  @media (hover: hover) {
+    &:hover {
+      border-color: var(--accent);
+    }
+  }
+}
+
+/* White-ringed disc on a photo */
+.photo {
+  width: var(--space-5);
+  height: var(--space-5);
+  border: 1px solid var(--on-overlay);
+  border-radius: var(--radius-circle);
+  background: var(--overlay-soft);
+  backdrop-filter: blur(var(--blur-sm));
+  transition: opacity var(--transition-fast), transform var(--transition-fast), background var(--transition-fast), border-color var(--transition-fast);
+
+  &::after {
+    content: '';
+    position: absolute;
+    inset: calc(-1 * var(--space-3));
+  }
+
+  @media (hover: hover) {
+    &:hover {
+      color: var(--on-overlay);
+    }
+  }
+
+  /* Phone list card: the check sits on the card surface, not on the photo */
+  @media (max-width: 560px) {
+    border-color: var(--border-color-hover);
+    background: transparent;
+    backdrop-filter: none;
+
+    @media (hover: hover) {
+      &:hover {
+        color: var(--text-muted);
+      }
+    }
+  }
+}
+
+.on {
+  @include check-box-on;
+}
+
+@media (hover: hover) {
+  .on:hover {
+    @include check-box-on;
+  }
+}

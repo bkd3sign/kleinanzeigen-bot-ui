@@ -4,6 +4,7 @@ import os from 'os';
 import { execFileSync } from 'child_process';
 import yaml from 'js-yaml';
 import type { SetupData } from '@/types/bot';
+import { writePrivateFileSync } from '@/lib/security/private-file';
 
 // Default AI configuration — written to server config.yaml during setup.
 // Users can customize prompts directly in the config file after setup.
@@ -11,16 +12,14 @@ export const AI_DEFAULTS = {
   base_url: 'https://openrouter.ai/api/v1',
   model: 'openai/gpt-4.1-nano',
   model_vision: 'openai/gpt-4.1-mini',
-  prompt: 'Du bist ein Kleinanzeigen-Texter. Erstelle eine Anzeige mit Titel, Beschreibung, Highlights und technischen Daten. Antworte NUR mit einem JSON-Objekt: { "title", "description", "category", "price", "price_type", "type", "shipping_type", "shipping_size", "shipping_options", "special_attributes", "price_hint": { "uvp", "market_low", "market_high", "suggestion", "condition_note" } }. Pflicht-Enum-Werte (nur Englisch): type=OFFER|WANTED, price_type=FIXED|NEGOTIABLE|GIVE_AWAY, shipping_type=PICKUP|SHIPPING|NOT_APPLICABLE. Keine deutschen Werte wie Angebot, Gesuch, VHB, Versand, Abholung.',
-  prompt_vision: 'Du bist ein Kleinanzeigen-Texter. Analysiere die Fotos und erstelle eine Anzeige. Beschreibe Artikel, Zustand, Highlights und technische Daten. Antworte NUR mit einem JSON-Objekt: { "title", "description", "category", "price", "price_type", "type", "shipping_type", "shipping_size", "shipping_options", "special_attributes", "price_hint": { "uvp", "market_low", "market_high", "suggestion", "condition_note" } }. Pflicht-Enum-Werte (nur Englisch): type=OFFER|WANTED, price_type=FIXED|NEGOTIABLE|GIVE_AWAY, shipping_type=PICKUP|SHIPPING|NOT_APPLICABLE. Keine deutschen Werte wie Angebot, Gesuch, VHB, Versand, Abholung.',
+  prompt: 'Du bist ein Kleinanzeigen-Texter. Erstelle eine Anzeige mit Titel, Beschreibung, Highlights und technischen Daten. Antworte NUR mit einem JSON-Objekt: { "title", "description", "price", "price_type", "type", "shipping_type", "shipping_size", "shipping_options", "price_hint": { "uvp", "market_low", "market_high", "suggestion", "condition_note" } }. Pflicht-Enum-Werte (nur Englisch): type=OFFER|WANTED, price_type=FIXED|NEGOTIABLE|GIVE_AWAY, shipping_type=PICKUP|SHIPPING|NOT_APPLICABLE. Keine deutschen Werte wie Angebot, Gesuch, VHB, Versand, Abholung.',
+  prompt_vision: 'Du bist ein Kleinanzeigen-Texter. Analysiere die Fotos und erstelle eine Anzeige. Beschreibe Artikel, Zustand, Highlights und technische Daten. Antworte NUR mit einem JSON-Objekt: { "title", "description", "price", "price_type", "type", "shipping_type", "shipping_size", "shipping_options", "price_hint": { "uvp", "market_low", "market_high", "suggestion", "condition_note" } }. Pflicht-Enum-Werte (nur Englisch): type=OFFER|WANTED, price_type=FIXED|NEGOTIABLE|GIVE_AWAY, shipping_type=PICKUP|SHIPPING|NOT_APPLICABLE. Keine deutschen Werte wie Angebot, Gesuch, VHB, Versand, Abholung.',
 };
 
 /**
- * Whether a login value is an environment-variable placeholder that the bot
- * resolves at runtime, e.g. `${KLEINANZEIGEN_BOT_USERNAME}` or
- * `${VAR:-default}`. Such values are managed outside the GUI: they are left
- * untouched in config.yaml and never synced to / validated against the app
- * login (users.yaml). Mirrors the bot's `${VAR}` / `${VAR:-default}` syntax.
+ * Whether a login value is an environment-variable placeholder the bot resolves at runtime (`${VAR}` / `${VAR:-default}`, e.g.
+ * `${KLEINANZEIGEN_BOT_USERNAME}`). Such values are managed outside the GUI: left untouched in config.yaml and never synced to or
+ * validated against the app login (users.yaml).
  */
 export function isEnvPlaceholder(value: string | undefined | null): boolean {
   if (!value) return false;
@@ -89,7 +88,7 @@ export function writeConfig(
     sortKeys: false,
     noCompatMode: true,
   });
-  fs.writeFileSync(configPath, content, 'utf-8');
+  writePrivateFileSync(configPath, content);
 }
 
 // User-specific config keys written to users/<id>/config.yaml in multi-user mode.
@@ -113,7 +112,11 @@ export function readMergedConfig(workspace: string): Record<string, unknown> {
     config = fillMissingDefaults(rootConfig, defaults);
   } else {
     const userConfig = readConfig(workspace);
-    const merged = { ...rootConfig, ...userConfig };
+    // Per-user keys never fall back to the owner's root values (not yet migrated / failed migration)
+    const sharedRoot = Object.fromEntries(
+      Object.entries(rootConfig).filter(([key]) => !USER_CONFIG_KEYS.has(key)),
+    );
+    const merged = { ...sharedRoot, ...userConfig };
     config = fillMissingDefaults(merged, defaults);
   }
 
@@ -131,8 +134,26 @@ export function readMergedConfig(workspace: string): Record<string, unknown> {
 }
 
 /**
- * Write only user-specific keys to the workspace config.
- * Server-wide keys are written to the root config.
+ * Apply updates onto a config. User sections (USER_CONFIG_KEYS) merge one level deep (a partial `{ login: { password } }` keeps
+ * `login.username` / `login.entry_mode`); server sections are replaced, as the Settings page sends them whole. Mutates and returns `config`.
+ */
+function applyConfigUpdates(
+  config: Record<string, unknown>,
+  updates: Record<string, unknown>,
+): Record<string, unknown> {
+  const isSection = (v: unknown) => v !== null && typeof v === 'object' && !Array.isArray(v);
+  for (const [key, value] of Object.entries(updates)) {
+    const existing = config[key];
+    config[key] = USER_CONFIG_KEYS.has(key) && isSection(value) && isSection(existing)
+      ? { ...(existing as Record<string, unknown>), ...(value as Record<string, unknown>) }
+      : value;
+  }
+  return config;
+}
+
+/**
+ * Write config updates: user-specific keys to the workspace config, server-wide
+ * keys to the root config (single-user mode: everything to root).
  */
 export function writeUserConfig(
   workspace: string,
@@ -141,10 +162,7 @@ export function writeUserConfig(
   const botDir = process.env.BOT_DIR || process.cwd();
 
   if (workspace === botDir) {
-    // Single user: everything goes to root
-    const config = readConfig(botDir);
-    Object.assign(config, updates);
-    writeConfig(botDir, config);
+    writeConfig(botDir, applyConfigUpdates(readConfig(botDir), updates));
     return;
   }
 
@@ -160,37 +178,19 @@ export function writeUserConfig(
     }
   }
 
-  // Write user-specific keys to workspace config
   if (Object.keys(userUpdates).length > 0) {
-    const userConfig = readConfig(workspace);
-    for (const [key, value] of Object.entries(userUpdates)) {
-      if (value && typeof value === 'object' && !Array.isArray(value)) {
-        const existing = userConfig[key];
-        if (existing && typeof existing === 'object' && !Array.isArray(existing)) {
-          userConfig[key] = { ...(existing as Record<string, unknown>), ...value };
-        } else {
-          userConfig[key] = value;
-        }
-      } else {
-        userConfig[key] = value;
-      }
-    }
-    writeConfig(workspace, userConfig);
+    writeConfig(workspace, applyConfigUpdates(readConfig(workspace), userUpdates));
   }
 
   // Write server keys to root config (admin only)
   if (Object.keys(serverUpdates).length > 0) {
-    const rootConfig = readConfig(botDir);
-    Object.assign(rootConfig, serverUpdates);
-    writeConfig(botDir, rootConfig);
+    writeConfig(botDir, applyConfigUpdates(readConfig(botDir), serverUpdates));
   }
 }
 
 /**
- * Empty fallback — only used when the bot binary is completely unavailable
- * (e.g. local dev without bot installed). In production the bot is always
- * present and loadBotDefaults() provides the authoritative defaults via
- * `create-config`. No manual maintenance needed here.
+ * Empty fallback, only used when the bot binary is completely unavailable (e.g. local dev without bot installed); otherwise
+ * loadBotDefaults() provides the defaults via `create-config`.
  */
 export const CONFIG_DEFAULTS: Record<string, unknown> = {
   ad_defaults: {
@@ -221,22 +221,15 @@ export const CONFIG_DEFAULTS: Record<string, unknown> = {
  * Populated once per server process via loadBotDefaults().
  */
 let botDefaultsCache: Record<string, unknown> | null = null;
+// Fallback defaults while the bot cannot be asked; retried after BOT_DEFAULTS_RETRY_MS.
+let botDefaultsFallback: { value: Record<string, unknown>; retryAt: number } | null = null;
+const BOT_DEFAULTS_RETRY_MS = 5 * 60 * 1000;
 
 /**
- * Apply product-level default overrides on top of the bot's own defaults.
- *
- * Applying these in the defaults layer makes them the effective default for both
- * the GUI (GET /api/system/config) and the bot (the merged .bot-config.yaml),
- * regardless of bot version — while an explicit user value still wins via
- * fillMissingDefaults (target beats defaults). Non-mutating.
- *
- * Overrides:
- * - `publishing.local_path_renaming.mode` OFF → TEMPLATE_MATCH, so local
- *   folder/file IDs stay in sync with the Kleinanzeigen ID after a republish.
- * - `deleting.after_delete` NONE → DISABLE, so a deleted ad is marked inactive
- *   locally instead of lingering as falsely "online" until the next full
- *   download — keeps the GUI status honest (and lets "activate & delete" of a
- *   reserved ad settle to "Inaktiv").
+ * Apply product-level default overrides on top of the bot's own defaults (non-mutating). They are the effective default for both the GUI
+ * (GET /api/system/config) and the bot (merged .bot-config.yaml); an explicit user value still wins via fillMissingDefaults.
+ * - `publishing.local_path_renaming.mode` OFF → TEMPLATE_MATCH: local folder/file IDs follow the Kleinanzeigen ID after a republish.
+ * - `deleting.after_delete` NONE → DISABLE: a deleted ad is marked inactive locally (a deleted reserved ad settles to "Inaktiv").
  */
 export function applyProductDefaults(defaults: Record<string, unknown>): Record<string, unknown> {
   const publishing = { ...((defaults.publishing as Record<string, unknown>) ?? {}) };
@@ -249,18 +242,17 @@ export function applyProductDefaults(defaults: Record<string, unknown>): Record<
 }
 
 /**
- * Ask the bot itself for its current defaults by running `create-config` into a
- * temporary directory.  This way our defaults automatically stay in sync when
- * the bot binary is updated — no manual maintenance required.
- *
- * Falls back to the hardcoded CONFIG_DEFAULTS when the bot binary is not
- * available (local dev without the bot installed, CI, etc.).
+ * Ask the bot itself for its current defaults by running `create-config` into a temporary directory, so defaults follow the installed bot.
+ * Falls back to the hardcoded CONFIG_DEFAULTS when the bot binary is not available (local dev without the bot, CI).
  */
 export function loadBotDefaults(): Record<string, unknown> {
   if (botDefaultsCache) return botDefaultsCache;
+  // The hardcoded fallback is reused for a while, so a missing bot does not stall every request.
+  if (botDefaultsFallback && Date.now() < botDefaultsFallback.retryAt) return botDefaultsFallback.value;
 
+  let tmpDir: string | null = null;
   try {
-    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bot-defaults-'));
+    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bot-defaults-'));
     const tmpConfig = path.join(tmpDir, 'config.yaml');
     const botCmd = process.env.BOT_CMD ?? 'kleinanzeigen-bot';
 
@@ -272,14 +264,15 @@ export function loadBotDefaults(): Record<string, unknown> {
 
     const content = fs.readFileSync(tmpConfig, 'utf-8');
     const parsed = (yaml.load(content) as Record<string, unknown>) ?? {};
-    fs.rmSync(tmpDir, { recursive: true, force: true });
-
     botDefaultsCache = applyProductDefaults(parsed);
+    botDefaultsFallback = null;
     return botDefaultsCache;
   } catch {
-    // Bot not installed or create-config failed — use hardcoded fallback
-    botDefaultsCache = applyProductDefaults(CONFIG_DEFAULTS);
-    return botDefaultsCache;
+    // Bot not installed or create-config failed — use the hardcoded fallback, ask the bot again later
+    botDefaultsFallback = { value: applyProductDefaults(CONFIG_DEFAULTS), retryAt: Date.now() + BOT_DEFAULTS_RETRY_MS };
+    return botDefaultsFallback.value;
+  } finally {
+    if (tmpDir) fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 }
 
@@ -337,12 +330,8 @@ export function buildConfig(data: SetupData): Record<string, unknown> {
 }
 
 /**
- * Build the server-wide config.yaml from setup data.
- * Contains shared settings: ai, browser, download, publishing, etc.
- * Written to BOT_DIR root, not the user workspace.
- *
- * Preserves existing root config values (e.g. prompts from config.yaml shipped
- * with the deployment) and only overrides setup-specific fields.
+ * Build the server-wide config.yaml (shared settings: ai, browser, download, publishing, …) from setup data, written to BOT_DIR root.
+ * Existing root config values (e.g. prompts shipped with the deployment) are preserved; only setup-specific fields are overridden.
  */
 export function buildServerConfig(data: SetupData): Record<string, unknown> {
   const botDir = process.env.BOT_DIR || process.cwd();

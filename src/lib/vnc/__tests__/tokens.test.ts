@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import { vncToken, writeVncToken, removeVncToken, clearVncToken } from '../tokens';
+import { vncToken, writeVncToken, removeVncToken, clearVncToken, purgeVncTokens } from '../tokens';
 
 let tmpDir: string;
 let origBotDir: string | undefined;
@@ -73,6 +73,35 @@ describe('writeVncToken', () => {
     writeVncToken('perm-test', 5992);
     const file = path.join(tmpDir, '.temp', 'vnc-tokens', 'perm-test');
     expect(fs.statSync(file).mode & 0o777).toBe(0o600);
+  });
+});
+
+describe('stale token purge', () => {
+  it('removes token files of a previous process on the first write only', () => {
+    const dir = path.join(tmpDir, '.temp', 'vnc-tokens');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'stale'), 'stale: 127.0.0.1:5990\n');
+
+    writeVncToken('fresh1', 5990);
+    expect(fs.existsSync(path.join(dir, 'stale'))).toBe(false);
+    expect(fs.existsSync(path.join(dir, 'fresh1'))).toBe(true);
+
+    writeVncToken('fresh2', 5991);
+    expect(fs.existsSync(path.join(dir, 'fresh1'))).toBe(true);
+    expect(fs.existsSync(path.join(dir, 'fresh2'))).toBe(true);
+  });
+
+  it('purgeVncTokens clears stale files before any token is written, and does not repeat', () => {
+    const dir = path.join(tmpDir, '.temp', 'vnc-tokens');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'stale'), 'stale: 127.0.0.1:5990\n');
+
+    purgeVncTokens();
+    expect(fs.existsSync(path.join(dir, 'stale'))).toBe(false);
+
+    writeVncToken('fresh1', 5990);
+    purgeVncTokens();
+    expect(fs.existsSync(path.join(dir, 'fresh1'))).toBe(true);
   });
 });
 

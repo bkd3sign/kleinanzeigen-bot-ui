@@ -1,9 +1,6 @@
 /**
- * VNC slot allocation — per-workspace X display and RFB port assignment.
- *
- * Displays start at :90 (rfbPort 5990) to avoid conflicts with system displays
- * and the messaging CDP port range (9223+). State is persisted on globalThis so
- * it survives Next.js HMR restarts, mirroring the pattern used by jobs.ts.
+ * VNC slot allocation — per-workspace X display and RFB port assignment. Displays start at :90 (rfbPort 5990), clear of system displays and
+ * the messaging CDP port range (9223+). State is persisted on globalThis so it survives Next.js HMR restarts.
  */
 
 export const DISPLAY_START = 90;

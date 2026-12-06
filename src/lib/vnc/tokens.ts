@@ -1,17 +1,13 @@
 /**
- * Websockify token-file map per workspace.
- *
- * Websockify (--token-plugin TokenFile --token-source <dir>) reads one file per
- * token from a directory. Each file must contain exactly one line:
- *   <token>: <host>:<port>
- *
- * This module manages that directory so a single websockify process can route
- * ?token=<workspaceToken> to the correct per-workspace RFB port.
+ * Websockify token-file map per workspace: websockify (--token-plugin TokenFile --token-source <dir>) reads one file per token from a directory,
+ * each holding one line `<token>: <host>:<port>`. This module manages that directory so one websockify process routes
+ * ?token=<workspaceToken> to the per-workspace RFB port.
  */
 
 import path from 'path';
 import fs from 'fs';
 import crypto from 'crypto';
+import { writePrivateFileSync } from '@/lib/security/private-file';
 
 /** Lazy resolver — lets tests override BOT_DIR before the first call. */
 function tokenDir(): string {
@@ -41,12 +37,40 @@ export function vncToken(workspace: string): string {
  * Creates the token directory with restrictive permissions (0o700).
  */
 export function writeVncToken(token: string, rfbPort: number): void {
+  const dir = ensureTokenDir();
+  const content = `${token}: 127.0.0.1:${rfbPort}\n`;
+  writePrivateFileSync(path.join(dir, token), content);
+}
+
+function ensureTokenDir(): string {
   const dir = tokenDir();
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   // Tighten permissions in case the directory pre-existed with looser perms
   fs.chmodSync(dir, 0o700);
-  const content = `${token}: 127.0.0.1:${rfbPort}\n`;
-  fs.writeFileSync(path.join(dir, token), content, { encoding: 'utf8', mode: 0o600 });
+  purgeStaleTokens(dir);
+  return dir;
+}
+
+/**
+ * Delete token files left by a previous process. Call before Xvnc spawns so a stale
+ * token cannot route to a recycled display port. Runs once per dir and process.
+ */
+export function purgeVncTokens(): void {
+  ensureTokenDir();
+}
+
+function purgeStaleTokens(dir: string): void {
+  const gp = globalThis as unknown as { __vncTokenDirsPurged?: Set<string> };
+  const purged = (gp.__vncTokenDirsPurged ??= new Set<string>());
+  if (purged.has(dir)) return;
+  purged.add(dir);
+  for (const name of fs.readdirSync(dir)) {
+    try {
+      fs.unlinkSync(path.join(dir, name));
+    } catch (err: unknown) {
+      if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
+    }
+  }
 }
 
 /**

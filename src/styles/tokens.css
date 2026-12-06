@@ -1,24 +1,43 @@
 /* ==========================================================================
-   Design Tokens - Dark/Light Theme (Papra-inspired)
+   Design Tokens - Dark/Light Theme
    ========================================================================== */
 
 /* --- Dark Theme (default) --- */
 :root,
 [data-theme="dark"] {
+  /* Native controls (select popups, date pickers, scrollbars) follow the theme */
+  color-scheme: dark;
   --bg-primary: #18181a;
   --bg-secondary: #18181a;
   --bg-tertiary: #222224;
   --bg-elevated: #222224;
   --bg-hover: rgba(255, 255, 255, 0.04);
   --bg-active: rgba(255, 255, 255, 0.08);
+  /* Chosen segment / option: a clearly visible grey on the elevated surface */
+  --bg-selected: rgba(255, 255, 255, 0.16);
+  /* Clickable rows in a dialog (ChoiceList): a touch lighter than the elevated dialog */
+  --choice-row-bg: rgba(255, 255, 255, 0.05);
+  --choice-row-hover: rgba(255, 255, 255, 0.09);
+  /* Empty photo box in such a row: darker than the row */
+  --choice-thumb-bg: var(--bg-tertiary);
+  /* Solid „dark“ button (ads filter trigger): in the dark theme the same light grey as a chosen segment */
+  --btn-dark-bg: var(--bg-selected);
+  --btn-dark-text: #fafafa;
+  /* Current tab of the header nav: the light grey of a chosen segment, so it stands off the track */
+  --nav-active-bg: var(--bg-selected);
   --bg-overlay: rgba(0, 0, 0, 0.7);
   --bg-terminal: #0a0a0a;
+  /* Summary pills in card headers („Nur Abholung“, „40239 Düsseldorf“): a step darker than the card */
+  --bg-meta-pill: var(--bg-primary);
+  /* Buyer's chat bubble: a step lighter than the chat card, so it stands off it */
+  --chat-bubble-in-bg: var(--bg-active);
 
-  --accent: #d9ff7a;
-  --accent-hover: #e5ff9e;
-  --accent-muted: rgba(217, 255, 122, 0.1);
-  --accent-subtle: rgba(217, 255, 122, 0.05);
-  --accent-text: #171717;
+  --accent: #ff6a2a;
+  --accent-hover: #ff8450;
+  --accent-muted: rgba(255, 106, 42, 0.12);
+  --accent-subtle: rgba(255, 106, 42, 0.06);
+  --accent-border: rgba(255, 106, 42, 0.3);
+  --accent-text: #ffffff;
 
   --green: #4ade80;
   --green-muted: rgba(74, 222, 128, 0.1);
@@ -43,73 +62,85 @@
   --text-warning: #fbbf24;
   --text-info: #60a5fa;
 
-  --border-color: #262626;
-  --border-color-hover: #3f3f46;
+  /* Dark surfaces sit close together (#18181a / #222224): borders and shadows need more contrast than in light mode
+     to stay visible */
+  --border-color: #323237;
+  --border-color-hover: #4a4a52;
   --border-color-focus: var(--accent);
 
-  --shadow-sm: none;
-  --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.3);
-  --shadow-lg: 0 8px 24px rgba(0, 0, 0, 0.4);
-  --shadow-xl: 0 16px 48px rgba(0, 0, 0, 0.5);
-  --shadow-input: 0 1px 3px rgba(0, 0, 0, 0.2), 0 1px 2px -1px rgba(0, 0, 0, 0.2);
-  --shadow-accent: 0 0 0 2px rgba(217, 255, 122, 0.25);
-
-  --header-bg: rgba(24, 24, 26, 0.85);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.5);
+  --shadow-md: 0 6px 16px rgba(0, 0, 0, 0.6), 0 1px 3px rgba(0, 0, 0, 0.5);
+  --shadow-lg: 0 10px 28px rgba(0, 0, 0, 0.65);
+  --shadow-xl: 0 18px 52px rgba(0, 0, 0, 0.75);
+  --shadow-accent: 0 0 0 2px rgba(255, 106, 42, 0.3);
+  --shadow-card-rest: 0 1px 3px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(0, 0, 0, 0.2);
+  --shadow-card-hover: 0 18px 36px -8px rgba(0, 0, 0, 0.75);
+  --shadow-popover: 0 24px 54px -12px rgba(0, 0, 0, 0.85), 0 8px 20px rgba(0, 0, 0, 0.55);
 }
 
-/* --- Light Theme (inspired by agentskills.so — warm, earthy tones) --- */
+/* --- Light Theme (cool slate surfaces, orange accent) --- */
 [data-theme="light"] {
-  --bg-primary: #faf9f5;
-  --bg-secondary: #faf9f5;
-  --bg-tertiary: #f5f3ed;
-  --bg-elevated: #fdfcf9;
-  --bg-hover: rgba(61, 57, 41, 0.04);
-  --bg-active: rgba(61, 57, 41, 0.08);
-  --bg-overlay: rgba(0, 0, 0, 0.75);
-  --bg-terminal: #141413;
+  color-scheme: light;
+  --bg-primary: #f8f9fb;
+  --bg-secondary: #f8f9fb;
+  --bg-tertiary: #f1f4f8;
+  --bg-elevated: #ffffff;
+  --bg-hover: rgba(15, 23, 42, 0.04);
+  --bg-active: rgba(15, 23, 42, 0.07);
+  --bg-selected: rgba(15, 23, 42, 0.08);
+  --choice-row-bg: var(--bg-elevated);
+  --choice-row-hover: var(--bg-tertiary);
+  --choice-thumb-bg: var(--bg-tertiary);
+  --btn-dark-bg: #14161d;
+  --btn-dark-text: #f1f3f7;
+  --nav-active-bg: var(--bg-elevated);
+  --bg-overlay: rgba(15, 23, 42, 0.6);
+  --bg-terminal: #0f172a;
+  --bg-meta-pill: #e5e9f0;
+  --chat-bubble-in-bg: var(--bg-meta-pill);
 
-  --accent: #c96442;
-  --accent-hover: #b5573a;
-  --accent-muted: rgba(201, 100, 66, 0.1);
-  --accent-subtle: rgba(201, 100, 66, 0.05);
+  --accent: #ff5a1f;
+  --accent-hover: #e04a14;
+  --accent-muted: #fff2eb;
+  --accent-subtle: rgba(255, 90, 31, 0.05);
+  --accent-border: rgba(255, 90, 31, 0.25);
   --accent-text: #ffffff;
 
-  --green: #00a63e;
-  --green-muted: rgba(0, 166, 62, 0.1);
+  --green: #059669;
+  --green-muted: rgba(5, 150, 105, 0.1);
   --blue: #2563eb;
   --blue-muted: rgba(37, 99, 235, 0.08);
-  --red: #dc2626;
-  --red-hover: #b91c1c;
-  --red-muted: rgba(220, 38, 38, 0.08);
-  --yellow: #ca8a04;
-  --yellow-muted: rgba(202, 138, 4, 0.1);
+  --red: #e11d48;
+  --red-hover: #be123c;
+  --red-muted: rgba(225, 29, 72, 0.08);
+  --yellow: #d97706;
+  --yellow-muted: rgba(217, 119, 6, 0.1);
   --orange: #ea580c;
   --orange-hover: color-mix(in srgb, var(--orange), #000 10%);
   --orange-muted: rgba(234, 88, 12, 0.08);
 
-  --text-primary: #141413;
-  --text-secondary: #3d3929;
-  --text-muted: #83827d;
-  --text-inverse: #faf9f5;
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --text-muted: #94a3b8;
+  --text-inverse: #ffffff;
   --text-accent: var(--accent);
-  --text-success: #00a63e;
-  --text-danger: #dc2626;
-  --text-warning: #ca8a04;
+  --text-success: #059669;
+  --text-danger: #e11d48;
+  --text-warning: #d97706;
   --text-info: #2563eb;
 
-  --border-color: #dad9d4;
-  --border-color-hover: #b4b2a7;
+  --border-color: #e4e9f0;
+  --border-color-hover: #cbd5e1;
   --border-color-focus: var(--accent);
 
-  --shadow-sm: 0 1px 2px rgba(20, 20, 19, 0.04);
-  --shadow-md: 0 4px 12px rgba(20, 20, 19, 0.06);
-  --shadow-lg: 0 8px 24px rgba(20, 20, 19, 0.08);
-  --shadow-xl: 0 16px 48px rgba(20, 20, 19, 0.12);
-  --shadow-input: 0 1px 3px rgba(20, 20, 19, 0.08), 0 1px 2px -1px rgba(20, 20, 19, 0.06);
-  --shadow-accent: 0 0 0 2px rgba(201, 100, 66, 0.25);
-
-  --header-bg: rgba(250, 249, 245, 0.85);
-  --select-arrow: %2383827d;
+  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.04);
+  --shadow-md: 0 4px 12px rgba(15, 23, 42, 0.06);
+  --shadow-lg: 0 12px 32px rgba(15, 23, 42, 0.08);
+  --shadow-xl: 0 20px 48px rgba(15, 23, 42, 0.12);
+  --shadow-accent: 0 0 0 3px rgba(255, 90, 31, 0.2);
+  --shadow-card-rest: 0 4px 16px -2px rgba(15, 23, 42, 0.04), 0 1px 3px rgba(15, 23, 42, 0.02);
+  --shadow-card-hover: 0 18px 36px -8px rgba(15, 23, 42, 0.09), 0 4px 12px -2px rgba(15, 23, 42, 0.03);
+  --shadow-popover: 0 24px 54px -12px rgba(15, 23, 42, 0.18), 0 8px 20px rgba(15, 23, 42, 0.05);
 }
 
 /* --- Shared Tokens (theme-independent) --- */
@@ -123,19 +154,24 @@
   --space-1-5: 6px;
   --space-1-75: 7px;
   --space-2: 8px;
+  --space-2-5: 10px;
   --space-3: 12px;
+  --space-3-5: 14px;
   --space-4: 16px;
+  --space-4-5: 18px;
   --space-5: 20px;
   --space-6: 24px;
   --space-7: 28px;
   --space-8: 32px;
+  --space-8-5: 34px;
   --space-9: 36px;
   --space-10: 40px;
   --space-11: 44px;
   --space-12: 48px;
+  --space-16: 64px;
 
   /* Typography */
-  --font-sans: "Inter", "DM Sans", ui-sans-serif, system-ui, -apple-system,
+  --font-sans: "Plus Jakarta Sans", "Inter", ui-sans-serif, system-ui, -apple-system,
     "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --font-mono: "JetBrains Mono", "SF Mono", Monaco,
     Consolas, monospace;
@@ -154,8 +190,12 @@
   --font-size-xl-plus: 1.375rem; /* 22px */
   --font-size-2xl: 1.5rem;    /* 24px */
   --font-size-3xl: 1.875rem;  /* 30px */
+  --font-size-4xl: 2.25rem;   /* 36px */
+  --font-size-metric: 1.75rem; /* 28px — metric tile value */
+  --font-size-display: 2.625rem; /* 42px — page title */
 
   --leading-none: 1;
+  --leading-heading: 1.35;
   --leading-tight: 1.25;
   --leading-snug: 1.4;
   --leading-snug-plus: 1.45;
@@ -169,6 +209,21 @@
   --font-medium: 500;
   --font-semibold: 600;
   --font-bold: 700;
+  --font-extrabold: 800;
+
+  /* Body tracking (Plus Jakarta Sans runs wide) */
+  --tracking-body: -0.015em;
+  --tracking-tight-display: -0.02em;
+  --tracking-display: -0.025em;
+
+  /* Activity heat ramp (one orange hue, light to dark), theme-independent. Steps 1–3 take --heat-ink, 4–5 --on-overlay;
+     every pair is AAA (≥ 7:1, measured: 15.0 / 11.8 / 8.7 / 8.1 / 11.5). */
+  --heat-1: #ffe6dd;
+  --heat-2: #ffc5b1;
+  --heat-3: #ff9c79;
+  --heat-4: #8c3211;
+  --heat-5: #66240c;
+  --heat-ink: #0f172a;
 
   /* Overlays — theme-independent (used over images/dark backgrounds) */
   --on-overlay: #fff;
@@ -198,21 +253,39 @@
   /* Soft border on dark overlays (LogViewer log line separator) */
   --border-overlay-soft: rgba(255, 255, 255, 0.03);
 
-  /* Shadow alpha — for box-shadow on cards */
-  --shadow-card: rgba(0, 0, 0, 0.1);
-
-  /* Status colors on image overlays — theme-independent (85% alpha solids for visibility on photos) */
-  --green-overlay: rgba(34, 197, 94, 0.85);
-  --red-overlay: rgba(239, 68, 68, 0.85);
-  --yellow-overlay: rgba(245, 158, 11, 0.85);
-  --blue-overlay: rgba(59, 130, 246, 0.85);
-  --gray-overlay: rgba(100, 100, 100, 0.85);
-  --purple-overlay: rgba(109, 40, 217, 0.85);
-
   /* MfaBanner — Material amber (theme-independent on purpose, draws attention) */
   --warning-bg: rgba(255, 193, 7, 0.08);
   --warning-border: rgba(255, 193, 7, 0.25);
   --warning-icon: #ffc107;
+  /* Border of a red (danger) banner or bar: the theme's red at 30 % */
+  --red-border: color-mix(in srgb, var(--red) 30%, transparent);
+
+  /* Log terminal window (LogTerminal: logs page, job dialog) — stays dark in both themes */
+  --terminal-bg: #121316;
+  --terminal-bar-bg: #18191d;
+  --terminal-border: #2a2d34;
+  --terminal-bar-border: #26282e;
+  --terminal-text: #d1d5db;
+  --terminal-muted: #9ca3af;
+  --terminal-dim: #71717a;
+  --terminal-line-no: #4b5563;
+  --terminal-info: #34d399;
+  --terminal-warn: #fbbf24;
+  --terminal-error: #f87171;
+  /* Syntax colours of the log terminal (dark in both themes) */
+  --terminal-time: #a78bfa;
+  --terminal-url: #60a5fa;
+  --terminal-url-line: rgba(96, 165, 250, 0.4);
+  --terminal-path: #22d3ee;
+  --terminal-quote: #fcd34d;
+  --terminal-tag: #f472b6;
+  --terminal-number: #fb923c;
+  --terminal-row-hover: rgba(255, 255, 255, 0.03);
+  --terminal-btn-hover: rgba(255, 255, 255, 0.08);
+  --terminal-dot-red: rgba(239, 68, 68, 0.7);
+  --terminal-dot-amber: rgba(245, 158, 11, 0.7);
+  --terminal-dot-green: rgba(16, 185, 129, 0.7);
+  --terminal-shadow: 0 20px 48px -12px rgba(0, 0, 0, 0.55);
 
   /* Purple — theme-independent (reserved badge, AI gradient, status marker) */
   --purple: #8b5cf6;
@@ -237,6 +310,16 @@
   --radius-2xl: 16px;
   --radius-circle: 50%;
   --radius-full: 9999px;
+  /* Shell radii: cards/popovers and inner panels (controls use --radius-lg-plus = 10px) */
+  --radius-card: 20px;
+  --radius-panel: 14px;
+  /* Dashboard cockpit cards */
+  --radius-card-lg: 24px;
+  /* Shared dialog frame */
+  --radius-modal: 28px;
+  /* Modal widths: every dialog, and the wide one (bulk edit) */
+  --modal-width: 540px;
+  --modal-wide-width: 640px;
 
   /* Transitions — bundled with easing */
   --transition-fast: 150ms ease;
@@ -251,8 +334,14 @@
   --duration-base: 250ms;
   --duration-slower: 300ms;
   --duration-slow: 350ms;
+  --duration-slower-plus: 400ms;
   --duration-long: 600ms;
   --duration-longer: 800ms;
+  /* Looping status animations: the regular pulse and the faster live indicator */
+  --duration-pulse: 2s;
+  --duration-pulse-fast: 1.4s;
+  /* Scale of a pressed control (motion-press mixin); reduced motion sets it to 1 */
+  --press-scale: 0.97;
 
   /* Backdrop blur */
   --blur-xs: 3px;
@@ -290,14 +379,291 @@
 
   /* Layout */
   --sidebar-width: 240px;
-  /* hamburger mode (≤560px): 0 vertical padding + 34px content, min-height kicks in → 52px */
-  --header-height: 52px;
-  --content-max-width: 1200px;
+  /* Phones (≤560px): floating pill — 8px gap + 48px pill (6px padding × 2 + 34px buttons + 1px border × 2) */
+  --header-height: 56px;
+  /* Buttons and the nav track in the header pill (≥561px) */
+  --header-control-height: var(--space-10);
+  /* Insets of the installed app under the notch / status bar / home indicator (viewport-fit=cover); all 0 in a browser tab.
+     Every fixed layer and padded edge uses these, never env(safe-area-inset-*) directly. */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  /* Header height plus the top inset; every fixed or sticky element that must start below the header uses this,
+     not --header-height alone. */
+  --header-offset: calc(var(--header-height) + var(--safe-top));
+  /* Page height: minimum of the shell, and the height of pages locked to the screen (AI chat). See the standalone override. */
+  --shell-min-height: 100svh;
+  --screen-height: 100dvh;
+  /* Sticky „Aktion“ column of the ads table (header text + ⋮ button with room to spare) */
+  --table-actions-width: 80px;
+  /* Selection dock: dark in both themes on purpose */
+  --dock-dark-bg: rgba(20, 22, 29, 0.94);
+  --dock-dark-border: rgba(255, 255, 255, 0.12);
+  --dock-dark-divider: rgba(255, 255, 255, 0.12);
+  --dock-dark-text: #f1f3f7;
+  --dock-dark-muted: #8c93a4;
+  --dock-dark-btn-bg: rgba(255, 255, 255, 0.08);
+  --dock-dark-btn-bg-hover: rgba(255, 255, 255, 0.16);
+  --dock-dark-btn-border: rgba(255, 255, 255, 0.06);
+  --dock-dark-btn-text: #d1d5e0;
+  --dock-dark-primary-bg: #ffffff;
+  --dock-dark-primary-bg-hover: #e6e8ee;
+  --dock-dark-primary-text: #12141a;
+  --dock-dark-indicator: #ff7e54;
+  --dock-dark-danger: #ff8a8a;
+  --dock-dark-shadow: 0 24px 50px -10px rgba(0, 0, 0, 0.4), 0 10px 20px -5px rgba(0, 0, 0, 0.25);
+  /* Dark docks (selection dock on /ads, form action dock): control height, label size and vertical padding.
+     Kept below the header pill (56px): 32px controls + 4px padding = a 42px dock */
+  --dock-control-size: var(--space-8);
+  --dock-font-size: var(--font-size-sm-minus);
+  --dock-pad-y: var(--space-1);
+  /* Phone icon buttons: 36px circles inside 4px padding (36 + 8 + border = 46px), so the circles do not fill the
+     dock's full height and it stays below the phone header pill (48px) */
+  --dock-icon-size: var(--space-9);
+  /* Floating docks (ActionDock, /ads selection): fixed gap to the bottom edge (or the tab bar) and their height;
+     the job pill moves above a dock on narrower screens using both */
+  --dock-gap: var(--space-8);
+  --dock-height: calc(var(--dock-control-size) + 2 * var(--dock-pad-y) + 2 * var(--space-px));
+  /* Floating header gap, toolbar row and the iOS tab bar (49px row, 4px above and below, home indicator) */
+  --header-float-top: 14px;
+  --toolbar-height: 42px;
+  /* /ads: space between the stacked blocks (page head, toolbar, filter notice, list); smaller on phones */
+  --list-block-gap: var(--space-8);
+  --tabbar-height: calc(49px + 2 * var(--space-1) + var(--safe-bottom));
+  /* App column incl. its 32px side padding: /ads content and the header pill are 1200px wide */
+  --content-max-width: 1264px;
+  /* Sub-pages (settings, profile, automation, logs, ad and template editor): one narrower centred column
+     (900px next to the 1200px /ads column) */
+  --subpage-max-width: 900px;
+  /* Messages: conversation list and chat side by side need more room than a sub-page */
+  --wide-page-max-width: 1200px;
+  /* Dropdown menus: as wide as the longest entry, never narrower than this */
+  --menu-min-width: 160px;
+  /* Accent/status bar on the left edge of a selected or flagged row (ads table, conversation list) */
+  --selection-bar-width: 2px;
+  /* Emphasis border/outline width (spinners, drop targets, focus outlines); hairlines stay 1px */
+  --border-width-thick: 2px;
+  /* Minimum touch target on phones */
+  --touch-target: 44px;
+  /* Status / legend dots */
+  --dot-size-sm: 6px;
+  --dot-size-md: 7px;
+  --dot-size-lg: 8px;
+  /* Bottom-sheet drag handle */
+  --grabber-width: 36px;
+  --grabber-height: 5px;
+  /* Photo edge of the compact ad card (grid tile and list card on phones) */
+  --card-thumb-size: 96px;
+  /* Avatar of a conversation row (messages list) and the inset of its phone hairline */
+  --conv-avatar-size: 48px;
+  /* Bottom space the floating job pill covers; usePillClearance sets it on <html> while the pill is shown. */
+  --pill-clearance: 0px;
+  /* Fixed chrome at the bottom edge (the phone tab bar while it is shown, see MobileTabBar); --bottom-inset is what
+     every bottom-fixed layer keeps clear: the home indicator or the tab bar, whichever is taller. */
+  --bottom-chrome: 0px;
+  --bottom-inset: max(var(--safe-bottom), var(--bottom-chrome));
+
+  /* Form control height and font size: 44px touch target on mobile, compact on desktop; 14px text on desktop, 15px on
+     phones (the viewport's maximumScale 1 stops iOS from zooming into fields). Do not hardcode either. */
+  --control-height: 42px; /* Field height (10px padding + 20px line + borders), off the 4px scale on purpose */
+  --control-font-size: var(--font-size-sm);
+  /* Form fields: subtle fill inside white cards, 1px accent ring on focus */
+  --bg-field: var(--bg-primary);
+  --ring-accent: 0 0 0 1px var(--accent);
+  /* Invalid field: soft red ring around the control */
+  --ring-error: 0 0 0 3px var(--red-muted);
+
+  /* Opacity steps (disabled, dimmed, faded states) */
+  --opacity-faded: 0.4;
+  --opacity-disabled: 0.5;
+  --opacity-soft: 0.55;
+  --opacity-medium: 0.6;
+  --opacity-strong: 0.7;
+  --opacity-subtle: 0.75;
+  --opacity-high: 0.8;
+  --opacity-near: 0.92;
+
+  /* Ring widths (box-shadow `0 0 0 <width> <colour>`) and glow blur (`0 0 <size> <colour>`) */
+  --ring-width-sm: 1px;
+  --ring-width-md: 2px;
+  --glow-size-sm: 10px;
+
+  /* Border widths besides the 1px hairline and --border-width-thick (2px) */
+  --border-width-hairline: 0.5px;
+  --border-width-medium: 1.5px;
+  --border-width-heavy: 3px;
+  --border-width-frame: 4px;
+
+  /* Named layers below the shared z scale */
+  --z-tabbar: 190; /* sticky − 10 */
+  --z-header-under: 198; /* sticky − 2 */
+  --z-header: 199; /* sticky − 1 */
+  --z-job-pill: 350; /* modal − 50 */
+  --z-bulk-actions: 360; /* modal − 40 */
+
+  /* Longer animation durations and entrance stagger delays */
+  --duration-intro: 500ms;
+  --duration-reveal: 1200ms;
+  --duration-spin: 1s;
+  --duration-float: 3s;
+  /* Reduced motion: effectively instant, but animation/transition events still fire */
+  --duration-reduced: 0.01ms;
+  --stagger-1: 100ms;
+  --stagger-2: 160ms;
+  --stagger-3: 220ms;
+
+  /* Fixed line heights and tracking/size helpers */
+  --leading-label: 14px; /* tab bar label */
+  --leading-collapse: 0; /* icon-only buttons: no extra line box */
+  --tracking-heading: -0.01em;
+  --font-size-code: 0.85em; /* inline code relative to its text */
+  --scrollbar-size: 6px;
+
+  /* Extra spacing steps (page bottom clearance for the dock) */
+  --space-22: 88px;
+  --space-40: 160px;
+
+  /* Icon sizes (square svg/box) */
+  --icon-2xs: 10px;
+  --icon-xs: 14px;
+  --icon-sm-plus: 15px;
+  --icon-sm: 16px;
+  --icon-md: 18px;
+  --icon-lg: 20px;
+  --icon-xl: 24px;
+
+  /* Fixed tile / avatar / spinner sizes and repeated widths. Use only where the meaning matches; 36px is --space-9,
+     44px is --touch-target. */
+  --size-5: 5px;
+  --size-9: 9px;
+  --size-12: 12px;
+  --size-32: 32px;
+  --size-56: 56px;
+  --size-64: 64px;
+  --size-72: 72px;
+  --size-88: 88px;
+  --size-104: 104px;
+  --size-120: 120px;
+  --size-140: 140px;
+  --size-200: 200px;
+  --size-300: 300px;
+  --size-360: 360px;
+  --size-420: 420px;
+  --size-560: 560px;
 }
 
-/* Icon-only and full nav (≥561px): 16px padding × 2 + 32px button (6px pad + 1px border + 18px icon + 1px border + 6px pad) = 64px */
+/* ≥561px: floating pill header — 14px gap + 64px pill */
 @media (min-width: 561px) {
   :root {
-    --header-height: 64px;
+    --header-height: 78px;
+  }
+}
+
+/* Installed iOS app (html[data-standalone], set before the first paint): svh/dvh come up short by the status bar on
+   launch, and iOS only corrects that once the page is taller than the short value. vh is the full screen there, so a
+   short page still reaches the bottom edge and takes the fixed tab bar with it. */
+:root[data-standalone='true'] {
+  --shell-min-height: 100vh;
+  --screen-height: 100vh;
+}
+
+/* Phones with the tab bar mounted (html[data-tabbar]): bottom-fixed layers sit above it */
+@media (max-width: 560px) {
+  :root[data-tabbar='true'] {
+    --bottom-chrome: var(--tabbar-height);
+  }
+}
+
+/* Full-width docks (≤720px): 8px above the tab bar or the edge */
+@media (max-width: 720px) {
+  :root {
+    --dock-gap: var(--space-2);
+  }
+}
+
+/* Phone docks: icon buttons inside the regular vertical padding */
+@media (max-width: 560px) {
+  :root {
+    --dock-height: calc(var(--dock-icon-size) + 2 * var(--dock-pad-y) + 2 * var(--space-px));
+  }
+}
+
+/* Mobile (the app's ≤767px breakpoint): 44px touch targets */
+@media (max-width: 767px) {
+  :root {
+    --control-height: var(--space-11);
+  }
+}
+
+/* Button heights (visual): phones get slimmer buttons, the 44px tap area comes from a ::before hit area */
+:root {
+  --btn-height: 42px;
+  --btn-height-sm: var(--space-8);
+}
+
+@media (max-width: 560px) {
+  :root {
+    --btn-height: var(--space-9);
+  }
+}
+
+/* Card inner spacing used by the shared primitives (Section, MetricTile, EmptyState):
+   roomy on desktop, compact on phones */
+:root {
+  --card-pad-x: var(--space-6);
+  --card-pad-y: var(--space-5);
+  --card-gap: var(--space-4);
+  /* Gap between the field groups inside an ad-form card: 16px on every width (phones set it, their card gap is smaller) */
+  --form-gap: var(--card-gap);
+  --tile-pad: var(--space-4);
+  /* Dashboard cards (Panel, KPI tiles): inner padding, and the gap between the cards of the cockpit grid */
+  --panel-pad: clamp(var(--space-5), 3vw, var(--space-6));
+  --cockpit-gap: var(--space-5);
+  /* Extra room between a section heading (title + description) and the controls or content under it */
+  --section-head-gap: var(--space-3);
+  --empty-pad-y: var(--space-16);
+  --empty-gap: var(--space-6);
+  /* Choice rows in dialogs (ChoiceList): tighter than section cards, same on every width */
+  --choice-pad-x: var(--space-4);
+  --choice-pad-y: var(--space-3);
+  --choice-gap: var(--space-3);
+  /* Long row lists in a dialog scroll inside this height (about five rows), so the dialog stays compact */
+  --choice-scroll-max-height: min(360px, 50vh);
+  /* Photos in a chat bubble (KI chat): square tile, shrinks on narrow screens; three tiles are the bubble's widest */
+  --chat-photo-size: min(160px, 26vw);
+  --chat-photos-max: calc(3 * var(--chat-photo-size) + 2 * var(--space-2));
+}
+
+@media (max-width: 767px) {
+  :root {
+    --card-pad-x: var(--space-4);
+    --card-pad-y: var(--space-3);
+    --card-gap: var(--space-3);
+    --tile-pad: var(--space-3);
+    --empty-pad-y: var(--space-8);
+    --empty-gap: var(--space-4);
+  }
+}
+
+/* Phones (≤560px): iOS-like density, the one place that shrinks type and spacing there. Body 15px, secondary 13px,
+   captions 12px (existing font tokens re-mapped); card spacing one step smaller. ≥561px is untouched. */
+@media (max-width: 560px) {
+  :root {
+    --font-size-base: 0.9375rem; /* 15px body */
+    --font-size-sm: 0.8125rem; /* 13px secondary */
+    --font-size-xs-plus: 0.75rem; /* 12px caption */
+    --control-font-size: var(--font-size-base);
+
+    --card-pad-x: var(--space-3-5);
+    --card-pad-y: var(--space-2-5);
+    --card-gap: var(--space-2-5);
+    --tile-pad: var(--space-2-5);
+    --cockpit-gap: var(--space-4);
+    --empty-pad-y: var(--space-7);
+    --empty-gap: var(--space-3-5);
+    --choice-pad-y: var(--space-2-5);
+    --form-gap: var(--space-4);
+    --list-block-gap: var(--space-6);
   }
 }

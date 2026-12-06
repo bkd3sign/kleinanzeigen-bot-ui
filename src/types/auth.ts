@@ -11,23 +11,6 @@ export interface UserWithPassword extends User {
   created_at: string;
 }
 
-export interface LoginRequest {
-  email: string;
-  password: string;
-}
-
-export interface RegisterRequest {
-  email: string;
-  password: string;
-  display_name?: string;
-  invite_token: string;
-}
-
-export interface ProfileUpdate {
-  display_name?: string;
-  password?: string;
-}
-
 export interface AuthResponse {
   token: string;
   user: User;

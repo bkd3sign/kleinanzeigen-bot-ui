@@ -1,22 +1,21 @@
 import { handleApiError } from '@/lib/api/error-handler';
 import { NextRequest, NextResponse } from 'next/server';
 import { getCurrentUser } from '@/lib/auth/middleware';
-import { startVncLogin, stopVncLogin, getVncSession, isVncLoggedIn, touchVncWindow, isVncWindowIdle } from '@/lib/vnc/lifecycle';
+import { startVncLogin, stopVncLogin, getVncSession, getVncKioskPort, isVncLoggedIn, touchVncWindow, shouldReapVncSession } from '@/lib/vnc/lifecycle';
 import { insertTextIntoBrowser } from '@/lib/browser/cdp';
-import { isWorkspaceJobRunning, isWorkspaceLoginRequired } from '@/lib/bot/jobs';
+import { clearLoginLoop, getLoginLoop } from '@/lib/vnc/loop-state';
+import { isWorkspaceJobRunning, isWorkspaceLoginRequired, runningJobCdpPort } from '@/lib/bot/jobs';
 import { readMergedConfig } from '@/lib/yaml/config';
-import { resolveBrowserMode, isVncAttachMode } from '@/lib/bot/browser-mode';
+import { resolveBrowserMode, runsOnVncDisplay } from '@/lib/bot/browser-mode';
 
 const MAX_PASTE_LENGTH = 4096;
-// Auto-stop a session whose login window has been closed this long with no attached job.
-const VNC_IDLE_MS = 10 * 60 * 1000;
 
 // Start a VNC login session for the authenticated user's workspace
 export async function POST(request: NextRequest) {
   try {
     const user = await getCurrentUser(request);
     if (!user) {
-      return NextResponse.json({ detail: 'Authentication required' }, { status: 401 });
+      return NextResponse.json({ detail: 'Anmeldung erforderlich' }, { status: 401 });
     }
 
     const session = await startVncLogin(user.workspace);
@@ -31,11 +30,11 @@ export async function GET(request: NextRequest) {
   try {
     const user = await getCurrentUser(request);
     if (!user) {
-      return NextResponse.json({ detail: 'Authentication required' }, { status: 401 });
+      return NextResponse.json({ detail: 'Anmeldung erforderlich' }, { status: 401 });
     }
 
     // jobRunning tells the client to treat an open window as a read-only viewer:
-    // the bot is attached to this browser (visible mode), so it must not be torn down.
+    // the bot's own visible browser runs on this display, so it must not be torn down.
     const jobRunning = isWorkspaceJobRunning(user.workspace);
 
     // Client heartbeat: ?open=1 means the login window is currently open → keep alive.
@@ -45,15 +44,12 @@ export async function GET(request: NextRequest) {
     // Browser mode drives where "Chrome öffnen" controls appear:
     // headless → nowhere; auto → only on login-required; visible → always.
     const mode = resolveBrowserMode(readMergedConfig(user.workspace));
-    // attachMode is the single source of truth for "the bot runs IN this VNC browser"
+    // visibleOnDisplay is the single source of truth for "visible runs happen on this display"
     // (visible + no native display). The client must NOT recompute it from mode alone —
     // it can't see hasNativeDisplay() — so it drives the auto-close teardown guard from this.
-    const attachMode = isVncAttachMode(mode);
-    // Idle reap — but NOT in visible/attach mode: there the browser stays open on purpose so
-    // the session stays warm (same Chromium instance + fingerprint → KA accepts it, no
-    // re-login, instant attach). AUTO/headless reap after the login window is idle to free
-    // the ~1 GB Chromium when it's no longer needed.
-    if (!attachMode && !jobRunning && isVncWindowIdle(user.workspace, VNC_IDLE_MS)) {
+    const visibleOnDisplay = runsOnVncDisplay(mode);
+    // Idle reap (same rule as the background reaper): skipped in visible mode; AUTO/headless close the kiosk once idle.
+    if (await shouldReapVncSession(user.workspace)) {
       await stopVncLogin(user.workspace);
     }
     // loginRequired drives the auto-mode section: show it only while a login is pending.
@@ -61,25 +57,29 @@ export async function GET(request: NextRequest) {
     const session = getVncSession(user.workspace);
     if (session) {
       const loggedIn = await isVncLoggedIn(user.workspace);
-      return NextResponse.json({ status: session.status, token: session.token, loggedIn, jobRunning, mode, attachMode, loginRequired });
+      // A successful login ends the loop report: nothing left to explain.
+      if (loggedIn) clearLoginLoop(user.workspace);
+      return NextResponse.json({ status: session.status, token: session.token, loggedIn, jobRunning, mode, visibleOnDisplay, loginRequired, loginLoop: getLoginLoop(user.workspace) });
     }
-    return NextResponse.json({ status: 'none', loggedIn: false, jobRunning, mode, attachMode, loginRequired });
+    return NextResponse.json({ status: 'none', loggedIn: false, jobRunning, mode, visibleOnDisplay, loginRequired, loginLoop: getLoginLoop(user.workspace) });
   } catch (error) {
     return handleApiError(error);
   }
 }
 
-// Paste text into the focused field of the workspace's VNC browser via CDP.
+// Paste text into the focused field of the browser on the workspace's VNC display via CDP: the
+// kiosk (login) browser, or the bot's own browser during a visible run (e.g. an SMS code).
 // The clipboard is read client-side and forwarded here — it never reaches KA directly.
 export async function PUT(request: NextRequest) {
   try {
     const user = await getCurrentUser(request);
     if (!user) {
-      return NextResponse.json({ detail: 'Authentication required' }, { status: 401 });
+      return NextResponse.json({ detail: 'Anmeldung erforderlich' }, { status: 401 });
     }
 
     const session = getVncSession(user.workspace);
-    if (!session || session.status !== 'ready') {
+    const port = getVncKioskPort(user.workspace) ?? runningJobCdpPort(user.workspace);
+    if (!session || session.status !== 'ready' || port === undefined) {
       return NextResponse.json({ detail: 'Keine aktive VNC-Sitzung.' }, { status: 409 });
     }
 
@@ -92,7 +92,7 @@ export async function PUT(request: NextRequest) {
       return NextResponse.json({ detail: 'Text zu lang.' }, { status: 400 });
     }
 
-    await insertTextIntoBrowser(session.cdpPort, text);
+    await insertTextIntoBrowser(port, text);
     return NextResponse.json({ ok: true });
   } catch (error) {
     return handleApiError(error);
@@ -104,10 +104,10 @@ export async function DELETE(request: NextRequest) {
   try {
     const user = await getCurrentUser(request);
     if (!user) {
-      return NextResponse.json({ detail: 'Authentication required' }, { status: 401 });
+      return NextResponse.json({ detail: 'Anmeldung erforderlich' }, { status: 401 });
     }
 
-    // Guard: never tear down while a bot job is attached to this browser (visible mode).
+    // Guard: never tear down while a bot job runs (or waits at a login wall) on this display.
     // Closing the viewer window then only hides it; the session lives until the job ends.
     if (isWorkspaceJobRunning(user.workspace)) {
       return NextResponse.json({ ok: true, skipped: 'job-running' });

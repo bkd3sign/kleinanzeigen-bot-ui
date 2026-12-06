@@ -1,40 +1,36 @@
 import { describe, it, expect } from 'vitest';
-import type { CatAttrsData } from '@/lib/ads/normalize-attributes';
+import type { Catalog, CatalogOption } from '@/types/catalog';
 import {
   stripAndNormalizeAttrs,
   applyBrandCorpusFallback,
-  resolveKaCategoryId,
-  findCanonical,
 } from '@/lib/ads/resolve-category-attributes';
 
 // Exercises the REAL deterministic pipeline functions shared by the AI generator
 // (/api/ads/generate) and the quick-edit autosuggest (/api/ads/resolve-category).
 // Covers versioned-key extraction (Bug 1), case normalization (Bug 2), brand handling.
 
-type AttrOption = { value: string; text: string };
-
-const colorOptions: AttrOption[] = [
+const colorOptions: CatalogOption[] = [
   { value: 'blau', text: 'Blau' },
   { value: 'schwarz', text: 'Schwarz' },
   { value: 'grau', text: 'Grau' },
 ];
-const conditionOptions: AttrOption[] = [
+const conditionOptions: CatalogOption[] = [
   { value: 'new_with_tag', text: 'Neu mit Etikett' },
   { value: 'like_new', text: 'Sehr Gut' },
   { value: 'ok', text: 'Gut' },
 ];
-const groesseOptions: AttrOption[] = [
+const groesseOptions: CatalogOption[] = [
   { value: 'm', text: 'M' },
   { value: 'l', text: 'L' },
   { value: 'xl', text: 'XL' },
 ];
-const brandOptions: AttrOption[] = [
+const brandOptions: CatalogOption[] = [
   { value: 'jack_jones', text: 'Jack & Jones' },
   { value: 'nike', text: 'Nike' },
   { value: 'sonstige_marken', text: 'Sonstige' },
 ];
 
-const data: CatAttrsData = {
+const data = {
   categories: {
     'kleidung/herren': {
       category_name: 'Herrenbekleidung',
@@ -52,7 +48,7 @@ const data: CatAttrsData = {
     'condition_s__v3': { options: conditionOptions },
     'kleidung_herren.groesse_s': { options: groesseOptions },
   },
-};
+} as unknown as Catalog;
 
 describe('stripAndNormalizeAttrs — key extraction (Bug 1) + casing (Bug 2)', () => {
   it('preserves valid attrs whose SoT ref carries a __v suffix or namespace', () => {
@@ -130,43 +126,5 @@ describe('applyBrandCorpusFallback', () => {
   it('leaves non-brand attributes untouched', () => {
     const result = applyBrandCorpusFallback({ color_s: 'blau' }, 'kleidung/herren', data, 'irgendein Text');
     expect(result.color_s).toBe('blau');
-  });
-});
-
-describe('resolveKaCategoryId', () => {
-  const valid = new Set(['161/175/kopfhoerer_kopfhoerer', '161/175']);
-
-  it('matches an exact id', () => {
-    expect(resolveKaCategoryId('161/175', 'kopfhoerer_kopfhoerer', valid)).toBe('161/175/kopfhoerer_kopfhoerer');
-  });
-
-  it('fuzzy-matches a prefix slug (KA "kopfhoerer" → SoT "kopfhoerer_kopfhoerer")', () => {
-    expect(resolveKaCategoryId('161/175', 'kopfhoerer', valid)).toBe('161/175/kopfhoerer_kopfhoerer');
-  });
-
-  it('returns the base id when there is no l3 slug and the base is valid', () => {
-    expect(resolveKaCategoryId('161/175', undefined, valid)).toBe('161/175');
-  });
-
-  it('returns null when nothing matches', () => {
-    expect(resolveKaCategoryId('999/999', 'nichts', valid)).toBeNull();
-  });
-
-  it('accepts any id when no SoT ids are provided (empty set)', () => {
-    expect(resolveKaCategoryId('1/2', 'foo', new Set())).toBe('1/2/foo');
-  });
-});
-
-describe('findCanonical', () => {
-  it('returns the exact match', () => {
-    expect(findCanonical(new Set(['m', 'l']), 'm')).toBe('m');
-  });
-
-  it('returns canonical casing for a case-insensitive match', () => {
-    expect(findCanonical(new Set(['Jack & Jones']), 'jack & jones')).toBe('Jack & Jones');
-  });
-
-  it('returns undefined when absent', () => {
-    expect(findCanonical(new Set(['m', 'l']), 'xxl')).toBeUndefined();
   });
 });

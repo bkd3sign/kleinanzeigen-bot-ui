@@ -59,7 +59,7 @@ describe('POST /api/auth/refresh', () => {
     const response = await POST(buildRequest());
     expect(response.status).toBe(401);
     const body = await response.json();
-    expect(body.detail).toBe('No refresh token');
+    expect(body.detail).toBe('Kein Refresh-Token vorhanden');
   });
 
   it('returns 401 when users.yaml has no users (setup required)', async () => {
@@ -70,7 +70,7 @@ describe('POST /api/auth/refresh', () => {
     const response = await POST(buildRequest(refreshToken));
     expect(response.status).toBe(401);
     const body = await response.json();
-    expect(body.detail).toBe('Setup required');
+    expect(body.detail).toBe('Einrichtung erforderlich');
   });
 
   it('returns 401 when loadUsers returns null', async () => {
@@ -81,7 +81,7 @@ describe('POST /api/auth/refresh', () => {
     const response = await POST(buildRequest(refreshToken));
     expect(response.status).toBe(401);
     const body = await response.json();
-    expect(body.detail).toBe('Setup required');
+    expect(body.detail).toBe('Einrichtung erforderlich');
   });
 
   it('returns 200 with a fresh access token on valid refresh', async () => {
@@ -127,7 +127,7 @@ describe('POST /api/auth/refresh', () => {
     const response = await POST(buildRequest(refreshToken));
     expect(response.status).toBe(401);
     const body = await response.json();
-    expect(body.detail).toBe('Token invalidated');
+    expect(body.detail).toBe('Token ungültig geworden');
   });
 
   it('treats missing token_version on user as 0', async () => {
@@ -153,7 +153,7 @@ describe('POST /api/auth/refresh', () => {
     const response = await POST(buildRequest(refreshToken));
     expect(response.status).toBe(401);
     const body = await response.json();
-    expect(body.detail).toBe('User not found');
+    expect(body.detail).toBe('Nutzer nicht gefunden');
   });
 
   it('returns 401 when the refresh cookie is not a valid JWT', async () => {
@@ -162,7 +162,7 @@ describe('POST /api/auth/refresh', () => {
     const response = await POST(buildRequest('not.a.valid.token'));
     expect(response.status).toBe(401);
     const body = await response.json();
-    expect(body.detail).toBe('Invalid refresh token');
+    expect(body.detail).toBe('Ungültiger Refresh-Token');
   });
 
   it('returns 401 when the refresh cookie is expired', async () => {
@@ -181,7 +181,7 @@ describe('POST /api/auth/refresh', () => {
     const response = await POST(buildRequest(expired));
     expect(response.status).toBe(401);
     const body = await response.json();
-    expect(body.detail).toBe('Refresh token expired');
+    expect(body.detail).toBe('Refresh-Token abgelaufen');
   });
 
   it('returns 401 when an access token is supplied instead of a refresh token', async () => {
@@ -192,7 +192,7 @@ describe('POST /api/auth/refresh', () => {
     const response = await POST(buildRequest(accessToken));
     expect(response.status).toBe(401);
     const body = await response.json();
-    expect(body.detail).toBe('Invalid token type');
+    expect(body.detail).toBe('Ungültiger Token-Typ');
   });
 
   it('returns 401 when the refresh cookie was signed with a different secret', async () => {
@@ -202,6 +202,6 @@ describe('POST /api/auth/refresh', () => {
     const response = await POST(buildRequest(refreshToken));
     expect(response.status).toBe(401);
     const body = await response.json();
-    expect(body.detail).toBe('Invalid refresh token');
+    expect(body.detail).toBe('Ungültiger Refresh-Token');
   });
 });

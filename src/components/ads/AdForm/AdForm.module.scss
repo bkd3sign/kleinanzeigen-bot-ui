@@ -1,37 +1,16 @@
-/* Ad Form - matches legacy .adForm with separator-based sections */
+@use '../../../styles/mixins' as *;
+
+/* Ad form - accordion cards and floating action dock (inside a subpage PageContainer) */
 
 .adForm {
-  max-width: 680px;
-  margin: 0 auto;
-  display: flex;
-  flex-direction: column;
-  gap: 0;
   position: relative;
 }
 
-.dropOverlay {
-  position: fixed;
-  inset: 0;
-  z-index: var(--z-modal);
-  background: var(--bg-overlay);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  pointer-events: none;
-}
-
-.dropOverlayContent {
+/* Card stack: 18px between the section cards */
+.form {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: var(--space-4);
-  padding: var(--space-10);
-  border: 2px dashed var(--accent);
-  border-radius: var(--radius-xl);
-  background: var(--bg-elevated);
-  color: var(--accent);
-  font-size: var(--font-size-lg);
-  font-weight: var(--font-semibold);
+  gap: var(--space-4-5);
 }
 
 /* Locked fields banner */
@@ -64,137 +43,6 @@
   gap: var(--space-1-5);
 }
 
-.lockedBannerTag {
-  font-size: var(--font-size-xs);
-  padding: var(--space-0-5) var(--space-2);
-  background: var(--accent-muted);
-  color: var(--accent);
-  border-radius: var(--radius-full);
-  font-weight: var(--font-medium);
-}
-
-.lockedFieldBadge {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-0-75);
-  font-size: var(--font-size-2xs);
-  font-weight: var(--font-semibold);
-  color: var(--yellow);
-  background: var(--yellow-muted);
-  padding: var(--space-px) var(--space-1-5);
-  border-radius: var(--radius-sm);
-  vertical-align: middle;
-  text-transform: uppercase;
-  letter-spacing: var(--tracking-tight);
-  color: var(--accent);
-  border-radius: var(--radius-full);
-  font-weight: var(--font-medium);
-}
-
-/* Sticky header */
-.stickyHeader {
-  position: sticky;
-  top: 0;
-  z-index: var(--z-elevated);
-  background: var(--bg-primary);
-  padding-bottom: var(--space-4);
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--space-4);
-}
-
-.stickyHeaderTitle {
-  margin: 0;
-  font-size: var(--font-size-2xl);
-  font-weight: var(--font-semibold);
-  color: var(--text-primary);
-}
-
-.stickyHeaderActions {
-  display: flex;
-  gap: var(--space-1);
-}
-
-.headerAction {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  border-radius: var(--radius-md);
-  border: none;
-  background: transparent;
-  color: var(--text-muted);
-  cursor: pointer;
-  transition: all var(--transition-fast) ease;
-
-  &:hover {
-    background: var(--bg-hover);
-    color: var(--text-primary);
-  }
-}
-
-/* Section: separator-based, no card background */
-.section {
-  background: none;
-  border: none;
-  border-radius: 0;
-  overflow: visible;
-  border-bottom: 1px solid var(--border-color);
-}
-
-.sectionLast {
-  border-bottom: none;
-}
-
-.sectionHeader {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  width: 100%;
-  padding: var(--space-5) 0;
-  background: none;
-  border: none;
-  cursor: pointer;
-  color: var(--text-primary);
-  font-family: inherit;
-  text-align: left;
-  transition: color var(--transition-fast) ease;
-}
-
-.sectionHeader:hover {
-  color: var(--text-secondary);
-}
-
-.sectionTitleCol {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  min-width: 0;
-}
-
-.sectionTitleRow {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-}
-
-.sectionTitle {
-  font-size: var(--font-size-base);
-  font-weight: var(--font-semibold);
-  color: inherit;
-  margin: 0;
-  padding: 0;
-  border: none;
-}
-
-.sectionHint {
-  font-size: var(--font-size-sm);
-  color: var(--text-muted);
-  font-weight: normal;
-}
-
 .sellDirectlyRow {
   margin-top: var(--space-4);
 }
@@ -221,64 +69,11 @@
   margin-top: var(--space-1-5);
 }
 
-.sectionDesc {
-  font-size: var(--font-size-sm);
-  color: var(--text-muted);
-  font-weight: normal;
-  line-height: var(--leading-normal);
-}
-
-.sectionChevron {
-  display: flex;
-  align-items: center;
-  color: var(--text-muted);
-  transition: transform var(--transition-medium) ease;
-  flex-shrink: 0;
-}
-
-.sectionChevronCollapsed {
-  transform: rotate(-90deg);
-}
-
-.sectionBodyWrap {
-  display: grid;
-  grid-template-rows: 1fr;
-  transition: grid-template-rows var(--duration-slower) var(--ease-out);
-}
-
-.sectionBodyWrapCollapsed {
-  grid-template-rows: 0fr;
-}
-
-.sectionBody {
-  overflow: hidden;
-  padding: 0 0 var(--space-5);
+/* Category field with the hint and chips below it (the picker panel opens below the whole block) */
+.categoryBlock {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
-}
-
-.sectionBodyWrapCollapsed .sectionBody {
-  padding-bottom: 0;
-}
-
-/* Badge for section status (e.g. APR active/off) */
-.sectionBadge {
-  font-size: var(--font-size-2xs);
-  font-weight: var(--font-semibold);
-  padding: var(--space-px) var(--space-2);
-  border-radius: var(--radius-full);
-  letter-spacing: var(--tracking-small-px);
-}
-
-.sectionBadgeOn {
-  background-color: var(--green-500-muted);
-  color: var(--green);
-}
-
-.sectionBadgeOff {
-  background-color: var(--bg-tertiary);
-  color: var(--text-muted);
 }
 
 /* Row layout: 2-column grid */
@@ -294,57 +89,35 @@
   }
 }
 
-/* Active toggle (top-level) */
-.activeToggle {
-  padding: var(--space-3) 0;
+/* PLZ/Ort row: drops its fields' own bottom margin and the 4px an error sits lower than a tip, so the next field
+   starts exactly as far below as after „Straße/Nr.“ with its tip (measured: both 38px from input to next label) */
+.rowTight {
+  margin-bottom: calc(-1 * var(--space-3) - var(--space-1));
 }
 
-/* Offer/Wanted toggle group */
-/* Label above full-width toggle group */
+.statusDot {
+  flex-shrink: 0;
+  width: var(--space-2);
+  height: var(--space-2);
+  border-radius: var(--radius-circle);
+}
+
+.statusDotOn {
+  background: var(--green);
+}
+
+.statusDotOff {
+  background: var(--text-muted);
+}
+
+/* Offer/Wanted segmented control (11px uppercase label, inset track, raised active segment) */
 .toggleLabel {
-  display: block;
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-semibold);
-  color: var(--text-primary);
-  margin-bottom: var(--space-1-5);
+  @include field-label;
 }
 
-.toggleGroup {
-  display: flex;
-  gap: 0;
-  margin-bottom: var(--space-6);
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-md);
-  overflow: hidden;
-}
-
-.toggleBtn {
-  flex: 1;
-  padding: var(--space-2) var(--space-4);
-  background: transparent;
-  border: none;
-  cursor: pointer;
-  font-family: inherit;
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-medium);
-  color: var(--text-muted);
-  transition: all var(--transition-fast) ease;
-}
-
-.toggleBtnBorder {
-  border-right: 1px solid var(--border-color);
-}
-
-.toggleBtn:hover {
-  color: var(--text-primary);
-}
-
-.toggleBtnActive {
-  background: var(--accent);
-  color: var(--accent-text);
-
-  &:hover {
-    color: var(--accent-text);
+@media (max-width: 767px) {
+  .kvAddBtn {
+    min-height: var(--space-11);
   }
 }
 
@@ -354,6 +127,28 @@
   color: var(--text-muted);
   padding: 0;
   margin-top: calc(-1 * var(--space-3) - var(--space-4) + var(--space-1));
+
+  /* The hint hugs its field: the gap between groups is wider on phones */
+  @media (max-width: 560px) {
+    margin-top: calc(-1 * var(--space-3) - var(--form-gap) + var(--space-1));
+  }
+}
+
+/* A catalog notice standing between form fields: the form's own field gap above and below, so its top margin goes. */
+.fieldNotice > div {
+  margin-top: 0;
+}
+
+/* A notice inside a field group (shipping picker): as much room below it, before the group's controls, as above it. */
+.groupNotice {
+  margin-bottom: var(--space-4);
+}
+
+/* What the ad costs at Kleinanzeigen, right under the price (saving stays possible). */
+.feeHint {
+  composes: tip;
+  margin-bottom: 0;
+  color: var(--text-warning);
 }
 
 .tipImages {
@@ -363,24 +158,57 @@
   margin-top: calc(-1 * var(--space-3));
 }
 
+/* Background AI lookup under a field: spinner while it runs, muted result text afterwards */
+.aiHint {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--font-size-xs);
+  color: var(--text-muted);
+  margin-top: calc(-1 * var(--space-3));
+
+  @media (max-width: 560px) {
+    margin-top: calc(-1 * var(--space-3) + var(--space-2));
+  }
+}
+
+/* Kleinanzeigen's own category suggestions under the category field */
+.kaChips {
+  margin-top: calc(-1 * var(--space-3));
+
+  /* Phones: clear air above the block and after it */
+  @media (max-width: 560px) {
+    margin-top: calc(-1 * var(--space-3) + var(--space-2));
+    margin-bottom: var(--space-2);
+  }
+}
+
+.kaChipsLabel {
+  font-size: var(--font-size-xs);
+  color: var(--text-muted);
+
+  /* Label on its own line, close to the chips despite the wide row gap. */
+  @media (max-width: 767px) {
+    flex-basis: 100%;
+    margin-bottom: calc(-1 * var(--space-4));
+  }
+
+  /* Phones: label, then a clear gap to the chips (row gap + this) */
+  @media (max-width: 560px) {
+    margin-bottom: var(--space-1);
+  }
+}
+
 /* Note */
 .note {
   font-size: var(--font-size-xs);
   color: var(--text-muted);
   font-style: italic;
   margin-top: calc(-1 * var(--space-3) - var(--space-4) + var(--space-1));
-}
 
-/* Character counter */
-.charCounter {
-  font-size: var(--font-size-xs);
-  color: var(--text-muted);
-  text-align: right;
-  margin-top: calc(-1 * var(--space-3) - var(--space-4) + var(--space-1));
-}
-
-.charCounterWarning {
-  color: var(--text-danger);
+  @media (max-width: 560px) {
+    margin-top: calc(-1 * var(--space-3) - var(--form-gap) + var(--space-1));
+  }
 }
 
 /* Price hint box (AI suggestions) */
@@ -478,86 +306,51 @@
   gap: var(--space-3);
 }
 
+/* 11px uppercase field label */
 .pricePreviewLabel {
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-semibold);
-  color: var(--text-primary);
+  @include field-label-text;
 }
 
-.pricePreviewTabs {
-  display: flex;
-  gap: var(--space-1);
-  background: var(--bg-tertiary);
-  border-radius: var(--radius-md);
-  padding: var(--space-0-5);
-  border: 1px solid var(--border-color);
-}
-
-.pricePreviewTab {
-  display: flex;
-  align-items: center;
-  gap: var(--space-1);
-  padding: var(--space-1) var(--space-2);
-  border: none;
-  background: transparent;
-  border-radius: var(--radius-sm);
-  font-size: var(--font-size-xs);
-  font-family: inherit;
-  color: var(--text-muted);
-  cursor: pointer;
-  transition: all var(--transition-fast);
-
-  &:hover {
-    color: var(--text-primary);
-  }
-}
-
-.pricePreviewTabActive {
-  background: var(--bg-active);
-  color: var(--text-primary);
-}
-
-/* Price chip view */
+/* Price chip view (field-filled box, white chips) */
 .pricePreview {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
-  padding: var(--space-3);
-  background-color: var(--bg-tertiary);
-  border-radius: var(--radius-md);
+  padding: var(--space-4);
+  background-color: var(--bg-field);
+  border-radius: var(--radius-xl);
   border: 1px solid var(--border-color);
-  max-height: 360px;
+  max-height: var(--size-360);
   overflow-y: auto;
 }
 
 .pricePreviewStep {
-  padding: var(--space-1) var(--space-2);
-  background-color: var(--bg-secondary);
+  padding: var(--space-1) var(--space-2-5);
+  background-color: var(--bg-elevated);
   border: 1px solid var(--border-color);
-  border-radius: var(--radius-sm);
-  font-size: var(--font-size-sm);
+  border-radius: var(--radius-lg);
+  font-size: var(--font-size-xs);
   font-weight: var(--font-medium);
   font-family: var(--font-mono);
   color: var(--text-primary);
 }
 
 .pricePreviewStepPast {
-  text-decoration: line-through;
-  color: var(--text-muted);
-  opacity: 0.6;
+  @include price-past;
 }
 
 .pricePreviewStepCurrent {
+  font-weight: var(--font-semibold);
+  box-shadow: var(--shadow-card-rest);
+}
+
+/* Last step (floor reached), green „Stopp“ chip */
+.pricePreviewStepFinal {
   border-color: var(--green);
   color: var(--text-success);
   background-color: var(--green-muted);
-}
-
-.pricePreviewStepFinal {
-  border-color: var(--red);
-  color: var(--text-danger);
-  background-color: var(--red-muted);
+  font-weight: var(--font-bold);
 }
 
 
@@ -566,14 +359,15 @@
 }
 
 
+/* APR notices in the app's notice look (same colours as the run notices, 12px radius like the fields) */
 .priceReductionWarning {
   display: flex;
   gap: var(--space-3);
   align-items: flex-start;
-  padding: var(--space-3) var(--space-4);
-  background-color: var(--yellow-muted);
-  border: 1px solid var(--yellow);
-  border-radius: var(--radius-md);
+  padding: var(--space-3-5) var(--space-4);
+  background-color: var(--warning-bg);
+  border: 1px solid var(--warning-border);
+  border-radius: var(--radius-xl);
   font-size: var(--font-size-sm);
   color: var(--text-primary);
   margin-bottom: var(--space-3);
@@ -581,48 +375,30 @@
   svg {
     flex-shrink: 0;
     margin-top: var(--space-0-5);
-    color: var(--yellow);
+    color: var(--text-warning);
   }
 
   strong {
     display: block;
     margin-bottom: var(--space-1);
+    font-weight: var(--font-semibold);
   }
 
   p {
     margin: 0;
     color: var(--text-secondary);
+    font-size: var(--font-size-xs);
     line-height: var(--leading-normal);
   }
 }
 
 .priceReductionInfo {
-  display: flex;
-  gap: var(--space-3);
-  align-items: flex-start;
-  padding: var(--space-3) var(--space-4);
+  composes: priceReductionWarning;
   background-color: var(--blue-muted);
-  border: 1px solid var(--blue);
-  border-radius: var(--radius-md);
-  font-size: var(--font-size-sm);
-  color: var(--text-primary);
-  margin-bottom: var(--space-3);
+  border-color: var(--border-color);
 
   svg {
-    flex-shrink: 0;
-    margin-top: var(--space-0-5);
-    color: var(--blue);
-  }
-
-  strong {
-    display: block;
-    margin-bottom: var(--space-1);
-  }
-
-  p {
-    margin: 0;
-    color: var(--text-secondary);
-    line-height: var(--leading-normal);
+    color: var(--text-info);
   }
 }
 
@@ -630,53 +406,53 @@
 .priceTimeline {
   display: flex;
   flex-direction: column;
-  background-color: var(--bg-tertiary);
-  border-radius: var(--radius-md);
+  background-color: var(--bg-field);
+  border-radius: var(--radius-xl);
   border: 1px solid var(--border-color);
   padding: var(--space-4);
-  max-height: 360px;
+  max-height: var(--size-360);
   overflow-y: auto;
 }
 
 .timelineRow {
   display: flex;
   gap: var(--space-3);
-  min-height: 44px;
+  min-height: var(--touch-target);
 }
 
 .timelineTrack {
   display: flex;
   flex-direction: column;
   align-items: center;
-  width: 12px;
+  width: var(--size-12);
   flex-shrink: 0;
 }
 
 .timelineDot {
-  width: 10px;
-  height: 10px;
+  width: var(--icon-2xs);
+  height: var(--icon-2xs);
   border-radius: var(--radius-full);
   background: var(--border-color-hover);
-  border: 2px solid var(--bg-tertiary);
-  box-shadow: 0 0 0 1px var(--border-color-hover);
+  border: var(--border-width-thick) solid var(--bg-tertiary);
+  box-shadow: 0 0 0 var(--ring-width-sm) var(--border-color-hover);
   flex-shrink: 0;
   margin-top: var(--space-1);
 }
 
 .timelineDotFinal {
   background: var(--red);
-  box-shadow: 0 0 0 1px var(--red), 0 0 8px var(--red-muted);
+  box-shadow: 0 0 0 var(--ring-width-sm) var(--red), 0 0 8px var(--red-muted);
 }
 
 .timelineDotDelayed {
   background: var(--yellow);
-  box-shadow: 0 0 0 1px var(--yellow);
+  box-shadow: 0 0 0 var(--ring-width-sm) var(--yellow);
 }
 
 .timelineLine {
   width: 1px;
   flex: 1;
-  min-height: 12px;
+  min-height: var(--size-12);
   background: var(--border-color);
 }
 
@@ -715,13 +491,11 @@
 }
 
 .timelinePricePast {
-  text-decoration: line-through;
-  color: var(--text-muted);
-  opacity: 0.6;
+  @include price-past;
 }
 
 .timelineRowPast {
-  opacity: 0.6;
+  opacity: var(--opacity-medium);
 }
 
 .timelineDotPast {
@@ -731,7 +505,7 @@
 
 .timelineDotCurrent {
   background: var(--green);
-  box-shadow: 0 0 0 1px var(--green);
+  box-shadow: 0 0 0 var(--ring-width-sm) var(--green);
 }
 
 .timelinePriceCurrent {
@@ -759,6 +533,10 @@
   border-radius: var(--radius-sm);
 }
 
+.timelineFloorLabel {
+  composes: timelinePause;
+}
+
 .timelineFirstReduction {
   font-size: var(--font-size-xs);
   font-weight: var(--font-normal);
@@ -781,7 +559,7 @@
 
 .timelineDotMissed {
   background: var(--orange);
-  box-shadow: 0 0 0 1px var(--orange);
+  box-shadow: 0 0 0 var(--ring-width-sm) var(--orange);
 }
 
 
@@ -817,39 +595,58 @@
   color: var(--text-success);
 }
 
-/* Bot info block */
-.botInfoBlock {
-  background: var(--bg-tertiary);
-  border-radius: var(--radius-md);
-  padding: var(--space-4);
-  font-size: var(--font-size-sm);
+/* Bot info: small tiles with an uppercase label over a mono value */
+.botInfoGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-3);
+
+  @media (max-width: 600px) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
-.botInfoRow {
+.botInfoTile {
   display: flex;
-  justify-content: space-between;
-  padding: var(--space-2) 0;
-}
-
-.botInfoRowBorder {
-  border-bottom: 1px solid var(--border-color);
+  flex-direction: column;
+  gap: var(--space-0-5);
+  min-width: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-xl);
+  background: var(--bg-field);
 }
 
 .botInfoLabel {
   color: var(--text-muted);
+  font-size: var(--font-size-2xs);
+  font-weight: var(--font-bold);
+  letter-spacing: var(--tracking-normal);
+  text-transform: uppercase;
 }
 
 .botInfoValue {
-  font-family: var(--font-mono);
+  overflow-wrap: anywhere;
   color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-semibold);
 }
 
-/* Category attributes — 2-column grid, responsive */
+.botInfoValueMuted {
+  color: var(--text-muted);
+}
+
+/* More air above the typed-confirmation field in the reset dialog */
+.botInfoResetPhrase {
+  margin-top: var(--space-4);
+}
+
+/* Category attributes — 2-column grid, responsive; the card's field gap follows below it */
 .attrGrid {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: var(--space-4);
-  margin-bottom: var(--space-2);
 }
 
 @media (max-width: 600px) {
@@ -876,6 +673,40 @@
   }
 }
 
+/* Catalog groups (Fahrzeugdetails, Ausstattung, …) */
+.attrSection {
+  margin-top: var(--space-4);
+}
+
+/* Fields read live from Kleinanzeigen: notice, status, loaded fields and the free editor stacked with a gap,
+   so no block sits directly on the field below it */
+.liveFields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+/* Status or result line inside that stack: the AI hint's look without its pull-up under a field */
+.liveHint {
+  composes: aiHint;
+  margin-top: 0;
+}
+
+.attrSectionTitle {
+  margin: 0 0 var(--space-2);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-semibold);
+  color: var(--text-secondary);
+}
+
+.attrFullRow {
+  grid-column: 1 / -1;
+}
+
+.attrRequiredStar {
+  color: var(--red);
+}
+
 
 /* KV Editor - matches legacy .kvEditorRows / .kvRow */
 .kvRows {
@@ -893,107 +724,11 @@
   align-items: center;
 }
 
-.kvInput {
-  box-sizing: border-box;
-  width: 100%;
-  min-width: 0;
-  height: 36px;
-  padding: var(--space-1) var(--space-3);
-  background-color: transparent;
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-md);
-  color: var(--text-primary);
-  font-size: var(--font-size-sm);
-  font-family: inherit;
-  transition: all var(--transition-fast);
-
-  &:hover {
-    border-color: var(--border-color-hover);
-  }
-
-  &:focus {
-    border-color: var(--accent);
-    box-shadow: var(--shadow-accent);
-    outline: none;
-  }
-
-  &:disabled {
-    opacity: 0.7;
-    cursor: not-allowed;
-  }
-
-  &::placeholder {
-    color: var(--text-muted);
-  }
-}
-
-.kvRemove {
-  width: 32px;
-  height: 32px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-md);
-  background: transparent;
-  color: var(--text-danger);
-  font-size: var(--font-size-base);
-  cursor: pointer;
-  transition: all var(--transition-fast);
-  flex-shrink: 0;
-
-  &:hover {
-    background: var(--red-muted);
-    border-color: var(--red);
-  }
-}
-
-.kvRemoveDisabled {
-  width: 32px;
-  height: 32px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-md);
-  background: transparent;
+// Plain note between the cards (the in-card .tip pulls itself up by the body gap)
+.stackNote {
+  margin: 0;
+  font-size: var(--font-size-xs);
   color: var(--text-muted);
-  font-size: var(--font-size-base);
-  opacity: 0.3;
-  cursor: not-allowed;
-  flex-shrink: 0;
-}
-
-/* Footer actions */
-.actions {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  margin-top: var(--space-6);
-}
-
-.formActions {
-  display: flex;
-  gap: var(--space-3);
-  margin-top: var(--space-6);
-  align-items: stretch;
-}
-
-.publishBtn {
-  flex: 1;
-}
-
-.saveBtnFull {
-  flex: 1;
-}
-
-.deleteBtn {
-  margin-left: auto;
-}
-
-/* Spacer at bottom */
-.bottomSpacer {
-  height: var(--space-8);
 }
 
 /* (i) Info tooltip */
@@ -1012,41 +747,10 @@
 }
 
 @media (max-width: 767px) {
-  .stickyHeader {
-    flex-wrap: wrap;
-    gap: var(--space-2);
-  }
-
-  .stickyHeaderTitle {
-    font-size: var(--font-size-xl);
-  }
-
-  .formActions {
-    flex-direction: column;
-  }
-
-  .deleteBtn {
-    margin-left: 0;
-  }
-
   .pricePreviewHeader {
     flex-direction: column;
     align-items: flex-start;
     gap: var(--space-2);
-  }
-
-  .botInfoRow {
-    flex-direction: column;
-    gap: var(--space-1);
-  }
-
-  .botInfoValue {
-    word-break: break-all;
-    font-size: var(--font-size-xs);
-  }
-
-  .botInfoBlock {
-    padding: var(--space-3);
   }
 
   .infoTipText {
@@ -1054,21 +758,13 @@
   }
 }
 
+/* Position of the (i) tip; the look is the global .tooltipBubble */
 .infoTipText {
   position: fixed;
+  top: var(--tip-top);
+  left: var(--tip-left);
   transform: translate(-50%, -100%);
-  padding: var(--space-2) var(--space-3);
-  background: var(--bg-elevated);
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-md);
-  box-shadow: var(--shadow-lg);
-  font-size: var(--font-size-xs);
-  color: var(--text-secondary);
   white-space: pre-line; // honor explicit line breaks in tooltip text (multi-line hints)
   width: max-content;
-  max-width: 260px;
-  line-height: var(--leading-relaxed);
-  z-index: var(--z-tooltip);
-  pointer-events: none;
-  animation: fadeIn var(--duration-fast) var(--ease-out);
+  max-width: 280px;
 }

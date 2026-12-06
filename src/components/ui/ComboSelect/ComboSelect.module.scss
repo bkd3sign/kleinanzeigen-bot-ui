@@ -1,0 +1,144 @@
+// Field look comes from Select's .formSelect; this adds what a button needs and the portal list.
+.trigger {
+  display: block;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.triggerOpen {
+  border-color: var(--accent);
+  background-color: var(--bg-elevated);
+  box-shadow: var(--ring-accent);
+}
+
+.triggerEmpty {
+  color: var(--text-muted);
+}
+
+.panel {
+  position: fixed;
+  left: var(--panel-left);
+  top: var(--panel-top);
+  bottom: var(--panel-bottom);
+  width: var(--panel-width);
+  max-height: var(--panel-max-height);
+  visibility: hidden;
+  z-index: var(--z-modal);
+  display: flex;
+  flex-direction: column;
+  background-color: var(--bg-elevated);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+  overflow: hidden;
+  animation: slideDown var(--duration-fast) var(--ease-out);
+}
+
+.panelPlaced {
+  visibility: visible;
+}
+
+.searchRow {
+  flex: none;
+  padding: var(--space-2);
+  border-bottom: 1px solid var(--border-color);
+}
+
+.search {
+  width: 100%;
+  height: var(--control-height);
+  padding: var(--space-1) var(--space-3);
+  background-color: transparent;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  color: var(--text-primary);
+  font-size: var(--control-font-size);
+  font-family: inherit;
+  transition: all var(--transition-fast);
+
+  @media (hover: hover) {
+    &:hover {
+      border-color: var(--border-color-hover);
+    }
+  }
+
+  &:focus {
+    border-color: var(--accent);
+    box-shadow: var(--shadow-accent);
+    outline: none;
+  }
+
+  &::placeholder {
+    color: var(--text-muted);
+  }
+
+  // No native clear button: ESC and deleting the text do the job, and its color ignores the theme.
+  &::-webkit-search-cancel-button {
+    appearance: none;
+  }
+}
+
+.scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--space-1) 0;
+}
+
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.option {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  color: var(--text-secondary);
+  font-size: var(--control-font-size);
+  line-height: var(--leading-input);
+  cursor: pointer;
+  transition: background-color var(--transition-fast);
+}
+
+.optionActive {
+  background-color: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.optionSelected {
+  color: var(--text-primary);
+  font-weight: var(--font-semibold);
+
+  &::after {
+    content: "";
+    flex: none;
+    width: var(--space-3);
+    height: var(--space-3);
+    margin-left: auto;
+    background-color: var(--accent);
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='20 6 9 17 4 12'/%3E%3C/svg%3E") center / contain no-repeat;
+  }
+}
+
+.optionText {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.noHits {
+  padding: var(--space-3);
+  color: var(--text-muted);
+  font-size: var(--control-font-size);
+  text-align: center;
+}
+
+@media (max-width: 767px) {
+  .option {
+    min-height: var(--space-11);
+  }
+}

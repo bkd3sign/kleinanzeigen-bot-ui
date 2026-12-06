@@ -8,3 +8,46 @@ export function toLocalISO(iso: string): string {
   const tz = `${sign}${pad(Math.floor(Math.abs(off) / 60))}:${pad(Math.abs(off) % 60)}`;
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}${tz}`;
 }
+
+/** Local HH:MM (24 h, de-DE like the sentences it sits in) for an epoch-ms or ISO time, or null if missing/invalid. */
+export function localClock(value: number | string | null | undefined): string | null {
+  if (value === null || value === undefined || value === '') return null;
+  const t = new Date(value);
+  if (Number.isNaN(t.getTime())) return null;
+  return formatTimeDe(t);
+}
+
+/** German (de-DE) date/time formats. Each name is one fixed format; output equals `toLocale*String('de-DE', opts)`. */
+type DateInput = Date | string | number;
+
+const INVALID_DATE = 'Invalid Date';
+
+const makeDe = (opts: Intl.DateTimeFormatOptions) => {
+  const fmt = new Intl.DateTimeFormat('de-DE', opts);
+  // Intl throws on invalid dates where toLocale*String returns "Invalid Date".
+  return (value: DateInput): string => {
+    const d = value instanceof Date ? value : new Date(value);
+    return Number.isNaN(d.getTime()) ? INVALID_DATE : fmt.format(d);
+  };
+};
+
+/** 3.12.2026 */
+export const formatDay = makeDe({});
+/** 3.12.2026, 14:05:09 */
+export const formatDateTime = makeDe({ year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric' });
+/** 03.12. */
+export const formatDayMonth = makeDe({ day: '2-digit', month: '2-digit' });
+/** 03.12.2026 */
+export const formatDayMonthYear = makeDe({ day: '2-digit', month: '2-digit', year: 'numeric' });
+/** 03.12., 14:05 */
+export const formatDayMonthTime = makeDe({ day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+/** Do., 03.12. */
+export const formatWeekdayDayMonth = makeDe({ weekday: 'short', day: '2-digit', month: '2-digit' });
+/** Donnerstag, 03.12. */
+export const formatWeekdayLongDayMonth = makeDe({ weekday: 'long', day: '2-digit', month: '2-digit' });
+/** Do., 03.12., 14:05 */
+export const formatWeekdayDayMonthTime = makeDe({ weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+/** Do */
+export const formatWeekdayShort = makeDe({ weekday: 'short' });
+/** 14:05 */
+export const formatTimeDe = makeDe({ hour: '2-digit', minute: '2-digit' });

@@ -1,0 +1,122 @@
+/* Page head */
+.head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  margin-bottom: var(--space-8);
+}
+
+.headDivided .row {
+  padding-bottom: var(--space-6);
+  border-bottom: 1px solid var(--border-color);
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+/* The text column shrinks (subtitle wraps) before the actions drop below it; only under ~320px left do they wrap */
+.text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  flex: 1 1 320px;
+  min-width: 0;
+  max-width: 672px;
+}
+
+.eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  padding: var(--space-0-5) var(--space-2-5);
+  margin-bottom: var(--space-0-5);
+  border-radius: var(--radius-full);
+  background: var(--accent-muted);
+  border: 1px solid var(--accent-muted);
+  color: var(--accent);
+  font-size: var(--font-size-2xs);
+  font-weight: var(--font-semibold);
+  letter-spacing: var(--tracking-normal);
+  text-transform: uppercase;
+}
+
+.eyebrowDot {
+  width: var(--space-1-5);
+  height: var(--space-1-5);
+  border-radius: var(--radius-full);
+  background: var(--accent);
+}
+
+.title {
+  margin: 0;
+  color: var(--text-primary);
+  letter-spacing: var(--tracking-display);
+  line-height: var(--leading-tight);
+}
+
+.titleDisplay {
+  font-size: var(--font-size-display);
+  font-weight: var(--font-extrabold);
+}
+
+.titleCompact {
+  font-size: var(--font-size-3xl);
+  font-weight: var(--font-semibold);
+}
+
+.subtitle {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--font-size-sm);
+  line-height: var(--leading-relaxed);
+}
+
+.titleDisplay + .subtitle {
+  font-size: var(--font-size-base);
+}
+
+/* Never wider than the head: on a phone a long status pill wraps inside instead of pushing the button off screen */
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  flex-shrink: 0;
+  max-width: 100%;
+}
+
+/* Status row under the title: small text, divider below */
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-6);
+  padding: var(--space-2) 0 var(--space-4);
+  border-bottom: 1px solid var(--border-color);
+  color: var(--text-secondary);
+  font-size: var(--font-size-xs);
+}
+
+@media (max-width: 560px) {
+  .head {
+    margin-bottom: var(--space-6);
+  }
+
+  .titleDisplay {
+    font-size: var(--font-size-4xl);
+  }
+
+  .titleCompact {
+    font-size: var(--font-size-2xl);
+  }
+
+  .titleDisplay + .subtitle {
+    font-size: var(--font-size-sm);
+  }
+}

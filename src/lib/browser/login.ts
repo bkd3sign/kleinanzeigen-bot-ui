@@ -1,4 +1,4 @@
-import { type CdpClient, sleep } from './cdp';
+import { type CdpClient, createCdpClient, openPageSocket, sleep, waitForCondition } from './cdp';
 
 export const LOGIN_URL = 'https://www.kleinanzeigen.de/m-einloggen-sso.html';
 
@@ -10,6 +10,63 @@ export const MFA_CODE_INPUT_SELECTOR = `(() => {
   }
   return null;
 })()`;
+
+// Device verification may first show a "Code senden" request stage with no code input at all. Like the bot's XPath, the lead
+// phrase must sit in one direct text node, so inline page data (script/style) cannot match. Exported for unit tests against a real DOM.
+export const SMS_REQUEST_STAGE_SCRIPT = `(() => {
+  for (const el of document.querySelectorAll('body *')) {
+    if (el.tagName === 'SCRIPT' || el.tagName === 'STYLE') continue;
+    // Upstream XPath: lead phrase in one text node AND "code" anywhere in the
+    // same element — excludes "Wir senden dir unsere Angebote per E-Mail".
+    if (!/code/i.test(el.textContent || '')) continue;
+    for (const node of el.childNodes) {
+      if (node.nodeType === Node.TEXT_NODE && /wir senden dir/i.test(node.textContent || '')) return true;
+    }
+  }
+  return false;
+})()`;
+
+// Returns 'clicked' when the "Code senden" button was found and clicked,
+// 'input-present' when a visible input already exists (stage advanced), 'none' otherwise.
+export const SMS_REQUEST_CLICK_SCRIPT = `(() => {
+  for (const el of document.querySelectorAll('input')) {
+    if (el.offsetParent !== null) return 'input-present';
+  }
+  for (const btn of document.querySelectorAll('button, a, [role="button"]')) {
+    const text = (btn.textContent || '').trim();
+    if (text && /code senden|send code|code anfordern/i.test(text)) {
+      btn.click();
+      return 'clicked';
+    }
+  }
+  return 'none';
+})()`;
+
+/** True when the page shows the SMS request stage (phrase present, no code input). */
+export async function isSmsRequestStage(cdp: CdpClient): Promise<boolean> {
+  const inputPresent = await cdp.evaluate(`((${MFA_CODE_INPUT_SELECTOR}) !== null)`);
+  if (inputPresent) return false;
+  return (await cdp.evaluate(SMS_REQUEST_STAGE_SCRIPT)) === true;
+}
+
+/**
+ * On the request stage no SMS has been sent yet and the bot never clicks "Code senden": click it and wait for the code input.
+ * Must run when the MFA page is reached, not on submit. True if a code was requested.
+ */
+export async function requestSmsCodeIfNeeded(cdp: CdpClient): Promise<boolean> {
+  if (!(await isSmsRequestStage(cdp)) || (await cdp.evaluate(SMS_REQUEST_CLICK_SCRIPT)) !== 'clicked') return false;
+  return waitForCondition(async () => (await cdp.evaluate(`((${MFA_CODE_INPUT_SELECTOR}) !== null)`)) === true, 15000);
+}
+
+/** requestSmsCodeIfNeeded in the browser behind a CDP port (the running bot's Chrome). */
+export async function requestSmsCodeOnPort(port: number): Promise<boolean> {
+  const ws = await openPageSocket(port);
+  try {
+    return await requestSmsCodeIfNeeded(createCdpClient(ws));
+  } finally {
+    ws.close();
+  }
+}
 
 const EMAIL_SELECTORS = [
   'input[type="email"]',

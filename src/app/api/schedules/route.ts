@@ -8,14 +8,12 @@ import {
   removeSchedule,
   triggerSchedule,
   validateCron,
-  initScheduler,
+  pickScheduleUpdates,
 } from '@/lib/bot/scheduler';
 import { validateBotCommand } from '@/lib/security/validation';
 import { getUserLabelMap } from '@/lib/yaml/users';
 import type { Schedule } from '@/types/bot';
-
-// Initialize scheduler on first import (server startup)
-initScheduler();
+import { readJsonBody } from '@/lib/api/request-body';
 
 /**
  * Attach a display-ready `created_by_label` (current email) to each schedule,
@@ -36,24 +34,25 @@ function isSystemSchedule(id: string): boolean {
 }
 
 /**
- * GET /api/schedules — List schedules for current user
- * Everyone sees: system defaults (where no personal fork exists) + own custom/forked schedules.
- * Nobody sees other users' schedules.
+ * GET /api/schedules — schedules for the current user: system defaults without a personal copy, plus own custom and
+ * personal-copy schedules. Other users' schedules are never listed.
  */
 export async function GET(request: NextRequest) {
   try {
     const user = await getCurrentUser(request);
     if (!user) {
-      return NextResponse.json({ detail: 'Authentication required' }, { status: 401 });
+      return NextResponse.json({ detail: 'Anmeldung erforderlich' }, { status: 401 });
     }
 
     const schedules = loadSchedules();
     const { searchParams } = new URL(request.url);
     const view = searchParams.get('view');
 
-    // ?view=active — all active schedules from all users (for "Anstehend" tab)
+    // ?view=active — active custom schedules for the "Anstehend" tab: own ones, admins see all
     if (view === 'active') {
-      const active = schedules.filter((s) => s.enabled && !isSystemSchedule(s.id));
+      const active = schedules.filter(
+        (s) => s.enabled && !isSystemSchedule(s.id) && (user.role === 'admin' || s.created_by === user.id),
+      );
       return NextResponse.json({ schedules: withCreatorLabels(active) });
     }
 
@@ -71,23 +70,23 @@ export async function GET(request: NextRequest) {
 }
 
 /**
- * PUT /api/schedules — Update a schedule
- * Body: { id, enabled?, cron?, name?, command? }
- * System schedules are templates — editing always creates a personal fork.
- * Custom schedules can only be edited by their creator or an admin.
+ * PUT /api/schedules — update a schedule. Body: { id, enabled?, cron?, name?, command? }
+ * Editing a system schedule creates a personal copy; custom schedules are editable by their creator or an admin.
  */
 export async function PUT(request: NextRequest) {
   try {
     const user = await getCurrentUser(request);
     if (!user) {
-      return NextResponse.json({ detail: 'Authentication required' }, { status: 401 });
+      return NextResponse.json({ detail: 'Anmeldung erforderlich' }, { status: 401 });
     }
 
-    const body = await request.json();
-    const { id, ...updates } = body;
+    const body = await readJsonBody(request);
+    const id = body?.id;
+    // Only the editable fields survive; other stored fields are ignored
+    const updates = pickScheduleUpdates(body);
 
     if (!id || typeof id !== 'string') {
-      return NextResponse.json({ detail: 'Schedule ID required' }, { status: 400 });
+      return NextResponse.json({ detail: 'Zeitplan-ID erforderlich' }, { status: 400 });
     }
 
     if (updates.cron && !validateCron(updates.cron)) {
@@ -103,12 +102,12 @@ export async function PUT(request: NextRequest) {
       }
     }
 
-    // System schedule → always fork into a personal copy (admin and user alike)
+    // System schedule → always copy into a personal schedule (admin and user alike)
     if (isSystemSchedule(id)) {
       const schedules = loadSchedules();
       const original = schedules.find((s) => s.id === id);
       if (!original) {
-        return NextResponse.json({ detail: 'Schedule not found' }, { status: 404 });
+        return NextResponse.json({ detail: 'Zeitplan nicht gefunden' }, { status: 404 });
       }
 
       const forked = addSchedule({
@@ -134,7 +133,7 @@ export async function PUT(request: NextRequest) {
 
     const result = updateSchedule(id, updates);
     if (!result) {
-      return NextResponse.json({ detail: 'Schedule not found' }, { status: 404 });
+      return NextResponse.json({ detail: 'Zeitplan nicht gefunden' }, { status: 404 });
     }
 
     return NextResponse.json(result);
@@ -152,27 +151,26 @@ export async function POST(request: NextRequest) {
   try {
     const user = await getCurrentUser(request);
     if (!user) {
-      return NextResponse.json({ detail: 'Authentication required' }, { status: 401 });
+      return NextResponse.json({ detail: 'Anmeldung erforderlich' }, { status: 401 });
     }
 
-    const body = await request.json();
+    const body = await readJsonBody(request);
 
     // Trigger existing schedule
     if (body.action === 'trigger' && body.id) {
-      // Non-admins can only trigger their own custom schedules
-      if (user.role !== 'admin' && isSystemSchedule(body.id)) {
-        return NextResponse.json({ detail: 'System-Zeitpläne können nur von Admins ausgeführt werden' }, { status: 403 });
-      }
-      if (user.role !== 'admin') {
+      // System schedules run in the caller's own workspace, so every user may start them;
+      // custom schedules only by their creator (or an admin).
+      if (user.role !== 'admin' && !isSystemSchedule(body.id)) {
         const schedules = loadSchedules();
         const schedule = schedules.find((s) => s.id === body.id);
         if (!schedule || schedule.created_by !== user.id) {
           return NextResponse.json({ detail: 'Keine Berechtigung' }, { status: 403 });
         }
       }
+
       const jobId = triggerSchedule(body.id, user.id);
       if (!jobId) {
-        return NextResponse.json({ detail: 'Schedule not found' }, { status: 404 });
+        return NextResponse.json({ detail: 'Zeitplan nicht gefunden oder sein Workspace existiert nicht mehr' }, { status: 404 });
       }
       return NextResponse.json({ job_id: jobId });
     }
@@ -180,7 +178,7 @@ export async function POST(request: NextRequest) {
     // Create new schedule
     if (!body.name || !body.command || !body.cron) {
       return NextResponse.json(
-        { detail: 'name, command, and cron are required' },
+        { detail: 'Name, Befehl und Cron-Ausdruck sind erforderlich' },
         { status: 400 },
       );
     }
@@ -217,12 +215,12 @@ export async function DELETE(request: NextRequest) {
   try {
     const user = await getCurrentUser(request);
     if (!user) {
-      return NextResponse.json({ detail: 'Authentication required' }, { status: 401 });
+      return NextResponse.json({ detail: 'Anmeldung erforderlich' }, { status: 401 });
     }
 
-    const body = await request.json();
+    const body = await readJsonBody(request);
     if (!body.id) {
-      return NextResponse.json({ detail: 'Schedule ID required' }, { status: 400 });
+      return NextResponse.json({ detail: 'Zeitplan-ID erforderlich' }, { status: 400 });
     }
 
     // Non-admins can only delete their own custom schedules
