@@ -10,7 +10,7 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 const plan = (over: Partial<QuotaDialogPlan> = {}): QuotaDialogPlan => ({
   label: 'Konsumgüter', used: 83, limit: 100, requested: 1, free: 17, price: '1,99 €',
-  fetchedAt: new Date(Date.now() - 60_000).toISOString(), partialFiles: null, offerDraft: false, startsAll: null, ...over,
+  fetchedAt: new Date(Date.now() - 60_000).toISOString(), parts: null, partialFiles: null, offerDraft: false, startsAll: null, ...over,
 });
 
 let root: Root;
@@ -58,14 +58,15 @@ describe('QuotaPublishModal', () => {
     expect(dialog()?.getAttribute('aria-label')).toBe('Nur noch 3 kostenlose Anzeigen');
     expect(dialog()?.textContent).toContain('Es sollen 8 neue Anzeigen veröffentlicht werden. 3 sind noch kostenlos, für 5 würde Kleinanzeigen je 1,99 € verlangen.');
     expect(dialog()?.textContent).toContain('würde kosten 5');
-    expect(buttons()).toEqual(['Abbrechen', 'Trotzdem versuchen']);
-    await press('Trotzdem versuchen');
+    expect(buttons()).toEqual(['Abbrechen', 'Rest einreihen']);
+    expect(dialog()?.textContent).toContain('Freie Plätze starten jetzt, der Rest wartet, bis Kleinanzeigen wieder Platz meldet.');
+    await press('Rest einreihen');
     expect(onChoose).toHaveBeenCalledWith('all');
   });
 
   it('names the ads of other categories that stay in a partial run', async () => {
     const onChoose = await show(plan({ used: 97, requested: 8, free: 3, partialFiles: ['a', 'b', 'c', 'x'] }));
-    expect(buttons()).toEqual(['Abbrechen', 'Trotzdem alle', '3 veröffentlichen (+1)']);
+    expect(buttons()).toEqual(['Abbrechen', 'Rest einreihen', '3 veröffentlichen (+1)']);
     expect(dialog()?.textContent).toContain('startet die ersten 3 Konsumgüter-Anzeigen und alle anderen');
     await press('3 veröffentlichen (+1)');
     expect(onChoose).toHaveBeenLastCalledWith('partial');
@@ -81,47 +82,78 @@ describe('QuotaPublishModal', () => {
     vi.useRealTimers();
   });
 
-  it('offers „N veröffentlichen“ (partial) and „Trotzdem alle“ when a partial publish is possible', async () => {
+  it('offers „N veröffentlichen“ (partial) and „Rest einreihen“ when a partial publish is possible', async () => {
     const onChoose = await show(plan({ used: 97, requested: 8, free: 3, partialFiles: ['a', 'b', 'c'] }));
-    expect(buttons()).toEqual(['Abbrechen', 'Trotzdem alle', '3 veröffentlichen']);
+    expect(buttons()).toEqual(['Abbrechen', 'Rest einreihen', '3 veröffentlichen']);
     await press('3 veröffentlichen');
     expect(onChoose).toHaveBeenLastCalledWith('partial');
-    await press('Trotzdem alle');
+    await press('Rest einreihen');
     expect(onChoose).toHaveBeenLastCalledWith('all');
     await press('Abbrechen');
     expect(onChoose).toHaveBeenLastCalledWith('cancel');
   });
 
-  it('says „Limit erreicht“ at 100 % with „Trotzdem versuchen“ and, from the form, „Als Entwurf speichern“', async () => {
+  it('says „Limit erreicht“ at 100 % with „Rest einreihen“ and, from the form, „Als Entwurf speichern“', async () => {
     const onChoose = await show(plan({ used: 100, free: 0, offerDraft: true }));
     expect(dialog()?.getAttribute('aria-label')).toBe('Limit erreicht');
     expect(dialog()?.textContent).toContain('alle kostenlosen Anzeigen genutzt');
     expect(dialog()?.textContent).toContain('Jede neue Anzeige in Konsumgüter kostet gerade 1,99 €. Der Bot bezahlt nicht, deshalb wird nicht veröffentlicht.');
-    expect(buttons()).toEqual(['Trotzdem versuchen', 'Abbrechen', 'Als Entwurf speichern']);
+    expect(buttons()).toEqual(['Abbrechen', 'Rest einreihen', 'Als Entwurf speichern']);
     await press('Als Entwurf speichern');
     expect(onChoose).toHaveBeenLastCalledWith('draft');
-    await press('Trotzdem versuchen');
+    await press('Rest einreihen');
     expect(onChoose).toHaveBeenLastCalledWith('all');
   });
 
   it('offers no draft button where the ad is already a saved file (bulk, menu, bot commands)', async () => {
     await show(plan({ used: 100, free: 0, offerDraft: false }));
-    expect(buttons()).toEqual(['Trotzdem versuchen', 'Abbrechen']);
+    expect(buttons()).toEqual(['Abbrechen', 'Rest einreihen']);
   });
 
-  // „Trotzdem versuchen“ on a run of all new ads starts every one of them: say how many, so it is no surprise.
-  it('says how many new ads „Trotzdem versuchen“ starts at 100 %', async () => {
+  describe('while the publish protection is off (nothing is queued)', () => {
+    it('„Limit erreicht“ offers „Trotzdem versuchen“ and says what it starts', async () => {
+      const onChoose = await show(plan({ used: 100, free: 0, startsAll: 4, queueRest: false }));
+      expect(buttons()).toEqual(['Abbrechen', 'Trotzdem versuchen']);
+      expect(dialog()?.textContent).toContain('„Trotzdem versuchen“ startet alle 4 neuen Anzeigen deines Workspaces.');
+      expect(dialog()?.textContent).not.toContain('einreihen');
+      await press('Trotzdem versuchen');
+      expect(onChoose).toHaveBeenCalledWith('all');
+    });
+
+    it('crossing the limit: „Trotzdem alle“ next to the partial publish, and the rest fails at Kleinanzeigen', async () => {
+      const onChoose = await show(plan({ used: 97, requested: 8, free: 3, partialFiles: ['a', 'b', 'c'], queueRest: false }));
+      expect(buttons()).toEqual(['Abbrechen', 'Trotzdem alle', '3 veröffentlichen']);
+      expect(dialog()?.textContent).toContain('bei „Trotzdem alle“ scheitern die übrigen 5 bei Kleinanzeigen und bleiben unveröffentlicht.');
+      await press('Trotzdem alle');
+      expect(onChoose).toHaveBeenLastCalledWith('all');
+    });
+
+    it('crossing the limit without a partial publish: „Trotzdem versuchen“', async () => {
+      await show(plan({ used: 97, requested: 8, free: 3, queueRest: false }));
+      expect(buttons()).toEqual(['Abbrechen', 'Trotzdem versuchen']);
+      expect(dialog()?.textContent).toContain('bei „Trotzdem versuchen“ scheitern die übrigen 5 bei Kleinanzeigen und bleiben unveröffentlicht.');
+    });
+  });
+
+  it('names the buckets of a summed count in the source note', async () => {
+    await show(plan({ label: 'Waren & Fahrzeugzubehör', used: 100, free: 0, parts: 'Waren 96 + Fahrzeugzubehör 4' }));
+    expect(dialog()?.textContent).toContain('Waren & Fahrzeugzubehör · neue Anzeigen in 30 Tagen');
+    expect(dialog()?.textContent).toContain('Laut Kleinanzeigen (Waren 96 + Fahrzeugzubehör 4), Stand vor 1 Min.');
+  });
+
+  // queue-the-rest on a run of all new ads queues every one of them: say how many, so it is no surprise.
+  it('says how many new ads „Rest einreihen“ takes at 100 %', async () => {
     await show(plan({ used: 100, free: 0, startsAll: 4 }));
-    expect(dialog()?.textContent).toContain('„Trotzdem versuchen“ startet alle 4 neuen Anzeigen');
+    expect(dialog()?.textContent).toContain('„Rest einreihen“ nimmt alle 4 neuen Anzeigen');
   });
 
   it('uses the singular for one new ad and says nothing for runs of other selectors', async () => {
     await show(plan({ used: 100, free: 0, startsAll: 1 }));
-    expect(dialog()?.textContent).toContain('„Trotzdem versuchen“ startet die eine neue Anzeige');
+    expect(dialog()?.textContent).toContain('„Rest einreihen“ nimmt die eine neue Anzeige');
     await act(async () => { root.unmount(); });
     root = createRoot(host);
     await show(plan({ used: 100, free: 0, startsAll: null }));
-    expect(dialog()?.textContent).not.toContain('startet');
+    expect(dialog()?.textContent).not.toContain('nimmt');
   });
 
   it('closes as „cancel“ on the × button and on ESC', async () => {

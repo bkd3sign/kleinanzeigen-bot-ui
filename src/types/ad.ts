@@ -97,6 +97,10 @@ export interface AdListItem {
   online_state?: string;
   /** End date on Kleinanzeigen as of the bot's last `sync-status` run, ISO `YYYY-MM-DD`; written by the bot, read only. */
   expires_on?: string;
+  /** The ad waits in the publish queue (filled by the ads API from the queue; files of a running batch do not count). */
+  queued?: boolean;
+  /** Planned start of the batch the queued ad is in, ISO; absent while the queue is held or no start is planned. */
+  queued_start_at?: string;
 }
 
 export interface AdCreate {

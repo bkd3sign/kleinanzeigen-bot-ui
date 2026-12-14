@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
-const { fetchAdStats } = vi.hoisted(() => ({ fetchAdStats: vi.fn() }));
+const { fetchAdStats, schedulePriceSuggestions } = vi.hoisted(() => ({ fetchAdStats: vi.fn(), schedulePriceSuggestions: vi.fn() }));
 vi.mock('@/lib/stats/stats-fetcher', () => ({ fetchAdStats }));
+vi.mock('@/lib/stats/price-suggestions', () => ({ schedulePriceSuggestions }));
 
 import { syncKaState, getAttempt, isSyncing, clearKaRefusal, BACKOFF_MS, BACKOFF_STEPS_MS } from '../sync-flight';
 
@@ -14,6 +15,7 @@ beforeEach(() => {
   vi.setSystemTime(new Date('2026-11-26T12:00:00Z'));
   ws = `/tmp/sync-flight-${counter++}`;
   fetchAdStats.mockReset().mockResolvedValue({ status: 'ok', ads: ADS });
+  schedulePriceSuggestions.mockReset();
 });
 afterEach(() => vi.useRealTimers());
 
@@ -41,6 +43,15 @@ describe('syncKaState', () => {
     fetchAdStats.mockResolvedValue({ status: 'ok', ads: ADS });
     await syncKaState(ws, mirror);
     expect(mirror).toHaveBeenCalledWith(ws, ADS);
+  });
+
+  it('starts the background price run only after a complete answer', async () => {
+    fetchAdStats.mockResolvedValue({ status: 'blocked' });
+    await syncKaState(ws, vi.fn());
+    expect(schedulePriceSuggestions).not.toHaveBeenCalled();
+    fetchAdStats.mockResolvedValue({ status: 'ok', ads: ADS });
+    await syncKaState(ws, vi.fn());
+    expect(schedulePriceSuggestions).toHaveBeenCalledWith(ws);
   });
 
   it.each(['no-session', 'expired'] as const)('%s starts the one-hour backoff', async (status) => {

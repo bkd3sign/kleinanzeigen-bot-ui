@@ -3,22 +3,24 @@ import fs from 'fs';
 import path from 'path';
 import yaml from 'js-yaml';
 import type { Schedule, JobStatus, Job } from '@/types/bot';
-import type { Catalog } from '@/types/catalog';
-import type { FeeNotice } from '@/lib/ads/fee-rules';
 import { startJob, recordSkippedJob, jobs } from '@/lib/bot/jobs';
 import { BOT_DIR } from '@/lib/bot/runner';
 import { validateBotCommand, ApiError } from '@/lib/security/validation';
-import { planPublishQuota, publishTargets, adFilePath, isQuotaStale, quotaFullMessage } from '@/lib/stats/quota';
+import { checkPublishQuota, generalQuotaSnapshot, isQuotaStale, publishTargets, quotaFullMessage } from '@/lib/stats/quota';
+import { countsAgainstQuota } from '@/lib/ads/quota-view';
+import { submitPublish, rejectedLine } from '@/lib/publish-throttle/enqueue';
+import { readPublishLimit } from '@/lib/publish-throttle/settings';
+import { formatTimeBerlin } from '@/lib/format-date';
 import { buildAdList, type ListedAd } from '@/lib/ads/ad-list';
 import { loadCatAttrsData } from '@/lib/ads/normalize-attributes';
-import { feeStopsOf, feeStopsText, ruleNoticeOf, type PostedListing } from '@/lib/ka/fee-check';
-import { isOnlineOnKA } from '@/lib/ads/status';
-import { currentStats } from '@/lib/stats/current-stats';
-import { loadStats } from '@/lib/stats/stats-fetcher';
+import { paidSkippedLine, quotaSkippedLine } from '@/lib/publish-throttle/lines';
+import { paidScheduledAds } from '@/lib/publish-throttle/fees';
+import { initPublishThrottle, reevaluateQuota } from '@/lib/publish-throttle/runtime';
 import { adsSelectorOfCommand } from '@/lib/bot/ads-selector';
 import { syncLiveStatus } from '@/lib/stats/live-sync';
 import { getUserWorkspace, loadUsers, isMultiUser } from '@/lib/yaml/users';
 import type { SkipReason } from '@/lib/push/messages';
+import { APP_TIMEZONE } from '@/lib/time-zone';
 
 const SCHEDULES_FILE = path.join(BOT_DIR, 'schedules.yaml');
 
@@ -134,7 +136,10 @@ export function saveSchedules(schedules: Schedule[]): void {
   );
 }
 
-const SCHEDULE_TIMEZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
+/** The zone the cron expressions are read in: the app's own zone while the publish protection is on, the server's zone while it is off. */
+function scheduleTimeZone(): string {
+  return readPublishLimit().enabled ? APP_TIMEZONE : Intl.DateTimeFormat().resolvedOptions().timeZone;
+}
 
 /**
  * Next run time for a cron expression, computed by node-cron's own matcher so every valid
@@ -143,7 +148,7 @@ const SCHEDULE_TIMEZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
 export function getNextRun(cronExpr: string): string | undefined {
   if (!cron.validate(cronExpr)) return undefined;
   // createTask does not start the task; destroy it right away so it leaves the registry.
-  const probe = cron.createTask(cronExpr, () => {}, { timezone: SCHEDULE_TIMEZONE });
+  const probe = cron.createTask(cronExpr, () => {}, { timezone: scheduleTimeZone() });
   try {
     return probe.getNextRuns(1)[0]?.toISOString();
   } finally {
@@ -196,77 +201,78 @@ function runnableWorkspace(schedule: Schedule, triggeredBy?: string): string | n
 }
 
 /**
- * Ads of an unattended publish that cost money by the rules (a scheduled run decides alone, no live question). Local estimates (real estate and
- * vehicles beyond the free count) count too; the run's own ads count for each other in the targets' order, so two new garages with one free slot stop the second.
- */
-function paidScheduledAds(workspace: string, catalog: Catalog, listed: ListedAd[], targets: ListedAd[]) {
-  const items = listed.map((ad) => ad.item);
-  const stats = loadStats(workspace);
-  const online = currentStats(stats);
-  const notices: Record<string, FeeNotice> = {};
-  const posted: PostedListing[] = [];
-  for (const { item } of targets) {
-    const notice = ruleNoticeOf(catalog, items, stats, { category: item.category, price: item.price, file: item.file }, null, posted);
-    if (notice) notices[item.file] = notice;
-    if (!notice || notice.reason === 'quota-full') {
-      // A due republish replaces its own online listing; anything else is one more ad online.
-      posted.push({ category: typeof item.category === 'string' ? item.category : '', adds: !isOnlineOnKA(item, online) });
-    }
-  }
-  return feeStopsOf(targets, notices, { estimates: true });
-}
-
-/**
- * Start a schedule's job. A `publish` never posts ads that cost money (cars from 30.000 €, real estate beyond the free ones, …) and, while the
- * consumer-goods bucket is full, none of its ads: the run is narrowed to the rest (partial-publish `files`), its log says what was left out, and with
- * nothing left a warning job records why. Quota numbers older than a day are not trusted (goods go ahead); a run skipped completely for the quota asks for fresh numbers. Other commands are never checked.
+ * Start a schedule's job. A `publish` never posts ads that cost money (cars from 30.000 €, real estate beyond the free ones, …): they are left out and the
+ * log says so. The rest goes through the publish queue like every other publish; with nothing started, a skipped job records why
+ * (quota held or limit reached). Other commands are never checked.
  */
 function startScheduleJob(schedule: Schedule, workspace: string, userId: string): Job {
   if (schedule.command.split(/\s+/)[0] !== 'publish') return startJob(schedule.command, workspace, userId, schedule.id);
   const run = { ads: adsSelectorOfCommand(schedule.command) };
   const listed = buildAdList(workspace, { migrate: false }).ads;
   const targets = publishTargets(workspace, run, listed);
-  const skip = new Set<ListedAd>();
   const log: string[] = [];
 
   const catalog = loadCatAttrsData();
   if (!catalog) log.push('[Gebühren] nicht geprüft – Kategoriekatalog fehlt');
   const paid = catalog ? paidScheduledAds(workspace, catalog, listed, targets) : [];
+  const skip = new Set<ListedAd>(paid.map(({ ad }) => ad));
   if (paid.length > 0) {
-    for (const { ad } of paid) skip.add(ad);
-    log.push(`[Gebühren] ${paid.length === 1 ? '1 Anzeige' : `${paid.length} Anzeigen`} übersprungen – ${paid.length === 1 ? 'kostet' : 'kosten'} bei Kleinanzeigen Geld: ${feeStopsText(paid)}`);
-  }
-
-  const plan = planPublishQuota(workspace, run, listed);
-  const { check } = plan;
-  let quotaSkipped = false;
-  if (!check.ok && check.free === 0) {
-    if (isQuotaStale(workspace)) {
-      log.push('[Kontingent] Daten älter als 24 h – nicht geprüft');
-    } else {
-      for (const ad of plan.general) skip.add(ad);
-      quotaSkipped = true;
-      const left = plan.general.length;
-      log.push(`[Kontingent] ${left} ${left === 1 ? 'Anzeige' : 'Anzeigen'} in Waren übersprungen – ${quotaFullMessage(check)}`);
+    log.push(paidSkippedLine(paid));
+    if (skip.size === targets.length) {
+      return recordSkippedJob(schedule.command, workspace, userId, schedule.id, log.join('\n'), { kind: 'fees' });
     }
   }
 
-  if (skip.size === 0) {
-    return log.length > 0 ? startJob(schedule.command, workspace, userId, schedule.id, false, { log }) : startJob(schedule.command, workspace, userId, schedule.id);
+  // Without the publish protection no brake holds the ads back: a full quota skips the general-quota ads here, as the schedule always did.
+  if (catalog && !readPublishLimit().enabled) {
+    const check = checkPublishQuota(workspace, run, listed);
+    if (!check.ok && check.free === 0) {
+      if (isQuotaStale(workspace)) {
+        log.push('[Kontingent] Daten älter als 24 h – nicht geprüft');
+      } else {
+        const general = targets.filter((ad) => !skip.has(ad) && countsAgainstQuota(catalog, typeof ad.item.category === 'string' ? ad.item.category : null));
+        for (const ad of general) skip.add(ad);
+        log.push(`[Kontingent] ${general.length} ${general.length === 1 ? 'Anzeige' : 'Anzeigen'} in ${check.label} übersprungen – ${quotaFullMessage(check)}`);
+        if (skip.size === targets.length) {
+          // A skipped run starts no job that would refresh the numbers, so ask for fresh ones for the next run.
+          syncLiveStatus(workspace).catch(() => {});
+          const quotaOnly = paid.length === 0;
+          return recordSkippedJob(
+            schedule.command, workspace, userId, schedule.id,
+            quotaOnly ? `[Kontingent] Veröffentlichen übersprungen – ${quotaFullMessage(check)}` : log.join('\n'),
+            quotaOnly ? { kind: 'quota', used: check.used, limit: check.limit } : { kind: 'fees' },
+          );
+        }
+      }
+    }
   }
-  // At a full quota only the ads outside the goods bucket go on (`plan.others`): goods a queued or running job already
-  // covers are not in `plan.general`, but must not be posted a second time either.
-  const files = (quotaSkipped ? plan.others : targets).filter((ad) => !skip.has(ad)).map((ad) => adFilePath(workspace, ad));
-  if (files.length === 0) {
+
+  const files = skip.size > 0 ? targets.filter((ad) => !skip.has(ad)).map((ad) => ad.item.file) : undefined;
+  const tokens = schedule.command.split(/\s+/);
+  const result = submitPublish(workspace, userId, { ads: run.ads, files }, {
+    feesConfirmed: false, source: 'schedule', scheduledBy: schedule.id, log: log.length > 0 ? log : undefined, listed,
+    keepOld: tokens.includes('--keep-old'), verbose: tokens.includes('--verbose') || tokens.includes('-v'),
+  });
+  if (result.started) return result.started;
+
+  const skipped = rejectedLine(result.rejected);
+  const record = (message: string, reason: SkipReason): Job => recordSkippedJob(schedule.command, workspace, userId, schedule.id, [...log, ...(skipped ? [skipped] : []), message].join('\n'), reason);
+  if (result.waitReason === 'quota') {
     // A skipped run starts no job that would refresh the numbers, so ask for fresh ones for the next run.
-    if (quotaSkipped) syncLiveStatus(workspace).catch(() => {});
-    const quotaOnly = paid.length === 0 && !check.ok;
-    const message = quotaOnly ? `[Kontingent] Veröffentlichen übersprungen – ${quotaFullMessage(check)}` : log.join('\n');
-    // Both reasons at once count as fees: the user has to confirm those, a full quota only waits.
-    const reason: SkipReason = quotaOnly ? { kind: 'quota', used: check.used, limit: check.limit } : { kind: 'fees' };
-    return recordSkippedJob(schedule.command, workspace, userId, schedule.id, message, reason);
+    syncLiveStatus(workspace).then(() => reevaluateQuota(workspace)).catch(() => {});
+    const quota = generalQuotaSnapshot(workspace, listed);
+    const used = quota?.used ?? 0;
+    const limit = quota?.limit ?? 0;
+    const resume = readPublishLimit().resumeAtPercent;
+    return record(quotaSkippedLine(used, limit, resume), { kind: 'quota', used, limit });
   }
-  return startJob(schedule.command, workspace, userId, schedule.id, false, { files, log });
+  // Nothing to publish at all, or every target was broken: no waiting ads, so no limit is involved.
+  if (result.queued === 0 && result.alreadyQueued === 0) {
+    return record(result.rejected.length > 0 ? '[Plan] Keine Anzeige veröffentlichbar' : '[Plan] Nichts zu veröffentlichen', { kind: 'nothing' });
+  }
+  const queuedText = `${result.added} ${result.added === 1 ? 'neue Anzeige' : 'neue Anzeigen'} eingereiht`;
+  const when = result.nextStartAt ? ` – nächster Start ${formatTimeBerlin(result.nextStartAt)}` : result.waitReason === 'captcha' || result.waitReason === 'cancelled' || result.waitReason === 'failed' ? ' – Warteschlange angehalten' : '';
+  return record(`[Limit] ${queuedText}${when}`, { kind: 'limit' });
 }
 
 /**
@@ -341,7 +347,7 @@ function registerTask(schedule: Schedule): void {
   const task = cron.schedule(schedule.cron, () => {
     executeSchedule(schedule);
   }, {
-    timezone: SCHEDULE_TIMEZONE,
+    timezone: scheduleTimeZone(),
   });
 
   activeTasks.set(schedule.id, task);
@@ -352,6 +358,7 @@ function registerTask(schedule: Schedule): void {
  * Safe to call multiple times (idempotent).
  */
 export function initScheduler(): void {
+  initPublishThrottle();
   // Stop all existing tasks
   for (const [id, task] of activeTasks) {
     task.stop();

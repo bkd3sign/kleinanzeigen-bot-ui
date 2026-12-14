@@ -2,6 +2,7 @@
 
 import { useRef, useEffect, useCallback, useMemo } from 'react';
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import { useJob, useCancelJob, useRepeatJob, useResumeJob } from '@/hooks/useJobs';
 import { useAdStats } from '@/hooks/useAdStats';
 import { useAuth } from '@/hooks/useAuth';
@@ -13,13 +14,18 @@ import { MfaBanner } from './MfaBanner';
 import { VncLoginModal } from './VncLoginModal';
 import { isRepeatable } from '@/lib/bot/ads-selector';
 import { repeatErrorMessage } from '@/lib/bot/repeat-error';
+import { repeatToasts } from '@/lib/publish-toast';
+import { nextStartText, waitingAds } from '@/lib/publish-queue-text';
+import { outcomeOf } from '@/lib/ads/quota-publish';
 import { AdIssueList } from './AdIssueList';
 import { LogTerminal } from './LogTerminal';
+import { TerminalCopyButton } from './TerminalCopyButton';
 import { jobModalState } from '@/lib/bot/job-modal-state';
 import { jobStatusLabel } from '@/lib/bot/job-status';
 import { ORDER_FORM_HINT } from '@/lib/bot/diagnostics';
 import { toLocalISO } from '@/lib/format-date';
 import { jobStatusVariant } from '@/lib/bot/job-status-variant';
+import { notifyQuotaLink } from '@/lib/dashboard/quota-link';
 import styles from './JobOutputModal.module.scss';
 
 interface JobOutputModalProps {
@@ -29,6 +35,7 @@ interface JobOutputModalProps {
 
 export function JobOutputModal({ jobId, onClose }: JobOutputModalProps) {
   const { data: job, isLoading } = useJob(jobId);
+  const pathname = usePathname();
   const { user } = useAuth();
   const cancelJob = useCancelJob();
   const repeatJob = useRepeatJob();
@@ -38,7 +45,17 @@ export function JobOutputModal({ jobId, onClose }: JobOutputModalProps) {
   // stays open behind it), a failure is reported instead of vanishing with the modal.
   const repeat = useCallback(() => {
     repeatJob.mutate(jobId, {
-      onSuccess: (started) => { if (started) onClose(); },
+      onSuccess: (response) => {
+        if (!response) return;
+        // A started job needs no success toast (the list shows it); queue notes of the answer and ads that only queued still say what happened.
+        for (const t of repeatToasts(response, '')) if (t.type === 'info') toast(t.type, t.message);
+        const outcome = outcomeOf(response);
+        if (outcome.status === 'started' && (outcome.queue?.queued ?? 0) > 0) {
+          const next = nextStartText(outcome.queue!.next_start_at);
+          toast('info', `${waitingAds(outcome.queue!.queued!)}${next ? ` (${next})` : ''}`);
+        }
+        onClose();
+      },
       onError: (err) => toast('error', repeatErrorMessage(err)),
     });
   }, [jobId, onClose, repeatJob, toast]);
@@ -48,18 +65,19 @@ export function JobOutputModal({ jobId, onClose }: JobOutputModalProps) {
   const outputLines = useMemo(() => (job?.output ? job.output.replace(/\n+$/, '').split('\n') : []), [job?.output]);
   const isAdmin = user?.role === 'admin';
   const isRunning = job?.status === 'running' || job?.status === 'queued' || job?.status === 'waiting_for_user';
-  const isFinished = job?.status === 'completed' || job?.status === 'completed_with_errors' || job?.status === 'failed' || job?.status === 'login_required';
+  const isFinished = job?.status === 'completed' || job?.status === 'completed_with_errors' || job?.status === 'failed' || job?.status === 'login_required' || job?.status === 'skipped';
 
   // On detected login: a paused job (waiting_for_user) resumes in place (bot still running,
   // keep the modal open to watch it continue); a finished login_required job gets a fresh
-  // retry (which runs visible and may pause again for confirmation).
+  // retry (which runs visible and may pause again for confirmation). A payment pause never
+  // resumes on its own: being signed in says nothing about the payment.
   const handleVncSuccess = useCallback(() => {
     if (job?.status === 'waiting_for_user') {
-      resumeJob.mutate(jobId);
+      if (job.pause_reason !== 'payment') resumeJob.mutate(jobId);
       return;
     }
     repeat();
-  }, [jobId, job?.status, repeat, resumeJob]);
+  }, [jobId, job?.status, job?.pause_reason, repeat, resumeJob]);
   const vnc = useVncLogin(handleVncSuccess);
 
   // Signal to MfaOverlay that a job modal is open
@@ -198,12 +216,14 @@ export function JobOutputModal({ jobId, onClose }: JobOutputModalProps) {
             </BotBanner>
           )}
 
-          {/* Waiting-for-user banner — the bot paused at a login/CAPTCHA wall and waits in the
-              VNC browser. Open Chrome to sign in / solve it, then confirm to let the bot continue. */}
+          {/* Waiting-for-user banner — the bot paused in the VNC browser: at a login/CAPTCHA wall (sign in / solve it) or at
+              Kleinanzeigen's order form (the bot never pays: the user pays there or cancels). Confirm to let the bot continue. */}
           {job.status === 'waiting_for_user' && (
             <BotBanner
-              title="Anmeldung erforderlich"
-              description="Der Bot wartet. Bitte im Chrome-Browser anmelden bzw. die Sicherheitsabfrage lösen, dann bestätigen."
+              title={job.pause_reason === 'payment' ? 'Bezahlung verlangt' : 'Anmeldung erforderlich'}
+              description={job.pause_reason === 'payment'
+                ? 'Kleinanzeigen verlangt für diese Anzeige eine Bezahlung, der Bot bezahlt nie. Im Chrome-Browser selbst bezahlen und dann fortsetzen – oder den Job abbrechen.'
+                : 'Der Bot wartet. Bitte im Chrome-Browser anmelden bzw. die Sicherheitsabfrage lösen, dann bestätigen.'}
             >
               <Button variant="secondary" size="sm" disabled={vnc.busy || vnc.modalOpen} onClick={vnc.openWindow}>
                 Chrome öffnen
@@ -214,7 +234,7 @@ export function JobOutputModal({ jobId, onClose }: JobOutputModalProps) {
                 disabled={resumeJob.isPending}
                 onClick={() => resumeJob.mutate(jobId)}
               >
-                {resumeJob.isPending ? 'Wird fortgesetzt…' : 'Login fertig — weiter'}
+                {resumeJob.isPending ? 'Wird fortgesetzt…' : job.pause_reason === 'payment' ? 'Bezahlt – weiter' : 'Login fertig — weiter'}
               </Button>
             </BotBanner>
           )}
@@ -229,7 +249,7 @@ export function JobOutputModal({ jobId, onClose }: JobOutputModalProps) {
                     <p key={hint} className={styles.hint}>
                       {hint}
                       {hint === ORDER_FORM_HINT && stats?.quota && (
-                        <> <Link href="/dashboard#quota" onClick={onClose}>Kontingent ansehen</Link></>
+                        <> <Link href="/dashboard#quota" onClick={() => { onClose(); notifyQuotaLink(pathname); }}>Kontingent ansehen</Link></>
                       )}
                     </p>
                   ))}
@@ -270,6 +290,7 @@ export function JobOutputModal({ jobId, onClose }: JobOutputModalProps) {
             emptyText="(Keine Ausgabe)"
             size="compact"
             bodyRef={outputRef}
+            actions={<TerminalCopyButton lines={outputLines} doneText="Job-Ausgabe kopiert" title="Ausgabe kopieren (Taste C)" shortcut />}
           />
         </div>
       )}

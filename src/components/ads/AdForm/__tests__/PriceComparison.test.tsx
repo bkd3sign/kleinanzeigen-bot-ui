@@ -100,3 +100,36 @@ describe('PriceComparison', () => {
     expect(tabs[0].parentElement?.getAttribute('role')).toBe('tablist');
   });
 });
+
+describe('PriceComparison with a stored recommendation', () => {
+  const stored = { recommended: 120, min: 90, max: 150, offers: 14, for_input: 'k', fetched_at: new Date(Date.now() - 2 * 24 * 3600_000).toISOString() };
+  const showStored = async (state: PriceComparisonState, onApply = vi.fn()) => {
+    await act(async () => { root.render(<PriceComparison state={state} categoryLabel="Smartphones" stored={stored} onApply={onApply} />); });
+    return onApply;
+  };
+
+  it('shows the stored value with its age while the live answer is not in', async () => {
+    await showStored({ kind: 'loading' });
+    expect(host.textContent).toContain('14 Angebote');
+    expect(host.textContent).toContain('90 € – 150 €');
+    expect(host.textContent).toContain('120 € übernehmen');
+    expect(host.textContent).toContain('Stand: vor 2 Tagen');
+  });
+
+  it('keeps showing it when the live request fails', async () => {
+    await showStored({ kind: 'done', result: { status: 'blocked' } });
+    expect(host.textContent).toContain('120 € übernehmen');
+  });
+
+  it('hands the stored price over on take-over', async () => {
+    const onApply = await showStored({ kind: 'idle' });
+    await click([...host.querySelectorAll('button')].find((b) => b.textContent?.includes('übernehmen'))!);
+    expect(onApply).toHaveBeenCalledWith({ recommendedPrice: 120 });
+  });
+
+  it('gives way to the live comparison once it has data', async () => {
+    await showStored(done);
+    expect(host.textContent).not.toContain('Stand: vor');
+    expect(host.textContent).toContain('Preisvergleich bei Kleinanzeigen');
+  });
+});

@@ -61,21 +61,37 @@
 .scrollRowX {
   flex-wrap: nowrap;
   overflow-x: auto;
+  /* one clipped axis turns the other into auto per spec; pin it so a 1px overshoot
+     never creates a phantom vertical scrollbar/drag */
+  overflow-y: clip;
   -webkit-overflow-scrolling: touch;
 }
 
-/* Phones: content hidden past an edge of a scrolling row fades out there (data-fade set by useScrollFade) */
+/* Content hidden past an edge of a scrolling row fades out there (data-fade set by useScrollFade): `scrollFadeX` on
+   phones, `scrollFadeXAlways` at every width (rows that also overflow on wide screens, e.g. a narrow side column) */
+.scrollFadeXAlways[data-fade~='end'] {
+  mask-image: var(--fade-x-end);
+}
+
+.scrollFadeXAlways[data-fade~='start'] {
+  mask-image: var(--fade-x-start);
+}
+
+.scrollFadeXAlways[data-fade~='start'][data-fade~='end'] {
+  mask-image: var(--fade-x-both);
+}
+
 @media (max-width: 560px) {
   .scrollFadeX[data-fade~='end'] {
-    mask-image: linear-gradient(to right, var(--on-bright) calc(100% - var(--space-8)), transparent);
+    mask-image: var(--fade-x-end);
   }
 
   .scrollFadeX[data-fade~='start'] {
-    mask-image: linear-gradient(to left, var(--on-bright) calc(100% - var(--space-8)), transparent);
+    mask-image: var(--fade-x-start);
   }
 
   .scrollFadeX[data-fade~='start'][data-fade~='end'] {
-    mask-image: linear-gradient(to right, transparent, var(--on-bright) var(--space-8), var(--on-bright) calc(100% - var(--space-8)), transparent);
+    mask-image: var(--fade-x-both);
   }
 }
 

@@ -1,4 +1,5 @@
 import { fetchAdStats } from '@/lib/stats/stats-fetcher';
+import { schedulePriceSuggestions } from '@/lib/stats/price-suggestions';
 import type { KaAdsResult, KaManageAd } from '@/lib/ka/management-api';
 import type { SyncStatus } from '@/types/stats';
 
@@ -57,7 +58,11 @@ async function run(workspace: string, mirror: Mirror, browserPort?: number): Pro
   let backoff = 0;
   try {
     const result = await fetchAdStats(workspace, { browserPort });
-    if (result.status === 'ok') mirror(workspace, result.ads);
+    if (result.status === 'ok') {
+      mirror(workspace, result.ads);
+      // Price recommendations follow in the background; a busy browser or an unreachable Kleinanzeigen just waits for the next sync.
+      schedulePriceSuggestions(workspace);
+    }
     status = result.status;
     backoff = backoffFor(workspace, result);
     return result;

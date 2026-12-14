@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { api } from '@/lib/api/client';
 import { AI_AD_HINTS_KEY } from '@/lib/ads/ai-ad-hints';
@@ -165,6 +165,7 @@ function TemplateCard({
   style?: React.CSSProperties;
 }) {
   const [menuPos, setMenuPos] = useState<{ top: number; right: number } | null>(null);
+  const menuBtnRef = useRef<HTMLButtonElement>(null);
   const catName = useCategoryName();
 
   const items: DropdownMenuItem[] = [
@@ -202,6 +203,7 @@ function TemplateCard({
       {/* Context menu */}
       <div>
         <Button
+          ref={menuBtnRef}
           variant="ghost"
           size="iconSm"
           className={styles.cardMenuBtn}
@@ -214,7 +216,7 @@ function TemplateCard({
           }}
         ><UiIcon name="more" size={14} /></Button>
         {menuPos && (
-          <DropdownMenu items={items} pos={menuPos} onClose={() => setMenuPos(null)} />
+          <DropdownMenu items={items} pos={menuPos} anchorRef={menuBtnRef} onClose={() => setMenuPos(null)} />
         )}
       </div>
     </div>

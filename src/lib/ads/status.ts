@@ -1,9 +1,9 @@
 import { isIncomplete, isOutdated, isOutdatedIssue, issueReason } from '@/lib/ads/catalog-check';
-import { unknownShippingOptions } from '@/lib/shipping';
+import { unknownShippingReason } from '@/lib/shipping';
 import type { AdListItem, KaDraftMark } from '@/types/ad';
 import type { AdStatsEntry } from '@/types/stats';
 import type { BadgeVariant } from '@/components/ui';
-import { formatDay, formatDayMonth } from '@/lib/format-date';
+import { formatDay, formatDayMonth, localClock } from '@/lib/format-date';
 
 const DAY_MS = 86400000;
 
@@ -66,13 +66,16 @@ export const SYNC_STATUS_HINT = 'Laut letztem sync-status-Lauf (kein eigener Abg
 
 /**
  * Stats entry built from the `online_state`/`expires_on` the bot's `sync-status` wrote into the ad file. Only a fallback for
- * the status rules: used when the own sync has no entry for the ad, never over one; no metrics. Undefined without id or state.
+ * the status rules: used when the own sync has no entry for the ad, never over one; no metrics. Without `online_state` the
+ * entry still carries the end date (empty state counts as unknown), so the expiry column falls back per ad.
  */
 export function syncStatusStats(ad: Pick<AdListItem, 'id' | 'online_state' | 'expires_on'>): AdStatsEntry | undefined {
-  if (!ad.id || !ad.online_state) return undefined;
+  if (!ad.id) return undefined;
+  if (!ad.online_state && !ad.expires_on) return undefined;
   const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ad.expires_on ?? '');
   const expiresAt = iso ? `${Number(iso[3])}.${Number(iso[2])}.${iso[1]}` : null;
-  return { views: 0, watchlist: 0, replies: 0, state: ad.online_state, expires_at: expiresAt, activated_at: null, from_sync_status: true };
+  if (!ad.online_state && !expiresAt) return undefined;
+  return { views: 0, watchlist: 0, replies: 0, state: ad.online_state ?? '', expires_at: expiresAt, activated_at: null, from_sync_status: true };
 }
 
 /** The own sync's entry, else the sync-status fallback. */
@@ -170,9 +173,13 @@ export function isReserved(ad: AdListItem, adStats?: AdStatsEntry): boolean {
   return stateOf(ad, adStats)?.state === 'paused';
 }
 
-/** KA state of the ad for menu decisions (reserve/release): the own sync's entry, else the sync-status values. */
+/**
+ * KA state of the ad for menu decisions (reserve/release): the own sync's entry, else the sync-status values.
+ * A fallback entry without `online_state` (end date only) knows no state: returns undefined like no entry at all.
+ */
 export function kaStateFor(ad: AdListItem, statsData?: { last_updated?: string | null; ads: Record<string, AdStatsEntry> }): string | undefined {
-  return stateOf(ad, statsFor(ad, statsData))?.state;
+  const state = stateOf(ad, statsFor(ad, statsData))?.state;
+  return state || undefined;
 }
 
 /**
@@ -207,14 +214,6 @@ export const SHIPPING_REVIEW_LABEL = 'Versand prüfen';
 const SHIPPING_REVIEW_HINT =
   'Beim Download wurde keine Paketgröße erkannt, daher ist „Direkt kaufen“ aus. Versand in der Anzeige prüfen und speichern.';
 
-/** Reason line for options the bot cannot map to a carrier; null when every option is known. */
-export function unknownShippingReason(opts: readonly string[] | null | undefined): string | null {
-  const unknown = unknownShippingOptions(opts);
-  if (unknown.length === 0) return null;
-  const names = unknown.map((o) => `„${o}“`).join(', ');
-  return `${unknown.length === 1 ? 'Unbekannte Versandoption' : 'Unbekannte Versandoptionen'} ${names} – der Bot kennt sie nicht`;
-}
-
 /** Tooltip of the shipping-review badge, or null when the ad's shipping needs nothing; an unknown option wins. */
 export function shippingReviewHint(ad: Pick<AdListItem, 'needs_shipping_review' | 'type' | 'shipping_type' | 'shipping_options'>): string | null {
   const unknown = adUnknownShippingReason(ad);
@@ -235,13 +234,15 @@ export function getExpiryDaysLeft(ad: AdListItem, adStats?: AdStatsEntry): numbe
 }
 
 export type AdStatusLabel =
-  | 'Entwurf' | 'Reserviert' | 'Inaktiv' | 'Abgelaufen'
+  | 'Wartet' | 'Entwurf' | 'Reserviert' | 'Inaktiv' | 'Abgelaufen'
   | 'Läuft bald ab' | 'Verwaist' | 'Veraltet' | 'Unvollständig' | 'Geändert' | 'Aktiv';
 
 // The one status order: the first matching rule names the ad, in the badge and in the sort; the filters use the same predicates.
-// "Verwaist" (gone from KA) precedes "Inaktiv" and mirrors isLiveDeletable(); "Veraltet" (category, field or value gone
-// from the catalog) beats "Unvollständig" (required field empty).
+// "Wartet" (in the publish queue) comes first, but yields to a problem of the ad itself. "Verwaist" (gone from KA) precedes
+// "Inaktiv" and mirrors isLiveDeletable(); "Veraltet" (category, field or value gone from the catalog) beats "Unvollständig"
+// (required field empty).
 const STATUS_RULES: ReadonlyArray<readonly [AdStatusLabel, (ad: AdListItem, adStats?: AdStatsEntry) => boolean]> = [
+  ['Wartet', (ad) => !!ad.queued && !ad.is_orphaned && !isOutdated(ad) && !isIncomplete(ad)],
   ['Entwurf', (ad) => !ad.id && !ad.is_archived],
   ['Reserviert', (ad, adStats) => isReserved(ad, adStats)],
   ['Verwaist', (ad) => ad.is_orphaned],
@@ -264,6 +265,7 @@ export function getStatusLabel(ad: AdListItem, adStats?: AdStatsEntry): AdStatus
 // AdCard derive the variant from here instead of re-deriving it inline (keeps
 // label and colour in sync, per the status-consistency invariant).
 const STATUS_VARIANTS: Record<AdStatusLabel, BadgeVariant> = {
+  Wartet: 'info',
   Entwurf: 'muted',
   Reserviert: 'reserved',
   Verwaist: 'warning',
@@ -278,6 +280,12 @@ const STATUS_VARIANTS: Record<AdStatusLabel, BadgeVariant> = {
 
 export function getStatusVariant(label: AdStatusLabel): BadgeVariant {
   return STATUS_VARIANTS[label];
+}
+
+/** Visible text of the status badge: the waiting label with the planned start time when one is known, otherwise the label itself. */
+export function statusBadgeText(ad: Pick<AdListItem, 'queued_start_at'>, label: AdStatusLabel): string {
+  const clock = label === 'Wartet' ? localClock(ad.queued_start_at) : null;
+  return clock ? `${label} · ${clock}` : label;
 }
 
 /**
@@ -301,15 +309,22 @@ function labelFromSyncStatus(ad: AdListItem, label: AdStatusLabel, adStats?: AdS
   return false;
 }
 
+/** Tooltip of a waiting ad (list badge and editor header): a start time is only known for the next batch. */
+export function waitingHint(ad: Pick<AdListItem, 'queued_start_at'>): string {
+  const clock = localClock(ad.queued_start_at);
+  return clock ? `In der Warteschlange. Startet um ${clock}, sobald im Zeitfenster Platz ist.` : 'In der Warteschlange. Startet nach den Anzeigen davor, sobald die Warteschlange weiterläuft.';
+}
+
 /**
  * Tooltip of the status badge: the catalog reasons (all of them when another status wins, so an outdated
- * „Entwurf“ still says why it is in the Veraltet filter) plus the reserved-title hint.
+ * „Entwurf“ still says why it is in the Veraltet filter), the reserved-title hint, and for a waiting ad when it starts.
  */
 export function statusTitle(ad: AdListItem, label: AdStatusLabel, adStats?: AdStatsEntry): string | undefined {
   const issues = ad.catalog_issues ?? [];
   const relevant = label === 'Veraltet' ? issues.filter(isOutdatedIssue) : label === 'Unvollständig' ? issues.filter((i) => !isOutdatedIssue(i)) : issues;
   const fallback = labelFromSyncStatus(ad, label, adStats) ? SYNC_STATUS_HINT : undefined;
-  const lines = [reservedTitleHint(ad, adStats), ...relevant.map(issueReason), fallback].filter(Boolean);
+  const waiting = label === 'Wartet' ? waitingHint(ad) : undefined;
+  const lines = [waiting, reservedTitleHint(ad, adStats), ...relevant.map(issueReason), fallback].filter(Boolean);
   return lines.length > 0 ? lines.join('\n') : undefined;
 }
 

@@ -54,4 +54,16 @@ describe('loadBotDefaults', () => {
     vi.setSystemTime(Date.now() + 6 * 60_000);
     expect(loadBotDefaults()).toMatchObject({ bot_marker: 'from-bot' });
   });
+
+  it('logs once per retry window when it falls back to the built-in defaults', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const bin = installBot(failingBot());
+    vi.stubEnv('BOT_CMD', bin);
+    const { loadBotDefaults } = await import('../config');
+    loadBotDefaults();
+    loadBotDefaults();
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0][0]).toMatch(new RegExp(`^\\[config\\] bot defaults unavailable \\(${bin.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}\\): .+ — using built-in defaults$`));
+    warn.mockRestore();
+  });
 });

@@ -63,6 +63,16 @@ export const BROWSER_DEFAULTS: Record<string, unknown> = {
   mode: 'auto',
 };
 
+/** `ad_defaults.republication_interval` of the workspace config: the bot uses it for ads without their own interval. */
+export function adDefaultRepublicationInterval(workspace: string): number | undefined {
+  try {
+    const defaults = readMergedConfig(workspace).ad_defaults as { republication_interval?: unknown } | undefined;
+    return typeof defaults?.republication_interval === 'number' ? defaults.republication_interval : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * Read config.yaml from a workspace directory.
  */
@@ -267,8 +277,11 @@ export function loadBotDefaults(): Record<string, unknown> {
     botDefaultsCache = applyProductDefaults(parsed);
     botDefaultsFallback = null;
     return botDefaultsCache;
-  } catch {
-    // Bot not installed or create-config failed — use the hardcoded fallback, ask the bot again later
+  } catch (err) {
+    // Bot not installed or create-config failed — use the hardcoded fallback, ask the bot again later.
+    // Logged once per retry window, so a wrong BOT_CMD or a missing binary shows up in the container log.
+    const reason = err instanceof Error ? err.message.split('\n')[0] : String(err);
+    console.warn(`[config] bot defaults unavailable (${process.env.BOT_CMD ?? 'kleinanzeigen-bot'}): ${reason} — using built-in defaults`);
     botDefaultsFallback = { value: applyProductDefaults(CONFIG_DEFAULTS), retryAt: Date.now() + BOT_DEFAULTS_RETRY_MS };
     return botDefaultsFallback.value;
   } finally {

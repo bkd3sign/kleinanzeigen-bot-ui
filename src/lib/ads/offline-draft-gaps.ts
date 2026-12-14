@@ -27,7 +27,7 @@ export function publishGaps(values: Partial<AdFormValues>, catalog: Catalog | nu
   const errors: Record<string, { message: string }> = {};
   const parsed = adCreateSchema.safeParse(checked);
   if (!parsed.success) {
-    for (const issue of parsed.error.issues) errors[String(issue.path[0] ?? '')] ??= { message: issue.message };
+    for (const issue of parsed.error.issues) errors[issue.path.map(String).join('.')] ??= { message: issue.message };
   }
   for (const { field, message } of categoryRuleErrors(rules, checked)) errors[field] = { message };
   const attributes = catalog ? attributeFormErrors(checked, catalog, true) : {};

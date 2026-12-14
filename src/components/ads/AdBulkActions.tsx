@@ -6,12 +6,14 @@ import { createPortal } from 'react-dom';
 import { api } from '@/lib/api/client';
 import { useDeleteAdByFile } from '@/hooks/useAds';
 import { useAdStats } from '@/hooks/useAdStats';
-import { useBotCommands } from '@/hooks/useBotCommands';
+import { useUnsupportedCommandGuard } from '@/lib/bot/outdated-guard';
 import { Button, DockDivider, DockMoreButton, showConfirm, UiIcon, useToast } from '@/components/ui';
 import type { DropdownMenuItem } from '@/components/ui';
 import { confirmDeleteLiveAds, confirmExtendFees, confirmOutdatedRun, confirmRemoveAds } from '@/lib/ads/confirmations';
 import { isLiveDeletable } from '@/lib/ads/status';
-import { usePublishWithQuota } from '@/hooks/usePublishWithQuota';
+import { usePublishWithQuota, reportPublishOutcome } from '@/hooks/usePublishWithQuota';
+import { mergeOutcomes } from '@/lib/publish-toast';
+import type { PublishOutcome } from '@/lib/ads/quota-publish';
 import { encodeAdFilePath } from '@/lib/ads/paths';
 import { selectedFirstOrder } from '@/lib/ads/quota-view';
 import { bulkEligibleIds } from '@/lib/ads/bulk-menu';
@@ -73,13 +75,11 @@ export function AdBulkActions({ selectedFiles, ads, order, onClear, allSelected,
     [selectedFiles, activeFiles],
   );
   const handleBulkPublish = useCallback(async () => {
-    let started = false;
+    const outcomes: PublishOutcome[] = [];
     // Each run: the outdated-ads confirmation first, then the quota dialog (inside publishWithQuota).
     const run = async (ads: string) => {
       try {
-        const outcome = await publishWithQuota({ ads, body: { ads }, order: selectedFirstOrder(draftFiles, order) });
-        if (outcome.status === 'started') started = true;
-        else toast('info', 'Veröffentlichung abgebrochen');
+        outcomes.push(await publishWithQuota({ ads, body: { ads }, order: selectedFirstOrder(draftFiles, order) }));
       } catch (err) {
         toast('error', err instanceof Error ? err.message : 'Fehler beim Veröffentlichen');
       }
@@ -97,10 +97,10 @@ export function AdBulkActions({ selectedFiles, ads, order, onClear, allSelected,
     }
     const ids = publishedAds.map((a) => String(a.id)).join(',');
     if (publishedAds.length > 0 && (await confirmOutdatedRun('publish', ids))) await run(ids);
-    if (started) {
-      toast('success', 'Veröffentlichung gestartet');
-      queryClient.invalidateQueries({ queryKey: ['jobs'] });
-    }
+    const real = outcomes.filter((o) => o.status === 'started' || o.status === 'queued');
+    if (real.length > 0) reportPublishOutcome(toast, mergeOutcomes(real), 'Veröffentlichung gestartet');
+    if (outcomes.some((o) => o.status === 'cancelled' || o.status === 'draft')) toast('info', 'Veröffentlichung abgebrochen');
+    if (outcomes.some((o) => o.status === 'started')) queryClient.invalidateQueries({ queryKey: ['jobs'] });
   }, [draftAds, draftFiles, publishedAds, toast, queryClient, publishWithQuota, order]);
 
   const handleBulkUpdate = useCallback(async () => {
@@ -176,8 +176,8 @@ export function AdBulkActions({ selectedFiles, ads, order, onClear, allSelected,
 
   // Extend / reserve / release: the existing endpoints with the eligible IDs of the selection (same rules as the ⋮ menu).
   const { data: statsData } = useAdStats();
-  const { supports } = useBotCommands();
-  const { extendIds, reserveIds, releaseIds } = bulkEligibleIds(selectedAds, statsData, supports);
+  const guard = useUnsupportedCommandGuard();
+  const { extendIds, reserveIds, releaseIds } = bulkEligibleIds(selectedAds, statsData);
   const liveDeletable = selectedAds.filter(isLiveDeletable);
 
   const handleBulkExtend = useCallback(async () => {
@@ -193,6 +193,7 @@ export function AdBulkActions({ selectedFiles, ads, order, onClear, allSelected,
   }, [extendIds, toast, queryClient]);
 
   const handleBulkReserve = useCallback(async () => {
+    if (!(await guard('reserve', 'Reservieren'))) return;
     try {
       await api.post('/api/bot/reserve', { ads: reserveIds.join(',') });
       toast('success', 'Reservierung gestartet');
@@ -200,9 +201,10 @@ export function AdBulkActions({ selectedFiles, ads, order, onClear, allSelected,
     } catch (err) {
       toast('error', err instanceof Error ? err.message : 'Fehler beim Reservieren');
     }
-  }, [reserveIds, toast, queryClient]);
+  }, [reserveIds, guard, toast, queryClient]);
 
   const handleBulkRelease = useCallback(async () => {
+    if (!(await guard('activate', 'Reservierung aufheben'))) return;
     try {
       await api.post('/api/bot/activate', { ads: releaseIds.join(',') });
       toast('success', 'Reservierung wird aufgehoben');
@@ -210,7 +212,7 @@ export function AdBulkActions({ selectedFiles, ads, order, onClear, allSelected,
     } catch (err) {
       toast('error', err instanceof Error ? err.message : 'Fehler beim Aufheben der Reservierung');
     }
-  }, [releaseIds, toast, queryClient]);
+  }, [releaseIds, guard, toast, queryClient]);
 
   // One after another: each duplicate writes a new ad folder, parallel writes could pick the same name
   const handleBulkDuplicate = useCallback(async () => {

@@ -69,6 +69,41 @@ describe('filterAds — status filters keep today\'s behaviour', () => {
   });
 });
 
+describe('filterAds — exact status', () => {
+  // Expires soon AND changed: the status badge names it "Läuft bald ab" only
+  const both = ad('both', { id: 6, is_changed: true });
+  const list = [...ADS.filter((a) => a.title !== 'changed'), both];
+  const exact = (status: string) => titles(filterAds(list, withFilter({ status, exact: true }), STATS));
+
+  it('the overlapping list filter still shows the ad under both statuses', () => {
+    expect(titles(filterAds(list, withFilter({ status: 'changed' }), STATS))).toEqual(['both']);
+    expect(titles(filterAds(list, withFilter({ status: 'expiring' }), STATS))).toEqual(['both', 'expiring']);
+  });
+
+  it('exact keeps only the ads whose one status label is that status', () => {
+    expect(exact('changed')).toEqual([]);
+    expect(exact('expiring')).toEqual(['both', 'expiring']);
+  });
+
+  it('every ad is in exactly one exact status list', () => {
+    const keys = ['draft', 'reserved', 'orphaned', 'outdated', 'incomplete', 'inactive', 'expired', 'expiring', 'changed'];
+    const seen = keys.flatMap((key) => exact(key));
+    expect(new Set(seen).size).toBe(seen.length);
+  });
+
+  it('an archived ad is inactive and an orphaned inactive ad is orphaned only', () => {
+    const archived = ad('arch', { is_archived: true, active: false, id: 30 });
+    const orphanInactive = ad('orph', { is_orphaned: true, active: false, id: 31 });
+    const all = [archived, orphanInactive];
+    expect(titles(filterAds(all, withFilter({ status: 'inactive', exact: true }), STATS))).toEqual(['arch']);
+    expect(titles(filterAds(all, withFilter({ status: 'orphaned', exact: true }), STATS))).toEqual(['orph']);
+  });
+
+  it('has no effect on statuses without one label', () => {
+    expect(filterAds(list, withFilter({ status: 'all', exact: true }), STATS)).toHaveLength(list.length);
+  });
+});
+
 describe('filterAds — new criteria', () => {
   it('price range is inclusive and drops ads without a price', () => {
     expect(titles(filterAds(ADS, withFilter({ status: 'all', priceMin: 10, priceMax: 50 }), STATS))).toEqual(['active', 'draft']);
@@ -109,16 +144,42 @@ describe('filterAds — new criteria', () => {
 describe('countStatuses', () => {
   it('counts every status like the list filters', () => {
     expect(countStatuses(ADS, STATS)).toEqual({
-      active: 10, all: 12, online: 3, draft: 1, reserved: 1, inactive: 2, expired: 1,
+      active: 10, all: 12, online: 3, waiting: 0, draft: 1, reserved: 1, inactive: 2, expired: 1,
       orphaned: 1, outdated: 1, incomplete: 2, expiring: 1, changed: 1,
     });
+  });
+});
+
+describe('waiting filter', () => {
+  const queued = [
+    ad('queued-draft', { queued: true }),
+    ad('queued-published', { id: 21, queued: true, queued_start_at: '2026-12-14T14:00:00.000Z' }),
+    ad('queued-orphan', { id: 22, queued: true, is_orphaned: true }),
+    ad('plain', { id: 23 }),
+  ];
+
+  it('lists the ads whose badge is Wartet, not the ones a problem outranks', () => {
+    expect(titles(filterAds(queued, withFilter({ status: 'waiting' }), STATS))).toEqual(['queued-draft', 'queued-published']);
+  });
+
+  it('counts them like the filter lists them', () => {
+    expect(countStatuses(queued, STATS).waiting).toBe(2);
+  });
+
+  it('exact keeps the same ads', () => {
+    expect(titles(filterAds(queued, withFilter({ status: 'waiting', exact: true }), STATS))).toEqual(['queued-draft', 'queued-published']);
   });
 });
 
 describe('parseListFilter', () => {
   it('reads every param', () => {
     const f = parseListFilter(new URLSearchParams('status=all&category=c1&shipping=M&price_min=5&price_max=20.5&interval=7&apr=floor&price_drop=2026-12-08'));
-    expect(f).toEqual({ status: 'all', category: 'c1', shipping: 'M', priceMin: 5, priceMax: 20.5, interval: 7, apr: 'floor', priceDrop: '2026-12-08' });
+    expect(f).toEqual({ status: 'all', category: 'c1', shipping: 'M', priceMin: 5, priceMax: 20.5, interval: 7, apr: 'floor', priceDrop: '2026-12-08', exact: false });
+  });
+
+  it('reads exact=1 only', () => {
+    expect(parseListFilter(new URLSearchParams('status=expiring&exact=1')).exact).toBe(true);
+    expect(parseListFilter(new URLSearchParams('status=expiring&exact=0')).exact).toBe(false);
   });
 
   it('ignores invalid values', () => {

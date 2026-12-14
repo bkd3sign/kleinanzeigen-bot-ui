@@ -4,7 +4,7 @@ import type { MouseEvent, ReactNode, SyntheticEvent } from 'react';
 import { Button, SelectCheck, TableCard, Thumb, UiIcon } from '@/components/ui';
 import { useSaveData } from '@/hooks/useSaveData';
 import type { AdListItem } from '@/types/ad';
-import { getStatusLabel, getStatusVariant, isExpired, isReserved, statsFor, statusTitle } from '@/lib/ads/status';
+import { getStatusLabel, getStatusVariant, isExpired, isReserved, statsFor, statusBadgeText, statusTitle } from '@/lib/ads/status';
 import { thumbImageProps } from '@/lib/images/thumb-url';
 import type { BadgeVariant } from '@/components/ui/Badge/Badge';
 import { AdMetaChips } from './AdMetaChips';
@@ -95,7 +95,7 @@ export function AdPhoneList({ ads, selectedFiles, onSelect, statsData, onOpen, o
               <div className={styles.main}>
                 <div className={styles.titleRow}>
                   <span className={styles.title} title={ad.title}>{ad.title || '(Ohne Titel)'}</span>
-                  <span className="srOnly">, Status: {label}{warnings.length > 0 && `, Hinweise: ${warnings.join('. ')}`}</span>
+                  <span className="srOnly">, Status: {statusBadgeText(ad, label)}{warnings.length > 0 && `, Hinweise: ${warnings.join('. ')}`}</span>
                 </div>
                 {(ad.shipping_type || adStats || ad.ka_draft) && (
                   <div className={styles.meta}>

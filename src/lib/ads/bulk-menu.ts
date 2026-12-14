@@ -8,24 +8,25 @@ export function isExtendable(ad: AdListItem, stats?: StatsResponse): boolean {
   return !!ad.id && (isExpiringSoon(ad, adStats) || isExpired(ad, adStats));
 }
 
-/** „Reservieren“ applies to a published ad Kleinanzeigen lists as active, when the installed bot has `reserve`. */
-export function isReservable(ad: AdListItem, stats: StatsResponse | undefined, supports: (command: string) => boolean): boolean {
-  return !!ad.id && kaStateFor(ad, stats) === 'active' && supports('reserve');
+/** „Reservieren“ applies to a published ad Kleinanzeigen lists as active; the bot's `reserve`
+ * command is checked on click („Bot veraltet“ modal), so an older binary hides nothing. */
+export function isReservable(ad: AdListItem, stats: StatsResponse | undefined): boolean {
+  return !!ad.id && kaStateFor(ad, stats) === 'active';
 }
 
-/** „Reservierung aufheben“ applies to an ad Kleinanzeigen lists as reserved (paused), when the bot has `activate`. */
-export function isReleasable(ad: AdListItem, stats: StatsResponse | undefined, supports: (command: string) => boolean): boolean {
-  return !!ad.id && kaStateFor(ad, stats) === 'paused' && supports('activate');
+/** „Reservierung aufheben“ applies to an ad Kleinanzeigen lists as reserved; `activate` is
+ * checked on click, like `reserve`. */
+export function isReleasable(ad: AdListItem, stats: StatsResponse | undefined): boolean {
+  return !!ad.id && kaStateFor(ad, stats) === 'paused';
 }
 
 export function bulkEligibleIds(
   ads: AdListItem[],
   stats: StatsResponse | undefined,
-  supports: (command: string) => boolean,
 ): { extendIds: string[]; reserveIds: string[]; releaseIds: string[] } {
   return {
     extendIds: ads.filter((ad) => isExtendable(ad, stats)).map((ad) => String(ad.id)),
-    reserveIds: ads.filter((ad) => isReservable(ad, stats, supports)).map((ad) => String(ad.id)),
-    releaseIds: ads.filter((ad) => isReleasable(ad, stats, supports)).map((ad) => String(ad.id)),
+    reserveIds: ads.filter((ad) => isReservable(ad, stats)).map((ad) => String(ad.id)),
+    releaseIds: ads.filter((ad) => isReleasable(ad, stats)).map((ad) => String(ad.id)),
   };
 }

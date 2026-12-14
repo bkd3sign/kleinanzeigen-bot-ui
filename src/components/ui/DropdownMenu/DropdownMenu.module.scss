@@ -59,6 +59,20 @@
   @include motion-press;
 }
 
+/* Checkbox rows (e.g. the columns menu): the box sits closer to its label and exactly centered */
+.itemCheck {
+  gap: var(--space-1);
+
+  :global(label) {
+    display: inline-flex;
+    align-items: center;
+    align-self: center;
+    // The MenuItem row is the only click surface: the native input inside would swallow
+    // the click (label default action) and React re-renders it back — nothing would toggle.
+    pointer-events: none;
+  }
+}
+
 .itemDanger {
   color: var(--red);
 
@@ -93,6 +107,16 @@
   height: 1px;
   margin: var(--space-1) var(--space-0-5);
   background-color: var(--border-color);
+}
+
+/* Non-interactive group label above a block of entries (e.g. the columns menu's Preis/Zeit/Versand groups) */
+.itemHeading {
+  padding: var(--space-1) var(--space-2) var(--space-0-5);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-semibold);
+  color: var(--text-muted);
+  cursor: default;
+  user-select: none;
 }
 
 /* Dark variant (selection dock ⋯): dark surface in both themes, same width rule */

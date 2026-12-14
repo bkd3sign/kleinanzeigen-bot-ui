@@ -6,6 +6,8 @@ import yaml from 'js-yaml';
 import { NextRequest } from 'next/server';
 import { PUT, DELETE } from '../[...filename]/route';
 import { loadShippingReviewIds, updateShippingReview } from '@/lib/ads/shipping-review';
+import { readQueue, writeQueue } from '@/lib/publish-throttle/store';
+import type { QueueEntry } from '@/types/publish-throttle';
 
 const { currentUser } = vi.hoisted(() => ({ currentUser: { workspace: '' } }));
 vi.mock('@/lib/auth/middleware', () => ({
@@ -133,5 +135,48 @@ describe('DELETE /api/ads/by-file image globs', () => {
     );
     expect(res.status).toBe(404);
     expect(fs.existsSync(cfg)).toBe(true);
+  });
+});
+
+describe('ads leaving their folder take their queue entry with them', () => {
+  let ws: string;
+  const entry = (file: string): QueueEntry => ({ file, kind: 'due', enqueuedAt: '2026-12-14T08:00:00Z', feesConfirmed: true, inGeneralQuota: true, keepOld: false, source: 'manual' });
+
+  beforeEach(() => {
+    root = fs.mkdtempSync(path.join(os.tmpdir(), 'by-file-queue-'));
+    process.env.BOT_DIR = root;
+    ws = path.join(root, 'users', 'u1');
+    currentUser.workspace = ws;
+    writeYaml(path.join(ws, 'ads/ad_1/ad_1.yaml'), { id: 1, title: 'A', active: true });
+    writeYaml(path.join(ws, 'ads/ad_2/ad_2.yaml'), { id: 2, title: 'B', active: true });
+    writeQueue(ws, { entries: [entry('ads/ad_1/ad_1.yaml'), entry('ads/ad_2/ad_2.yaml')], reserved: [] });
+  });
+
+  afterEach(() => {
+    fs.rmSync(root, { recursive: true, force: true });
+    delete process.env.BOT_DIR;
+  });
+
+  it('DELETE removes the ad from the queue', async () => {
+    const res = await DELETE(
+      new NextRequest('http://localhost/api/ads/by-file/ads/ad_1/ad_1.yaml', { method: 'DELETE' }),
+      { params: Promise.resolve({ filename: ['ads', 'ad_1', 'ad_1.yaml'] }) },
+    );
+    expect(res.status).toBe(200);
+    expect(readQueue(ws).entries.map((e) => e.file)).toEqual(['ads/ad_2/ad_2.yaml']);
+  });
+
+  it('deactivating an ad (archive move) removes it from the queue', async () => {
+    expect((await put('ads/ad_2/ad_2.yaml', { active: false })).status).toBe(200);
+    expect(readQueue(ws).entries.map((e) => e.file)).toEqual(['ads/ad_1/ad_1.yaml']);
+  });
+
+  it('a failed delete (unknown file) leaves the queue alone', async () => {
+    const res = await DELETE(
+      new NextRequest('http://localhost/api/ads/by-file/ads/none/none.yaml', { method: 'DELETE' }),
+      { params: Promise.resolve({ filename: ['ads', 'none', 'none.yaml'] }) },
+    );
+    expect(res.status).toBe(404);
+    expect(readQueue(ws).entries).toHaveLength(2);
   });
 });

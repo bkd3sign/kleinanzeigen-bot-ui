@@ -14,13 +14,13 @@
   max-width: var(--wide-page-max-width);
 }
 
-/* Blocks below the page head: 64px apart, 48px on phones */
+/* Blocks below the page head: 88px apart, 64px on phones */
 .sections {
   display: flex;
   flex-direction: column;
-  gap: var(--space-16);
+  gap: var(--space-22);
 
   @media (max-width: 560px) {
-    gap: var(--space-12);
+    gap: var(--space-16);
   }
 }

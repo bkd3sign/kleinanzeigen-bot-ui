@@ -26,10 +26,10 @@
 ## Ad Management
 
 - **Full CRUD** — Create, edit, duplicate, and delete ad listings via YAML
-- **Grid & Table views** — Toggle between card layout and sortable table; table has sticky title/action columns, scroll shadows, and columns for APR status, visitors, watchlist, and expiry date
+- **Grid & Table views** — Toggle between card layout and sortable table; table has sticky title/action columns, scroll shadows, and columns for APR status, visitors, watchlist, and expiry date. A "…" behind the "Aktion" head opens a checkbox menu that hides or shows every data column (title and action stay); the entries are grouped (Preis, Zeit, Versand, Aufrufe), the last visible column cannot be hidden, columns are reordered by dragging their heads, and both choices are saved per browser. Beyond the long-standing columns it offers: "Senkbar" (price minus the APR minimum), "Reposts", "Senkungen" (how often APR lowered the price), "Fällig" (next republication date), "Aufrufe-Trend" (views gained since the previous recorded day, computed server-side), and "Geändert" (position in Kleinanzeigen's own listing order), plus the performance columns "Tage online", "Aufrufe/Tag", "Nachrichten", "Merkrate", "Anfragequote", "KA-Vorschlag" (Kleinanzeigen's recommended price) and "Abstand" (own price versus the recommendation, colored badge)
 - **Bulk actions** — Select multiple ads for publish, delete, update, activate, or deactivate in one operation
 - **Image management** — Drag-drop upload, reorder, preview thumbnails, automatic Sharp compression
-- **Search, filter & sort** — Search titles and categories; filter by status, category, shipping, price, price reduction or interval. Sort by price, date, views, watchlist, distance to the minimum price or due date; tap again to flip the direction
+- **Search, filter & sort** — Search titles and categories; filter by status, category, shipping, price, price reduction or interval. Sort by price, date, views, watchlist, distance to the minimum price, due date, last update, end date, or Kleinanzeigen's own listing order (the position from the last sync, "zuletzt geändert oben"; ads without a KA listing sort last). The chosen filter, sort and table columns stay saved across visits; URL links always win
 - **Category picker** — Hierarchical browser with 582 categories, search, and breadcrumb navigation
 - **Live stats** — Visitor count, watchlist count, state and expiry date fetched live from the KA management API after every bot run, including `verify`/`status` (which never log in), so an ad extended directly on kleinanzeigen.de shows its new end date. The job log reports the result, or that the saved KA session expired
 - **Live sync** — The dashboard shows "Stand vor N Min · Aktualisieren". Stale data refreshes itself in the background (at most every 15 min, never while a bot job runs); "Aktualisieren" forces one sync, and a refusal by Kleinanzeigen never locks it. While a bot run or the login window holds the browser, the line says "Abgleich folgt, sobald der Browser frei ist" and the sync runs as soon as the browser is free. End dates without a live value from Kleinanzeigen carry "(geschätzt)"
@@ -89,13 +89,32 @@ This ensures local state always matches what's online — no manual cleanup need
 
 ### Ad Quota (free listings)
 
-Kleinanzeigen allows a limited number of new ads per 30 days before it charges a fee. The app reads the count from the sync and shows it before the bot hits the order form:
+Kleinanzeigen allows 100 new ads per 30 days in goods (incl. vehicle parts, services and jobs) before it charges 1,99 € per ad. The app reads the count from the sync and shows it before the bot hits the order form:
 
+- **One shared count** — Kleinanzeigen counts goods and vehicle parts together (96 + 4 = 100 already asks for payment): the card shows the sum ("100 von ca. 100 · Waren & Fahrzeugzubehör") with the split below ("Waren 96 + Fahrzeugzubehör 4"); cars, vehicles and real estate have their own limits and stay separate rows
 - **Dashboard card & status bar** — "48 von ca. 100" with a colored bar; from 90 % a status bar under the header, at 100 % a stop bar
-- **Hiding the bar** — "Details" opens the quota card on the dashboard; "Ausblenden" hides the blue bar for 24 hours, the red stop bar stays
-- **Publish dialog** — From 80 % every publish (form, bulk, ⋮ menu, bot commands, "Wiederholen") shows the numbers and syncs first when they are older than 2 minutes
-- **Partial publish** — When only some ads are free, "N veröffentlichen" starts exactly those (selected ads first, then the list order); "Trotzdem versuchen" sends the rest anyway, the bot never pays
-- **Server-side stop** — `POST /api/bot/publish` answers `409 quota_full` when a run would cross the limit; the scheduler checks the same rule
+- **Hiding the bar** — "Ausblenden" hides the blue bar for 24 hours, and the red stop bar for 24 hours only while the publish protection is on (the two are hidden separately, a hidden blue bar never hides the red one); a red bar that carries a stopped publish queue cannot be hidden
+- **Publish dialog** — From 80 % every publish (form, bulk, ⋮ menu, bot commands, "Wiederholen") shows the numbers and syncs first when they are older than 2 minutes; the source line names the split. Buttons: "Abbrechen" first, the step that goes on last
+- **Partial publish** — When only some ads are free, "N veröffentlichen" starts exactly those (selected ads first, then the list order); "Rest einreihen" puts the rest in the [publish queue](#publish-limit) instead, the bot never pays
+- **Server-side stop** — `POST /api/bot/publish` answers `409 quota_full` when a run would cross the limit; scheduled runs go through the [publish queue](#publish-limit), whose quota brake holds them instead
+- **Order form** — If Kleinanzeigen still shows its payment form, a headless run ends at once with "[Kontingent] Kleinanzeigen verlangt eine Bezahlung – Lauf beendet" and the quota is synced again; a run in the live view (VNC) pauses with "Bezahlung verlangt", so you can pay there yourself or cancel
+
+### Publish limit
+
+Admins limit how many ads go online per time window; the rest waits in a queue and starts by itself. Settings → „Veröffentlichungs-Limit“:
+
+- **Switch** — „Veröffentlichungs-Schutz“ is off by default (also on existing installs): ads publish at once, with no limit, no quota brake, no pauses or stops, no queue notices, and the old „Trotzdem versuchen“ / „Trotzdem starten“ dialogs. Schedules then read their cron in the server's time zone; with the switch on they use Europe/Berlin
+- **Defaults** — Protection off, no limit, window 3 h, „Jedes Konto einzeln“, „Sobald 1 Platz frei“, captcha „Nach 6 h“
+- **Settings** — With the switch on: „Anzeigen pro Zeitfenster“ (or no limit), „Zeitfenster“ (hours), „Limit gilt für“ (all accounts together or each account alone, multi-user only), „Wieder veröffentlichen ab Kontingent“ and „Nach Captcha automatisch fortsetzen“; the „Aktuell“ line sums it up. A warning appears while the bot's `captcha.auto_restart` is on: it restarts the same command and republishes ads already online in that run, and bypasses the limit
+- **Queue** — Every publish (form, bulk, ⋮ menu, bot commands, schedule) over the limit queues the remaining ads; a batch starts when the window has room, and a stopped or cancelled queue never starts on its own
+- **Status bar** — One bar under the navigation on every page shows one message, in this order: admin pause, stop, queue quota stop, unknown quota, full quota (red), then „N Anzeigen warten · nächster Start HH:MM“ (with the quota numbers while the blue 90 % warning applies); waiting has only „Warteschlange leeren“, admins also get „Alle jetzt (Limit ignorieren)“, and a hidden blue or red bar gives way to the next message
+- **Admin overview** — Settings shows every account (running first, then by next start, stopped last): status (running, in the bot queue, waiting for an MFA code, waiting, or a stop with the captcha auto time), waiting ads, slots used in the window (published plus running), general quota and next start; a line above names the shared window („12 von 20 genutzt · frei ab HH:MM“) or the per-account rule; „Fortsetzen“ per account, „Alle anhalten“, „Alle fortsetzen“; counts and times only, never ad titles
+- **Ad badge & menu** — A waiting ad shows „Wartet · HH:MM“ (list, grid, editor header; the tooltip says why it waits), the „Wartet“ filter lists them, and „Aus Warteschlange nehmen“ in the ⋮ menu removes one
+- **Stops** — The status bar shows a pause: captcha, a cancelled job, or a failure (login needed, Kleinanzeigen asks for a payment, three runs in a row without success) with „Jetzt fortsetzen“; a full quota says when the queue goes on and offers „Jetzt prüfen“ (re-reads the quota, the queue goes on at the chosen share) and „Warteschlange leeren“. None of these can be hidden. With „Alle Konten zusammen“ a captcha holds every account; each user resumes only their own account, the admin can resume all
+- **Captcha pause** — After a captcha the queue goes on once by itself after 6, 12 or 24 h (or never): „Captcha erkannt – geht um HH:MM automatisch weiter“; a second captcha after that stops it for good until „Jetzt fortsetzen“
+- **Skipped runs** — A scheduled run the queue left out shows as grey `skipped` badge, with the „Übersprungen“ history filter, the job pill and the schedule tooltip naming it; the schedule card names the next queue start
+- **Notifications** — Pushes when a captcha or a failure stops the queue (they bypass quiet hours) and when the quota stop starts and ends (they wait for the end of quiet hours, then only the latest state is sent, and a stop that no longer holds is dropped); in shared scope the owner of every account a captcha holds is told, once per captcha. „Kontingent-Warnung“ (per device, off by default, 80 / 90 / 95 / 100 %) tells once when that share of the free ads is used and again after the usage fell below it
+- **Outdated ads** — With the switch on, the check before a publish says „Ohne diese Anzeige(n) starten“ when every listed ad is left out of the run
 
 ### AI-Powered Ad Generation
 
@@ -208,14 +227,21 @@ Automatically lower prices on each republication cycle:
 
 ## Dashboard & Analytics
 
-- **Sales value** — Sum of the current prices of the active and reserved ads (drafts, orphaned, deactivated and expired ads stay out; a note says how many), with the sum of the listed prices struck through when price reductions lowered it; a hint counter and live counts: online (from the last sync, "–" without one; opens the ad list with the same number), favorites, unread messages, active price reductions
+- **Widget board** — „Anpassen“ arranges the dashboard per user: a library with one card per widget (some in two looks), sizes S/M/L (the size decides what a widget shows on every device, a narrow cell only rearranges it), drag & drop, ↑/↓, two widgets stacked in one cell and „Zurücksetzen“ to the standard arrangement; stored on the server, so it follows the user across devices
+- **Sales value** — Sum of the current prices of the active and reserved ads (drafts, orphaned, deactivated and expired ads stay out; a note says how many), with the sum of the listed prices struck through when price reductions lowered it; a hint counter and live counts: online (from the last sync, "–" without one; opens the ad list with the same number), watchlist, unread messages, active price reductions
 - **KPI tiles** — Jobs running or waiting (jobs per day, last 7 days), expiring within 7 days (expiries per day ahead), active price reductions with the average drop below the original price, and total views (views per day, change versus the previous 7 days)
 - **Heute bearbeiten** — Work list of ads that need attention next, each linking to the editor
 - **Nächste 7 Tage** — Week plan of republications, price reductions and expiry dates; a day opens a dialog with all its ads (inactive ads excluded)
 - **Preisprojektion** — Projected sales value of the ads with auto price reduction over a selectable number of days; arrow keys step through the single days
-- **Charts** — Category treemap by value, views per weekday, conversion bars (views → favorites → inquiries), average bot job duration per command, top ads by views, category counts, status donut
+- **Charts** — Category treemap by value, views per weekday, conversion bars (views → watchlist → inquiries), average bot job duration per command, top ads by views, category counts, status donut
+- **Daily totals** — "Aufrufe, Merkliste, Nachrichten" per day over the last 30 days, as a chart or stacked bars
+- **Alter gegen Interesse** — Every ad a point: age against interest; red marks ads with no movement for 7 days
+- **Preis gegen Aufrufe** — Every ad a point: price against views per day; red marks expensive ads hardly viewed
+- **Preis gegenüber Kleinanzeigen-Vorschlag** — How far each ad's price sits above or below Kleinanzeigen's recommendation
 - **Kontingent** — Free-listing quota card (see [Ad Quota](#ad-quota-free-listings))
 - **Anzeigen auf Kleinanzeigen** — Per-ad status, views and runtime in a sortable, searchable table; a row opens the last 14 days
+- **Dein Konto bei Kleinanzeigen** — Reputation with stars and review count, TOP badge, tiles for ads, online, reply rate and reply speed, personal badges as star pills, member since and followers in the footer; without service reviews the rating shows a dash and "Keine Bewertungen" instead of zero stars
+- **Wann schreiben Käufer?** — Heatmap of buyer-sent message times by weekday and three-hour slot, the busiest day and time underneath
 
 KPI tiles, price projection and charts count the same ads as the sales value; the work list, week plan and status donut show every ad.
 

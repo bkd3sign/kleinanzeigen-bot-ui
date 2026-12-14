@@ -3,11 +3,13 @@
 import { useState } from 'react';
 import { Button, Chip, ChipRow, ShowMoreList } from '@/components/ui';
 import { formatEuro } from '@/lib/format-number';
+import { formatStand } from '@/lib/stats/sync-labels';
 import type { PriceComparisonState } from '@/hooks/usePriceComparison';
 import {
   PRICE_TABS, VISIBLE_OFFERS, chartBars, markerPercent, offersOfTab, rangeLine,
 } from '@/lib/ads/price-comparison';
 import type { PriceComparison as Comparison, PriceTab } from '@/types/price-comparison';
+import type { PriceSuggestion } from '@/types/stats';
 import { Section } from '@/components/ui';
 import styles from './PriceComparison.module.scss';
 
@@ -19,18 +21,37 @@ interface PriceComparisonProps {
   state: PriceComparisonState;
   /** Display path of the chosen category (subtitle). */
   categoryLabel: string | null;
-  onApply: (comparison: Comparison) => void;
+  /** The recommendation stored with the online ad by the background fetch. */
+  stored?: PriceSuggestion;
+  onApply: (comparison: Pick<Comparison, 'recommendedPrice'>) => void;
+}
+
+function StoredSuggestion({ stored, categoryLabel, onApply }: Pick<PriceComparisonProps, 'categoryLabel' | 'onApply'> & { stored: PriceSuggestion }) {
+  return (
+    <Section variant="form" title={TITLE} desc={<span className={styles.oneLine}>{stored.offers} Angebote{categoryLabel ? ` · ${categoryLabel}` : ''}</span>} defaultCollapsed compact>
+      <div className={styles.content}>
+        <div className={styles.rangeLine}>
+          Typische Preise <b className={styles.rangeValue}>{formatEuro(stored.min)} – {formatEuro(stored.max)}</b>
+        </div>
+        <Button type="button" variant="primary" size="sm" className={styles.apply} onClick={() => onApply({ recommendedPrice: stored.recommended })}>
+          {formatEuro(stored.recommended)} übernehmen
+        </Button>
+        <div className={styles.source}>Daten: Kleinanzeigen · {formatStand(stored.fetched_at)}</div>
+      </div>
+    </Section>
+  );
 }
 
 // Kleinanzeigen's „Preisvergleich aktiver Angebote“ under the price field as a compact form section, collapsed
-// every time the form opens. Shown only once the comparison arrived with data: while loading and for every
-// failure (not logged in, refused, unreachable, no data) nothing is rendered.
-export function PriceComparison({ state, categoryLabel, onApply }: PriceComparisonProps) {
+// every time the form opens. Shown once the live comparison arrived with data; until then, and for every failure
+// (not logged in, refused, unreachable, no data), the stored recommendation of an online ad, else nothing.
+export function PriceComparison({ state, categoryLabel, stored, onApply }: PriceComparisonProps) {
   const [tab, setTab] = useState<PriceTab>('all');
 
-  if (state.kind !== 'done' || state.result.status !== 'ok') return null;
+  const c = state.kind === 'done' && state.result.status === 'ok' ? state.result.comparison : null;
+  // Until the live comparison has data (or when it fails) the stored recommendation stands in for it.
+  if (!c) return stored ? <StoredSuggestion stored={stored} categoryLabel={categoryLabel} onApply={onApply} /> : null;
 
-  const c = state.result.comparison;
   const offers = offersOfTab(c, tab);
   const line = rangeLine(c, tab);
   const bars = chartBars(c, tab);

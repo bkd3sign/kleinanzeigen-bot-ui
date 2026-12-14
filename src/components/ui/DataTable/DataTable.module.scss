@@ -100,6 +100,30 @@
   vertical-align: middle;
 }
 
+/* Compact tables: tighter cell padding where the card is narrow but the screen is not */
+@media (min-width: 768px) {
+  .compact .th,
+  .compact .td {
+    padding-inline: var(--space-2);
+  }
+
+  .compact .th:first-child,
+  .compact .td:first-child {
+    padding-left: var(--space-3);
+  }
+
+  .compact .th:last-child,
+  .compact .td:last-child {
+    padding-right: var(--space-3);
+  }
+}
+
+@media (max-width: 1099px) {
+  .hideMedium {
+    display: none;
+  }
+}
+
 .tdStrong {
   font-weight: var(--font-semibold);
   color: var(--text-primary);

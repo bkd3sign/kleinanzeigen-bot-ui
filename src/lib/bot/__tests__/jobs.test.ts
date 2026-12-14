@@ -41,6 +41,16 @@ describe('cancelJob', () => {
     expect(job.waiting_for_user).toBe(false);
   });
 
+  it('clears a payment pause on cancel, so the job never reads as waiting for a payment again', () => {
+    addJob('jp', '/ws', 'waiting_for_user', new Date().toISOString());
+    const job = jobs.get('jp')!;
+    job.waiting_for_user = true;
+    job.pause_reason = 'payment';
+    expect(cancelJob('jp')).toBe(true);
+    expect(job.status).toBe('failed');
+    expect(job.pause_reason).toBeUndefined();
+  });
+
   it('cancels a queued job', () => {
     addJob('j2', '/ws', 'queued', new Date().toISOString());
     expect(cancelJob('j2')).toBe(true);
@@ -114,7 +124,7 @@ describe('recordSkippedJob', () => {
   it('records a finished job that never ran, with the reason as its log', () => {
     const job = recordSkippedJob('publish --ads=new', '/ws', 'scheduler', 'publish-new', '[Kontingent] Veröffentlichen übersprungen – 100 von 100 genutzt', { kind: 'quota', used: 100, limit: 100 });
     expect(jobs.get(job.job_id)).toBe(job);
-    expect(job).toMatchObject({ status: 'completed_with_errors', exit_code: 0, scheduled_by: 'publish-new', workspace: '/ws', user_id: 'scheduler' });
+    expect(job).toMatchObject({ status: 'skipped', exit_code: 0, scheduled_by: 'publish-new', workspace: '/ws', user_id: 'scheduler' });
     expect(job.output).toBe('[Kontingent] Veröffentlichen übersprungen – 100 von 100 genutzt\n');
     expect(job.job_id).toMatch(/^sched_/);
     expect(job.finished_at).toBeDefined();
@@ -276,6 +286,11 @@ describe('per-user queue cap', () => {
   it('rejects a new job with 429 once the user has MAX_QUEUED_JOBS_PER_USER waiting', () => {
     queueFor('u1', MAX_QUEUED_JOBS_PER_USER);
     expect(() => startJob('list', '/ws', 'u1')).toThrowError(expect.objectContaining({ statusCode: 429 }));
+  });
+
+  it('does not apply to a batch the publish queue released (exemptFromCap)', () => {
+    queueFor('u1', MAX_QUEUED_JOBS_PER_USER);
+    expect(() => startJob('publish --ads=new', '/ws', 'u1', undefined, false, { files: ['ads/ad_a.yaml'], exemptFromCap: true })).not.toThrow();
   });
 
   it('does not count other users or finished jobs', () => {

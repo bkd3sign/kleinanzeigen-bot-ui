@@ -4,7 +4,7 @@ import { templateCreateSchema } from '@/validation/schemas';
 import { getCurrentUser } from '@/lib/auth/middleware';
 import { readAd, writeAd, fitAdToCategory } from '@/lib/yaml/ads';
 import { getTemplatesDir, findTemplateFiles, slugFromName } from '@/lib/yaml/templates';
-import { resolveImageFiles } from '@/lib/images/resolve';
+import { resolveImageMatches } from '@/lib/images/resolve';
 import { toNFC } from '@/lib/images/normalize';
 import { resolveExistingPath } from '@/lib/fs/resolve-path';
 import { validatePathWithin } from '@/lib/security/validation';
@@ -81,31 +81,42 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Resolve and copy images from source ad
+    // Resolve the source ad's images (globs, subfolders) to files inside its folder
     const sourceAdFile = ad_data._source_ad_file as string | undefined;
-    let resolvedImages: string[] = [];
-    let resolvedSourceAdPath: string | null = null;
+    let sourceAdDir = '';
+    let sourceImages: string[] = [];
     if (sourceAdFile && Array.isArray(ad_data.images) && (ad_data.images as string[]).length > 0) {
       // _source_ad_file comes from the client: keep it inside the user's workspace (multi-user).
-      resolvedSourceAdPath = resolveExistingPath(validatePathWithin(path.join(user.workspace, sourceAdFile), user.workspace));
-      if (resolvedSourceAdPath) {
-        const sourceAdDir = path.dirname(resolvedSourceAdPath);
-        resolvedImages = resolveImageFiles(sourceAdDir, ad_data.images as string[]);
+      const sourceAdPath = resolveExistingPath(validatePathWithin(path.join(user.workspace, sourceAdFile), user.workspace));
+      if (sourceAdPath) {
+        sourceAdDir = path.dirname(sourceAdPath);
+        sourceImages = resolveImageMatches(sourceAdDir, ad_data.images as string[]);
       }
     }
 
     fs.mkdirSync(tplDir, { recursive: true });
 
-    // Copy image files into template directory
-    if (resolvedImages.length > 0 && resolvedSourceAdPath) {
-      const sourceAdDir = path.dirname(resolvedSourceAdPath);
-      for (const imgName of resolvedImages) {
-        const src = resolveExistingPath(path.join(sourceAdDir, imgName));
-        const dest = path.join(tplDir, imgName);
+    // Template images are flat files (a new ad copies only plain names from the template), so subfolders are
+    // flattened. A second file with the same name, one that cannot be read or a symlink pointing out of the ad
+    // folder is reported, never copied or overwritten.
+    const realAdDir = sourceAdDir ? fs.realpathSync(sourceAdDir) : '';
+    const copiedImages: string[] = [];
+    const skippedImages: string[] = [];
+    for (const src of sourceImages) {
+      const fileName = toNFC(path.basename(src));
+      const dest = path.join(tplDir, fileName);
+      let copied = false;
+      if (!fs.existsSync(dest)) {
         try {
-          if (src) fs.copyFileSync(src, dest);
-        } catch { /* skip unreadable files */ }
+          const rel = path.relative(realAdDir, fs.realpathSync(src));
+          if (rel && !rel.startsWith('..') && !path.isAbsolute(rel)) {
+            fs.copyFileSync(src, dest);
+            copied = true;
+          }
+        } catch { /* unreadable source: reported below */ }
       }
+      if (copied) copiedImages.push(fileName);
+      else skippedImages.push(toNFC(path.relative(sourceAdDir, src)));
     }
 
     const data: Record<string, unknown> = {
@@ -113,14 +124,15 @@ export async function POST(request: NextRequest) {
       _template_description: description,
       _locked_fields: locked_fields,
       ...ad_data,
-      // Store resolved filenames, not globs
-      images: resolvedImages,
+      // Store the copied file names, not globs
+      images: copiedImages,
     };
     fitAdToCategory(data, loadCatAttrsData());
     writeAd(filePath, data);
 
     return NextResponse.json({
       message: 'Vorlage erstellt',
+      skipped_images: skippedImages,
       slug,
       file: toNFC(path.relative(user.workspace, filePath)),
     });

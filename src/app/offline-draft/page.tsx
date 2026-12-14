@@ -252,7 +252,7 @@ export default function OfflineDraftPage() {
       <div className={styles.card}>
         <header className={styles.header}>
           <h1 className={styles.title}>Offline-Entwurf</h1>
-          {/* Full page load, not a client route: this page lives outside the app shell (served by the worker). */}
+          {/* eslint-disable-next-line @next/next/no-location-assign-relative-destination -- full page load: this page lives outside the app shell (served by the worker) */}
           <Button variant="primary" size="sm" onClick={() => window.location.assign('/ads')}>Zur App</Button>
         </header>
 

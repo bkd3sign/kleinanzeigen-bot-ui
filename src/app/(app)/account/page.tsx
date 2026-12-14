@@ -5,7 +5,8 @@ import { api } from '@/lib/api/client';
 import { useAiAvailable } from '@/hooks/useAiAvailable';
 import { useAuth } from '@/hooks/useAuth';
 import { aiKeyHint } from '@/lib/ai/key-hint';
-import { Input, Textarea, Select, Toggle, Button, UiIcon, PageContainer, PageLoader, Section, SectionToolbar, PageHeader, ActionDock, DockLabel, useToast } from '@/components/ui';
+import { aprDefaultsError } from '@/lib/ads/apr-defaults';
+import { Badge, Input, Textarea, Select, Toggle, Button, UiIcon, Notice, PageContainer, PageLoader, Section, SectionToolbar, PageHeader, ActionDock, DockLabel, useToast } from '@/components/ui';
 import { AdMenuIcon, AD_MENU_ICONS } from '@/components/ads/adMenuIcons';
 import { useOpenSections } from '@/hooks/useOpenSections';
 import { InfoTip } from '@/components/ads/AdForm/InfoTip';
@@ -17,7 +18,6 @@ import type { ResponderProtection } from '@/types/message';
 import { NotificationsSection } from '@/components/settings/NotificationsSection';
 import { DeviceAppSection } from '@/components/settings/DeviceAppSection';
 import { DangerZoneSection } from '@/components/account/DangerZoneSection';
-import { useBotCommands } from '@/hooks/useBotCommands';
 import styles from '@/styles/settingsForm.module.scss';
 import rows from '@/styles/fieldRows.module.scss';
 
@@ -122,10 +122,9 @@ export default function AccountPage() {
     setAiMsgAvailability(prev => prev.filter((_, i) => i !== index));
   }, []);
 
-  const sections = useOpenSections(['login', 'contact', 'notifications', 'device']);
-  // The danger zone exists only when the installed bot can delete every online ad.
-  const { hasFeature } = useBotCommands();
-  const sectionIds = useMemo<string[]>(() => (hasFeature('delete-online-all') ? [...ACCOUNT_SECTIONS, 'danger'] : [...ACCOUNT_SECTIONS]), [hasFeature]);
+  const sections = useOpenSections();
+  // The danger zone is always rendered: an older binary explains itself through the „Bot veraltet“ modal.
+  const sectionIds = useMemo<string[]>(() => [...ACCOUNT_SECTIONS, 'danger'], []);
 
   useEffect(() => {
     api.get<ConfigData>('/api/system/config')
@@ -177,8 +176,9 @@ export default function AccountPage() {
   }, []);
 
   const handleSave = useCallback(async () => {
-    if (aprEnabled && !aprMinPrice) {
-      toast('error', 'Mindestpreis ist Pflicht wenn Preisreduktion aktiviert ist');
+    const aprError = aprDefaultsError({ enabled: aprEnabled, amount: aprAmount, minPrice: aprMinPrice });
+    if (aprError) {
+      toast('error', aprError);
       return;
     }
     // Out-of-office needs a message whenever active — not just on activation
@@ -266,7 +266,7 @@ export default function AccountPage() {
           </div>
         </Section>
 
-        <Section icon="contact" title="Kontaktdaten" desc="Standard-Kontaktdaten für alle Anzeigen." meta={contactZip || undefined} open={sections.isOpen('contact')} onToggle={() => sections.toggle('contact')}>
+        <Section icon="contact" title="Kontaktdaten" desc="Standard-Kontaktdaten für alle Anzeigen." meta={contactName || contactZip || undefined} open={sections.isOpen('contact')} onToggle={() => sections.toggle('contact')}>
           <div className={rows.pair}>
             <Input label={<>Name <InfoTip text="Anzeigename für alle Anzeigen" /></>} value={contactName} onChange={(e) => setContactName(e.target.value)} />
             <Input label={<>Telefon <InfoTip text="Wird in Anzeigen angezeigt (optional)" /></>} value={contactPhone} onChange={(e) => setContactPhone(e.target.value)} />
@@ -283,13 +283,11 @@ export default function AccountPage() {
           <Input label="Straße/Nr." value={contactStreet} onChange={(e) => setContactStreet(e.target.value)} placeholder="Optional" />
         </Section>
 
-        <Section icon="document" title="Anzeigen-Inhalte" desc="Standardwerte, Typ, Versand und Beschreibungs-Prefixe für neue Anzeigen." open={sections.isOpen('prefix')} onToggle={() => sections.toggle('prefix')}>
+        <Section icon="document" title="Anzeigen-Inhalte" desc="Standardwerte, Typ, Versand und Beschreibungs-Prefixe für neue Anzeigen." meta={adActive ? 'Aktiv' : 'Inaktiv'} open={sections.isOpen('prefix')} onToggle={() => sections.toggle('prefix')}>
           <Toggle label={<>Anzeigen standardmäßig aktiv <InfoTip text="Neue Anzeigen sind standardmäßig aktiv und werden vom Bot verarbeitet" /></>} checked={adActive} onChange={setAdActive} />
-          <div className={styles.row}>
+          <div className={rows.trio}>
             <Select label={<>Angebotstyp <InfoTip text="Standard-Typ für neue Anzeigen" /></>} options={TYPE_OPTIONS} value={adType} onChange={(e) => setAdType(e.target.value)} />
             <Select label={<>Preistyp <InfoTip text="Standard-Preistyp für neue Anzeigen" /></>} options={PRICE_TYPE_OPTIONS} value={priceType} onChange={(e) => setPriceType(e.target.value)} />
-          </div>
-          <div className={styles.row}>
             <Select label={<>Versandart <InfoTip text="Standard-Versandart für neue Anzeigen" /></>} options={SHIPPING_TYPE_OPTIONS} value={shippingType} onChange={(e) => setShippingType(e.target.value)} />
           </div>
           <Toggle label={<>Direktverkauf <InfoTip text="Käufer können den Artikel ohne vorherige Nachricht direkt kaufen und bezahlen." /></>} checked={sellDirectly} onChange={setSellDirectly} />
@@ -297,7 +295,7 @@ export default function AccountPage() {
           <Textarea label={<>Beschreibungs-Suffix <InfoTip text="Text, der nach jeder Anzeigenbeschreibung eingefügt wird" /></>} value={descSuffix} onChange={(e) => setDescSuffix(e.target.value)} rows={3} />
         </Section>
 
-        <Section icon="refresh" title="Republication & Preisreduktion" desc="Intervall für Neueinstellungen und automatische Preissenkung." meta={republication ? `${republication} Tage` : undefined} open={sections.isOpen('apr')} onToggle={() => sections.toggle('apr')}>
+        <Section icon="refresh" title="Republication & Preisreduktion" desc="Intervall für Neueinstellungen und automatische Preissenkung." trailExtra={<Badge variant={aprEnabled ? 'success' : 'muted'}>{aprEnabled ? 'Aktiv' : 'Aus'}</Badge>} open={sections.isOpen('apr')} onToggle={() => sections.toggle('apr')}>
           <Input label={<>Republication-Intervall (Tage) <InfoTip text="Anzeige wird neu eingestellt, wenn mehr als N volle Tage seit dem letzten Publish vergangen sind. Beispiel: Bei 7 wird frühestens nach 8 Kalendertagen repostet, weil der Bot auf ganze Tage abrundet und auf strikt-größer prüft." /></>} type="number" min="1" value={republication} onChange={(e) => setRepublication(e.target.value)} placeholder="z.B. 7" />
           <Toggle label={<>Preisreduktion aktiviert <InfoTip text="Senkt den Preis automatisch bei jedem Repost. Der erste Repost ändert den Preis nie — die Reduktion beginnt erst ab dem zweiten Repost." /></>} checked={aprEnabled} onChange={setAprEnabled} />
           {aprEnabled && (
@@ -307,18 +305,25 @@ export default function AccountPage() {
                   <Select label={<>Strategie <InfoTip text="Prozentual: Senkt den Preis um X% des aktuellen Preises pro Repost (Zinseszins-Effekt). Fester Betrag: Senkt um einen fixen Euro-Betrag pro Repost (gleichmäßige Schritte). Tipp: Prozentual für teure Artikel, fester Betrag für günstige." /></>} options={STRATEGY_OPTIONS} value={aprStrategy} onChange={(e) => setAprStrategy(e.target.value)} />
                 </div>
                 <div className={rows.aprAmount}>
-                  <Input label={<>Betrag <InfoTip text="Wie viel pro Repost gesenkt wird. Bei Prozentual: z.B. 5 = 5% vom aktuellen Preis. Bei Fester Betrag: z.B. 5 = 5 € weniger pro Repost. Alle Preise werden auf ganze Euro gerundet." /></>} type="number" min="0" step="0.1" value={aprAmount} onChange={(e) => setAprAmount(e.target.value)} />
+                  <Input label={<>Betrag <InfoTip text="Wie viel pro Repost gesenkt wird. Bei Prozentual: z.B. 5 = 5% vom aktuellen Preis. Bei Fester Betrag: z.B. 5 = 5 € weniger pro Repost. Alle Preise werden auf ganze Euro gerundet." /></>} type="number" min="0" step="1" placeholder="z.B. 5" value={aprAmount} onChange={(e) => setAprAmount(e.target.value)} />
                 </div>
                 <div className={rows.aprMin}>
-                  <Input label={<>Mindestpreis (€) <InfoTip text="Untergrenze: Der Preis wird nie unter diesen Wert gesenkt. Pflichtfeld wenn Preisreduktion aktiviert ist." /></>} type="number" min="0" value={aprMinPrice} onChange={(e) => setAprMinPrice(e.target.value)} />
+                  <Input label={<>Mindestpreis (€) <InfoTip text="Untergrenze: Der Preis wird nie unter diesen Wert gesenkt. Pflichtfeld wenn Preisreduktion aktiviert ist." /></>} type="number" min="0" step="1" placeholder="z.B. 10" required value={aprMinPrice} onChange={(e) => setAprMinPrice(e.target.value)} />
                 </div>
                 <div className={rows.aprReposts}>
-                  <Input label={<><span className={rows.labelLong}>Verzögerung (Reposts)</span><span className={rows.labelShort}>Reposts warten</span> <InfoTip text="Wartet N zusätzliche Reposts bevor die erste Preissenkung greift. Beispiel: Bei 2 bleiben die ersten 3 Reposts zum vollen Preis (1 implizit + 2 Verzögerung), ab Repost 4 wird gesenkt. Empfohlen wenn der Artikel zuerst zum Vollpreis Chancen haben soll." /></>} type="number" min="0" value={aprDelayReposts} onChange={(e) => setAprDelayReposts(e.target.value)} />
+                  <Input label={<><span className={rows.labelLong}>Verzögerung (Reposts)</span><span className={rows.labelShort}>Reposts warten</span> <InfoTip text="Wartet N zusätzliche Reposts bevor die erste Preissenkung greift. Beispiel: Bei 2 bleiben die ersten 3 Reposts zum vollen Preis (1 implizit + 2 Verzögerung), ab Repost 4 wird gesenkt. Empfohlen wenn der Artikel zuerst zum Vollpreis Chancen haben soll." /></>} type="number" min="0" step="1" placeholder="0" value={aprDelayReposts} onChange={(e) => setAprDelayReposts(e.target.value)} />
                 </div>
                 <div className={rows.aprDays}>
-                  <Input label={<><span className={rows.labelLong}>Verzögerung (Tage)</span><span className={rows.labelShort}>Tage warten</span> <InfoTip text="Senkt den Preis erst, wenn seit dem letzten Publish mindestens N Tage vergangen sind. Achtung: Der Zähler startet bei jedem Repost neu! Wenn delay_days größer als das Republication-Intervall ist, greift die Reduktion nie. Tipp: Nutze stattdessen Verzögerung (Reposts) — das ist zuverlässiger." /></>} type="number" min="0" value={aprDelayDays} onChange={(e) => setAprDelayDays(e.target.value)} />
+                  <Input label={<><span className={rows.labelLong}>Verzögerung (Tage)</span><span className={rows.labelShort}>Tage warten</span> <InfoTip text="Senkt den Preis erst, wenn seit dem letzten Publish mindestens N Tage vergangen sind. Achtung: Der Zähler startet bei jedem Repost neu! Wenn delay_days größer als das Republication-Intervall ist, greift die Reduktion nie. Tipp: Nutze stattdessen Verzögerung (Reposts) — das ist zuverlässiger." /></>} type="number" min="0" step="1" placeholder="0" value={aprDelayDays} onChange={(e) => setAprDelayDays(e.target.value)} />
                 </div>
               </div>
+              {(parseInt(aprDelayDays) || 0) > (parseInt(republication) || 7) && (
+                <Notice tone="warning" title="Verzögerung (Tage) wirkungslos">
+                  Der Bot setzt updated_on nach jedem Repost neu. Zwischen zwei Reposts vergehen nur ~{parseInt(republication) || 7} Tage,
+                  aber die Verzögerung erfordert {parseInt(aprDelayDays)} Tage — die Bedingung wird nie erfüllt.
+                  Nutze stattdessen Verzögerung (Reposts).
+                </Notice>
+              )}
               <Toggle label={<>Auch bei Update anwenden <InfoTip text="Senkt den Preis auch beim update-Befehl (Text-/Bildänderungen), nicht nur beim publish (Neu-Einstellen). Nur die Tage-Verzögerung wird dabei berücksichtigt, die Repost-Verzögerung nicht." /></>} checked={aprOnUpdate} onChange={setAprOnUpdate} />
             </>
           )}

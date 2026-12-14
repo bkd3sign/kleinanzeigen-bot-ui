@@ -154,8 +154,8 @@ describe('runDailyCleanup', () => {
     fs.mkdirSync(path.join(dir, 'users', 'u2'), { recursive: true });
     writeDraft(path.join(dir, 'users', 'u2'), OLD_ID, 2, 0, 9);
     const { runDailyCleanup } = await import('../cleanup');
-    expect(await runDailyCleanup(NOW)).toEqual({ drafts: 1, thumbs: 0, pushState: 0, errors: 0 });
-    expect(console.log).toHaveBeenCalledWith('[cleanup] drafts=1 thumbs=0 pushState=0');
+    expect(await runDailyCleanup(NOW)).toEqual({ drafts: 1, thumbs: 0, pushState: 0, orphans: 0, errors: 0 });
+    expect(console.log).toHaveBeenCalledWith('[cleanup] drafts=1 thumbs=0 pushState=0 orphans=0');
   });
 
   it('error in one workspace does not stop the others', async () => {
@@ -170,6 +170,59 @@ describe('runDailyCleanup', () => {
     expect(report.errors).toBe(1);
     expect(report.drafts).toBe(1);
     expect(report.pushState).toBe(1);
+  });
+});
+
+describe('publish-throttle data of deleted users', () => {
+  const at = new Date().toISOString();
+  const queueFile = (ws: string) => path.join(ws, '.temp', 'publish-queue.json');
+
+  function writeLog(...workspaces: string[]): void {
+    fs.mkdirSync(path.join(dir, '.temp'), { recursive: true });
+    fs.writeFileSync(path.join(dir, '.temp', 'publish-log.json'), JSON.stringify(workspaces.map((workspace) => ({ at, workspace, count: 2 }))));
+  }
+  const readLog = () => (JSON.parse(fs.readFileSync(path.join(dir, '.temp', 'publish-log.json'), 'utf8')) as { workspace: string }[]).map((r) => r.workspace);
+
+  it('drops publish-log records of workspaces that no longer exist and never recreates the folder', async () => {
+    writeUsers(dir, ['u1', 'u2']);
+    const gone = path.join(dir, 'users', 'gone');
+    writeLog(path.join(dir, 'users', 'u1'), gone);
+    const { runDailyCleanup } = await import('../cleanup');
+    expect((await runDailyCleanup(NOW)).orphans).toBe(1);
+    expect(readLog()).toEqual([path.join(dir, 'users', 'u1')]);
+    expect(fs.existsSync(gone)).toBe(false);
+  });
+
+  it('drops records of a user whose folder is still there but who is no longer listed', async () => {
+    writeUsers(dir, ['u1', 'u2']);
+    const stray = path.join(dir, 'users', 'ghost');
+    fs.mkdirSync(stray, { recursive: true });
+    writeLog(stray);
+    const { runDailyCleanup } = await import('../cleanup');
+    await runDailyCleanup(NOW);
+    expect(readLog()).toEqual([]);
+  });
+
+  it('drops the queue of a deleted user whose folder still exists, keeps live queues', async () => {
+    writeUsers(dir, ['u1', 'u2']);
+    const stray = path.join(dir, 'users', 'ghost');
+    const live = path.join(dir, 'users', 'u1');
+    for (const ws of [stray, live]) {
+      fs.mkdirSync(path.join(ws, '.temp'), { recursive: true });
+      fs.writeFileSync(queueFile(ws), JSON.stringify({ entries: [], reserved: [] }));
+    }
+    const { runDailyCleanup } = await import('../cleanup');
+    expect((await runDailyCleanup(NOW)).orphans).toBe(1);
+    expect(fs.existsSync(queueFile(stray))).toBe(false);
+    expect(fs.existsSync(queueFile(live))).toBe(true);
+    expect(fs.existsSync(path.join(stray, '.temp'))).toBe(true);
+  });
+
+  it('creates nothing when there is no log and no users folder', async () => {
+    const { runDailyCleanup } = await import('../cleanup');
+    expect((await runDailyCleanup(NOW)).orphans).toBe(0);
+    expect(fs.existsSync(path.join(dir, '.temp', 'publish-log.json'))).toBe(false);
+    expect(fs.existsSync(path.join(dir, 'users'))).toBe(false);
   });
 });
 

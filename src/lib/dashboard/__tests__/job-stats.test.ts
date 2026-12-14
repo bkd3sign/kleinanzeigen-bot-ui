@@ -6,16 +6,27 @@ const at = (finishedAfterMs: number, extra: Parameters<typeof job>[0] = {}) =>
   job({ started_at: '2026-12-02T10:00:00.000Z', finished_at: new Date(Date.parse('2026-12-02T10:00:00.000Z') + finishedAfterMs).toISOString(), ...extra });
 
 describe('commandDurations', () => {
-  it('averages finished runs per command, most runs first', () => {
+  it('averages finished runs per command with the longest run and the latest start', () => {
     const out = commandDurations([
-      at(1000, { command: 'publish' }),
+      at(1000, { command: 'publish', started_at: '2026-12-01T10:00:00.000Z', finished_at: '2026-12-01T10:00:01.000Z' }),
       at(3000, { command: 'publish' }),
       at(500, { command: 'download' }),
     ]);
     expect(out).toEqual([
-      { command: 'publish', averageMs: 2000, runs: 2, errors: 0 },
-      { command: 'download', averageMs: 500, runs: 1, errors: 0 },
+      { command: 'publish', averageMs: 2000, longestMs: 3000, runs: 2, errors: 0, lastStartedAt: '2026-12-02T10:00:00.000Z' },
+      { command: 'download', averageMs: 500, longestMs: 500, runs: 1, errors: 0, lastStartedAt: '2026-12-02T10:00:00.000Z' },
     ]);
+  });
+
+  it('puts the slowest command first, more runs and then the name breaking a tie', () => {
+    const out = commandDurations([
+      at(500, { command: 'download' }),
+      at(500, { command: 'download' }),
+      at(9000, { command: 'verify' }),
+      at(500, { command: 'extend' }),
+      at(2000, { command: 'publish' }),
+    ]);
+    expect(out.map((d) => d.command)).toEqual(['verify', 'publish', 'download', 'extend']);
   });
 
   it('counts failed runs as errors and keeps them in the average', () => {

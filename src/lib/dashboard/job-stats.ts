@@ -5,8 +5,12 @@ export interface CommandDuration {
   command: string;
   /** Average run time of the finished runs, in ms. */
   averageMs: number;
+  /** Run time of the longest finished run, in ms. */
+  longestMs: number;
   runs: number;
   errors: number;
+  /** Start of the most recent finished run (ISO). */
+  lastStartedAt: string;
 }
 
 /** Local calendar day as YYYY-MM-DD. */
@@ -17,28 +21,30 @@ export function dayKey(date: Date): string {
 }
 
 /**
- * Average duration per command over the jobs that have a start and an end, most runs first. Errors count the runs that
- * failed or completed with errors (also those without a usable end time).
+ * Average duration per command over the jobs that have a start and an end, the slowest first (more runs, then the
+ * name break a tie). Errors count the runs that failed or completed with errors (also those without a usable end time).
  */
 export function commandDurations(jobs: readonly Job[]): CommandDuration[] {
-  const byCommand = new Map<string, { total: number; timed: number; runs: number; errors: number }>();
+  const byCommand = new Map<string, { total: number; timed: number; longest: number; runs: number; errors: number; last: string }>();
   for (const job of jobs) {
     const group = jobGroup(job.status);
     if (group !== 'success' && group !== 'error') continue;
-    const entry = byCommand.get(job.command) ?? { total: 0, timed: 0, runs: 0, errors: 0 };
+    const entry = byCommand.get(job.command) ?? { total: 0, timed: 0, longest: 0, runs: 0, errors: 0, last: job.started_at };
     entry.runs += 1;
     if (group === 'error') entry.errors += 1;
+    if (new Date(job.started_at).getTime() > new Date(entry.last).getTime()) entry.last = job.started_at;
     const ms = job.finished_at ? new Date(job.finished_at).getTime() - new Date(job.started_at).getTime() : NaN;
     if (Number.isFinite(ms) && ms >= 0) {
       entry.total += ms;
       entry.timed += 1;
+      entry.longest = Math.max(entry.longest, ms);
     }
     byCommand.set(job.command, entry);
   }
   return [...byCommand.entries()]
     .filter(([, e]) => e.timed > 0)
-    .map(([command, e]) => ({ command, averageMs: e.total / e.timed, runs: e.runs, errors: e.errors }))
-    .sort((a, b) => b.runs - a.runs || a.command.localeCompare(b.command));
+    .map(([command, e]) => ({ command, averageMs: e.total / e.timed, longestMs: e.longest, runs: e.runs, errors: e.errors, lastStartedAt: e.last }))
+    .sort((a, b) => b.averageMs - a.averageMs || b.runs - a.runs || a.command.localeCompare(b.command));
 }
 
 /** Jobs started per local day over the last `days` days, oldest first, ending with today. */

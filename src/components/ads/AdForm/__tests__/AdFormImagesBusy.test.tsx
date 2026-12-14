@@ -32,6 +32,7 @@ const saveButton = () => Array.from(host.querySelectorAll<HTMLButtonElement>('bu
 beforeEach(async () => {
   Object.values(mocks.api).forEach((fn) => fn.mockReset());
   mocks.api.get.mockResolvedValue({});
+  mocks.api.post.mockResolvedValue({});
   mocks.toast.mockReset();
   mocks.normalizeImages.mockReset();
   vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => catalog })));

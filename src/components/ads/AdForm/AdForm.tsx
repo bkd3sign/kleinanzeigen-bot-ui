@@ -8,6 +8,7 @@ import { categoryRuleErrors, checkedFormValues, getCategoryRules, isPriceShown, 
 import { attributeFormErrors, attributesChanged, withPinnedAttributes, withoutGoneAttributes, type StoredAttributes } from '@/lib/ads/attribute-checks';
 import { useCategoryRules } from '@/hooks/useCategoryRules';
 import { useQuota } from '@/hooks/useQuota';
+import { useAdStats } from '@/hooks/useAdStats';
 import { quotaFormHint } from '@/lib/ads/quota-bar';
 import { useFeeCheck } from '@/hooks/useFeeCheck';
 import { useAdFees } from '@/hooks/useAdFees';
@@ -27,11 +28,12 @@ import { changedFields } from '@/lib/ads/form-dirty';
 import type { LeaveCopy } from '@/lib/navigation/leave-guard';
 import { DetailsSection } from './DetailsSection';
 import type { AiAdHints } from '@/lib/ads/ai-ad-hints';
-import { formErrorMessages } from '@/lib/ads/form-errors';
+import { firstErrorPath, formErrorMessages } from '@/lib/ads/form-errors';
 import { LocationContactSection } from './LocationContactSection';
 import { AdvancedSection } from './AdvancedSection';
 import { PriceReductionSection } from './PriceReductionSection';
 import { BotInfoSection, type BotInfoSectionProps } from './BotInfoSection';
+import { QueuedBadge } from './QueuedBadge';
 import { QuotaFormCard } from './QuotaFormCard';
 import styles from './AdForm.module.scss';
 
@@ -96,6 +98,8 @@ interface AdFormProps {
   isSubmitting?: boolean;
   isEdit?: boolean;
   adFile?: string;
+  /** Only the ad editor shows the queue state (and polls the queue for it). */
+  showQueueBadge?: boolean;
   title?: string;
   onDuplicate?: () => void;
   onSaveAsTemplate?: () => void;
@@ -192,6 +196,7 @@ export function AdForm({
   isSubmitting = false,
   isEdit = false,
   adFile,
+  showQueueBadge,
   title,
   onDuplicate,
   onSaveAsTemplate,
@@ -286,8 +291,10 @@ export function AdForm({
   const categoryRules = useCategoryRules(methods.watch('category') ?? '');
   const showsPriceReduction = isPriceShown(categoryRules) && !isPricelessType(methods.watch('price_type'));
 
-  // Quota of the chosen category: a hint from 90 % on, at 100 % „Veröffentlichen“ is blocked (never „Speichern“).
+  // Quota of the chosen category: a hint from 90 % on, at 100 % publish is blocked (never save).
   const { view: quotaView, catalog: quotaCatalog } = useQuota();
+  const { data: statsData } = useAdStats();
+  const storedPriceSuggestion = isEdit && botInfo?.id != null ? statsData?.ads?.[String(botInfo.id)]?.price_suggestion : undefined;
   const quotaBucket = quotaForCategory(quotaView, quotaCatalog, methods.watch('category'));
   const quotaHint = quotaFormHint(quotaBucket);
 
@@ -360,7 +367,7 @@ export function AdForm({
       toast('error', messages.join(' · '));
     }
     // Scroll to and focus the first invalid field, expanding collapsed sections if needed
-    const firstKey = Object.keys(errors)[0];
+    const firstKey = firstErrorPath(errors);
     if (firstKey) {
       const el = document.querySelector<HTMLElement>(`[name="${firstKey}"], [data-field="${firstKey}"]`);
       if (el) {
@@ -449,10 +456,13 @@ export function AdForm({
         title={headerTitle}
         subtitle={title ? undefined : 'Basisdaten, Preise, Versandlogistik und automatische Republizierung verwalten.'}
         actions={
-          <AdStatusPill
-            active={methods.watch('active') ?? true}
-            onChange={(next) => methods.setValue('active', next, { shouldDirty: true })}
-          />
+          <>
+            {showQueueBadge && <QueuedBadge file={adFile} />}
+            <AdStatusPill
+              active={methods.watch('active') ?? true}
+              onChange={(next) => methods.setValue('active', next, { shouldDirty: true })}
+            />
+          </>
         }
       />
 
@@ -502,6 +512,7 @@ export function AdForm({
             feeCategoryChange={fee.categoryChange}
             feeFooter={fee.footer}
             skipRequiredFields={skipRequiredFields}
+            storedPriceSuggestion={storedPriceSuggestion}
           />
 
           {/* Card 4: Standort & Kontakt (collapsed for new ads and for edits that already have the data) */}
@@ -557,8 +568,8 @@ export function AdForm({
                 size="sm"
                 loading={isPublishing}
                 disabled={isSubmitting || isPublishing || isUpdating || imagesBusy}
-                // At the limit „Veröffentlichen“ only looks disabled: a tap saves and opens the „Limit erreicht“ dialog
-                // (touch has no hover for the tooltip); „Speichern“ stays untouched.
+                // At the limit the publish button only looks disabled: a tap saves and opens the limit-reached dialog
+                // (touch has no hover for the tooltip); the save button stays untouched.
                 aria-disabled={quotaHint?.blocked || undefined}
                 aria-label={publishLabel}
                 title={quotaHint?.blocked ? quotaHint.text : publishLabel}

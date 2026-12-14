@@ -66,3 +66,60 @@ describe('DropdownMenu stays inside the visible area', () => {
     expect(tall.dy).toBe(`${8 - 40}px`);
   });
 });
+
+describe('DropdownMenu closes on scroll only when its trigger moved', () => {
+  /** Opens a menu whose trigger reports `box` (mutable); returns the close spy and the menu element. */
+  async function openAt(box: { left: number; top: number }, withAnchor = true) {
+    const anchor = createRef<HTMLButtonElement>();
+    const onClose = vi.fn();
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      return this.hasAttribute('data-anchor') ? rect(box.left, box.top, 32, 32) : rect(0, 0, 0, 0);
+    });
+    host = document.createElement('div');
+    document.body.appendChild(host);
+    root = createRoot(host);
+    await act(async () => {
+      root!.render(
+        <div data-scroller="">
+          <button ref={anchor} data-anchor="">⋮</button>
+          <DropdownMenu items={[{ label: 'Abbrechen', onClick: () => {} }]} pos={{ top: 40, right: 0 }} anchorRef={withAnchor ? anchor : undefined} onClose={onClose} />
+        </div>,
+      );
+    });
+    const menu = [...document.body.children].find((el) => el !== host && el.textContent?.includes('Abbrechen')) as HTMLElement;
+    return { onClose, menu, scroller: host.querySelector('[data-scroller]') as HTMLElement };
+  }
+  const scroll = (target: EventTarget) => act(async () => { target.dispatchEvent(new Event('scroll')); });
+
+  it('stays open when a container scrolls but the trigger keeps its place (sticky column, late event)', async () => {
+    const box = { left: 300, top: 400 };
+    const { onClose, scroller } = await openAt(box);
+    await scroll(scroller);
+    await scroll(document);
+    box.left += 1; // within the tolerance
+    await scroll(scroller);
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('closes when the scroll moves the trigger away', async () => {
+    const box = { left: 300, top: 400 };
+    const { onClose } = await openAt(box);
+    box.top -= 120;
+    await scroll(document);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('ignores the menu scrolling inside itself', async () => {
+    const box = { left: 300, top: 400 };
+    const { onClose, menu } = await openAt(box);
+    box.top -= 120;
+    await scroll(menu);
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('without a trigger every scroll closes it', async () => {
+    const { onClose, scroller } = await openAt({ left: 300, top: 400 }, false);
+    await scroll(scroller);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+});

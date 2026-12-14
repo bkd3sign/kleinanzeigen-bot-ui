@@ -19,6 +19,19 @@
   }
 }
 
+/* Three short selects in one row (settings pages); phones stack them. */
+.trio {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: var(--space-4);
+}
+
+@media (max-width: 600px) {
+  .trio {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* Price-reduction fields: wide screens pair them as the form reads; phones pair the two short values and the two delays
    and give the amount its own row. The DOM keeps the wide order. */
 .aprGrid {

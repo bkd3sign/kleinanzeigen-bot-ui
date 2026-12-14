@@ -28,6 +28,29 @@ export interface Conversation {
   flaggingEnabled: boolean;
 }
 
+/** When buyers write: raw last-message times, as far as the session reached (see /api/messages/activity). */
+export interface BuyerActivityData {
+  state: 'ok' | 'waiting' | 'unavailable';
+  receivedDates: string[];
+  total: number;
+  capped: boolean;
+  fetchedAt: string;
+}
+
+/** The account's Kleinanzeigen profile for the account card (see /api/messages/profile-summary). */
+export interface KaProfileData {
+  totalAds?: number;
+  onlineAds?: number;
+  memberSince?: string;
+  followers?: number;
+  replySpeed?: string;
+  badges: { name: string; level: number; value?: string }[];
+  ratingBadge?: string;
+  averageRating?: number;
+  ratingCount?: number;
+  fetchedAt: string;
+}
+
 export interface Message {
   messageId: string;
   textShort: string;

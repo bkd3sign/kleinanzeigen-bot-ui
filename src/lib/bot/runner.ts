@@ -5,7 +5,7 @@ import yaml from 'js-yaml';
 import { jobs, jobPids } from '@/lib/bot/jobs';
 import { readMergedConfig } from '@/lib/yaml/config';
 import { resolveBrowserMode, buildBrowserConfig, visibleRunTarget, BROWSER_COMMANDS, type BrowserMode } from '@/lib/bot/browser-mode';
-import { diagnoseJobOutput } from '@/lib/bot/diagnostics';
+import { diagnoseJobOutput, PAYMENT_FORM_LINE, PAYMENT_STOP_LINE } from '@/lib/bot/diagnostics';
 import { adIssuesWanted, extractAdIssues } from '@/lib/bot/ad-issues';
 import { extractCDPPort, injectExtensionScripts } from '@/lib/bot/cdp-scripts';
 import { hookCookiesAfterLogin } from '@/lib/stats/cookie-hook';
@@ -26,6 +26,7 @@ import { writePrivateFileSync } from '@/lib/security/private-file';
 import { notifyJobStatus } from '@/lib/push/messages';
 import { reasonOf } from '@/lib/log/reason';
 import type { JobStatus } from '@/types/bot';
+import { RESUMED_LINE } from '@/lib/bot/last-attempt';
 
 export const BOT_DIR = process.env.BOT_DIR || process.cwd();
 
@@ -73,8 +74,10 @@ export function resumePausedJob(jobId: string): boolean {
   }
   if (job && job.status === 'waiting_for_user') {
     job.waiting_for_user = false;
+    job.pause_reason = undefined;
     job.status = 'running';
     job.last_output_at = new Date().toISOString();
+    job.output += `\n${RESUMED_LINE}\n`;
   }
   return true;
 }
@@ -280,6 +283,8 @@ export async function runBotCommand(
     let truncated = false;
     // Set once this run finished: late async writers (CDP hooks) must not touch the shared job log.
     let runEnded = false;
+    // Set once the run reached Kleinanzeigen's order form (handled once per run).
+    let atPaymentForm = false;
     // Partial line per stream between chunks: stdout (block-buffered JSON of `fields`) and stderr (log lines) must not glue together.
     const pending: Record<'out' | 'err', string> = { out: '', err: '' };
 
@@ -328,6 +333,20 @@ export async function runBotCommand(
             appendLine(kaSyncMessage(result));
           })
           .catch(() => { /* non-blocking */ });
+      }
+
+      // Order form: Kleinanzeigen wants money for this ad and the bot never pays. A VNC run pauses for the user (the prompt below flips it to
+      // waiting_for_user, named as a payment); any other run would block on stdin until the watchdog, so it ends here (process group: bot + Chromium).
+      if (job && !atPaymentForm && PAYMENT_FORM_LINE.test(text)) {
+        atPaymentForm = true;
+        if (vncRun) {
+          job.pause_reason = 'payment';
+        } else if (proc.pid) {
+          lines.push(`${formatTs()} ${PAYMENT_STOP_LINE}\n`);
+          const pid = proc.pid;
+          try { process.kill(-pid, 'SIGTERM'); } catch { /* already gone */ }
+          setTimeout(() => { try { process.kill(-pid, 'SIGKILL'); } catch { /* already gone */ } }, 3000);
+        }
       }
 
       // Detect a login/CAPTCHA pause: with pause_on_login_detection_failure + PTY the bot prints a prompt and blocks on stdin; surface it as
@@ -390,6 +409,7 @@ export async function runBotCommand(
       // it like a running one so it never gets stuck in the wait state.
       if (job && (job.status === 'running' || job.status === 'waiting_for_user')) {
         job.waiting_for_user = false;
+        job.pause_reason = undefined;
         // File-scoped run: the bot must have matched exactly the chosen files, else the run did something else.
         const mismatch = FILE_SCOPED_COMMANDS.has(baseCmd) ? adFilesMismatch(job.files, lines.join(''), baseCmd === 'draft' ? 'Entwurf' : undefined) : null;
         if (mismatch) lines.push(`${formatTs()} ${mismatch}\n`);

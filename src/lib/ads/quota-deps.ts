@@ -9,9 +9,10 @@ import { fetchRunAds } from '@/lib/ads/confirmations';
 import { askFeeDialog } from '@/lib/ads/fee-dialog';
 import type { FeeNotice } from '@/lib/ads/fee-rules';
 import { askQuotaDialog } from '@/lib/ads/quota-dialog';
-import type { QuotaPublishDeps, QuotaRepeatDeps } from '@/lib/ads/quota-publish';
+import type { PublishResponse, QuotaPublishDeps, QuotaRepeatDeps } from '@/lib/ads/quota-publish';
 import type { Job } from '@/types/bot';
 import { refreshLiveData } from '@/lib/stats/refresh-client';
+import type { PublishQueueState } from '@/types/publish-queue';
 import type { StatsResponse } from '@/types/stats';
 
 /** A quota count this young is not fetched again for the next publish. */
@@ -29,13 +30,18 @@ export function makeQuotaDeps(queryClient: QueryClient, onRefreshing?: () => voi
     },
     loadCatalog: () => loadCatalog().catch(() => null),
     loadAds: fetchRunAds,
-    post: (body) => api.post<Job>('/api/bot/publish', body),
-    postRepeat: (jobId, body) => api.post<Job>(`/api/jobs/${jobId}/repeat`, body),
+    post: (body) => api.post<PublishResponse>('/api/bot/publish', body),
+    postRepeat: (jobId, body) => api.post<PublishResponse>(`/api/jobs/${jobId}/repeat`, body),
     getJob: (jobId) => api.get<Job>(`/api/jobs/${jobId}`),
     loadFees: () => api.get<{ notices: Record<string, FeeNotice> }>('/api/ads/fees').then((r) => r.notices),
     ask: askQuotaDialog,
     askFees: askFeeDialog,
     now: Date.now,
+    protectionOn: () => queryClient.fetchQuery({
+      queryKey: ['publish-queue'],
+      queryFn: () => api.get<PublishQueueState>('/api/publish-queue'),
+      staleTime: STATS_FRESH_MS,
+    }).then((queue) => queue.enabled),
     onRefreshing,
   };
 }

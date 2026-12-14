@@ -209,6 +209,56 @@
   white-space: nowrap;
 }
 
+// A plain sentence bullet: no tile, no bold title — quiet list text like the dialog's body
+.listItemPlain {
+  color: var(--text-secondary);
+  font-size: var(--font-size-sm-minus);
+  line-height: var(--leading-snug-plus);
+}
+
+// Split bar of a dialog: tertiary box, head line (label left, figure right), toned segments, legend with dots.
+.meter {
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-lg);
+  padding: var(--space-3) var(--space-4);
+  background: var(--bg-tertiary);
+}
+
+.meterHead {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+  font-size: var(--font-size-xs);
+  color: var(--text-secondary);
+}
+
+.meterValue {
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+
+.meterSplit {
+  display: flex;
+  gap: var(--space-0-5);
+  height: var(--space-2);
+  margin: var(--space-2) 0 var(--space-1-5);
+}
+
+.meterSegment {
+  flex: var(--seg-flex);
+  border-radius: var(--radius-sm);
+  min-width: var(--space-0-5);
+  background: var(--tone);
+}
+
+// Segment colours (bar and legend dots share them)
+.meterGreen { --tone: var(--green); }
+.meterYellow { --tone: var(--yellow); }
+.meterOrange { --tone: var(--orange); }
+.meterRed { --tone: var(--red); }
+.meterAccent { --tone: var(--accent); }
+.meterFree { --tone: var(--border-color-hover); }
+
 // Ways out of a confirmation (open a filtered list): small secondary buttons under the text
 .confirmLinks {
   display: flex;

@@ -91,7 +91,7 @@ export function LiveCategoryFields({ category, values, onChange, renderEditor }:
             tone="info"
             compact
             title="Diese Kategorie fehlt im Katalog"
-            actions={<Button variant="primary" size="sm" onClick={load}>Merkmale von Kleinanzeigen laden</Button>}
+            actions={<Button variant="secondary" size="sm" onClick={load}>Merkmale von Kleinanzeigen laden</Button>}
           >
             Die Merkmale lassen sich direkt bei Kleinanzeigen auslesen. Das dauert etwa eine Minute.
           </Notice>

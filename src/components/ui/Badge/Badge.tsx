@@ -14,6 +14,8 @@ interface BadgeProps {
   opaque?: boolean;
   /** Phones/tablets: the compact size of the photo labels, on a normal surface. */
   small?: boolean;
+  /** The compact size at every width, for small tags such as the sizes a widget offers. */
+  compact?: boolean;
   /** Narrow boxes: the text may break inside the pill instead of overflowing the box. */
   wrap?: boolean;
   /** Makes the badge a button (same look), e.g. „3 Hinweise“ opening the ad. Needs `ariaLabel`. */
@@ -42,11 +44,12 @@ export function Badge({
   dot = false,
   opaque = false,
   small = false,
+  compact = false,
   wrap = false,
   onClick,
   ariaLabel,
 }: BadgeProps): ReactElement {
-  const classes = [styles.badge, opaque && styles.opaque, small && styles.small, wrap && styles.wrap, variantClass[variant], onClick && styles.clickable, className]
+  const classes = [styles.badge, opaque && styles.opaque, small && styles.small, compact && styles.compact, wrap && styles.wrap, variantClass[variant], onClick && styles.clickable, className]
     .filter(Boolean)
     .join(' ');
   const content = <>{dot && <span className={styles.dot} aria-hidden="true" />}{children}</>;

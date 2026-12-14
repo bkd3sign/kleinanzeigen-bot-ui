@@ -2,6 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api/client';
+import { invalidatePublishQueue } from '@/hooks/usePublishQueue';
 import type { AdIssue, Job } from '@/types/bot';
 import { makeQuotaDeps } from '@/lib/ads/quota-deps';
 import { repeatWithQuota } from '@/lib/ads/quota-publish';
@@ -60,7 +61,7 @@ export function useRepeatJob() {
   return useMutation({
     mutationFn: (jobId: string) => repeatWithQuota(jobId, makeQuotaDeps(queryClient)),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['jobs'] });
+      invalidatePublishQueue(queryClient);
     },
   });
 }

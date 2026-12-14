@@ -7,7 +7,8 @@ export type PushType =
   | 'new_message'
   | 'messaging_lost'
   | 'gui_update'
-  | 'others_alerts';
+  | 'others_alerts'
+  | 'quota_warning';
 
 export const PUSH_TYPES: readonly PushType[] = [
   'action_required',
@@ -19,6 +20,7 @@ export const PUSH_TYPES: readonly PushType[] = [
   'messaging_lost',
   'gui_update',
   'others_alerts',
+  'quota_warning',
 ];
 
 export const DEFAULT_PUSH_PREFS: Record<PushType, boolean> = {
@@ -31,7 +33,19 @@ export const DEFAULT_PUSH_PREFS: Record<PushType, boolean> = {
   messaging_lost: true,
   gui_update: true,
   others_alerts: false,
+  // Switched by the „Kontingent-Warnung ab“ choice of the device (`quota_warn`), which has no toggle row of its own.
+  quota_warning: true,
 };
+
+/** Used shares of the free-ads quota a device can be warned at. */
+export const QUOTA_WARN_PERCENTS = [80, 90, 95, 100] as const;
+export type QuotaWarnPercent = (typeof QUOTA_WARN_PERCENTS)[number];
+/** Per-device quota warning like the quiet hours: off by default, 80 % when switched on. */
+export interface QuotaWarn {
+  enabled: boolean;
+  percent: QuotaWarnPercent;
+}
+export const DEFAULT_QUOTA_WARN: QuotaWarn = { enabled: false, percent: 80 };
 
 export const ADMIN_ONLY_PUSH_TYPES: readonly PushType[] = ['gui_update', 'others_alerts'];
 
@@ -63,6 +77,8 @@ export interface PushSubscriptionRecord {
   prefs: Record<PushType, boolean>;
   quiet: QuietHours;
   badge: BadgeSources;
+  /** Quota warning of this device; records from before the setting use the default. */
+  quota_warn?: QuotaWarn;
 }
 
 export interface PushAction {
@@ -82,4 +98,11 @@ export interface PushMessage {
   actions?: PushAction[];
   /** Deliver inside the recipient's quiet window as well. */
   bypassQuiet?: boolean;
+  /**
+   * Deferrable messages are not dropped inside the quiet window: they are kept per device and sent once it ends. One message per key and device,
+   * the latest wins (a stop followed by its resume leaves only the resume).
+   */
+  deferKey?: string;
+  /** A deferred stop is dropped at delivery when the stop no longer holds (`quota-stop`: the account's queue has no quota stop any more). */
+  deferCheck?: { kind: 'quota-stop'; workspace: string } | { kind: 'quota-warn'; workspace: string; threshold: number };
 }

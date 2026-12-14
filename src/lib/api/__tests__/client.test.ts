@@ -1,79 +1,35 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { installMemoryStorage } from '@/lib/pwa/__tests__/push-fakes';
-import { tryRefreshToken, tryRefreshTokenDetailed } from '../client';
+import { api } from '../client';
+import type { Mock } from 'vitest';
 
-const answer = (status: number, body: unknown = {}) =>
-  vi.fn(async () => ({ ok: status >= 200 && status < 300, status, json: async () => body }));
+type FetchMock = Mock<typeof fetch>;
 
-beforeEach(() => {
-  installMemoryStorage();
-});
+describe('api client public endpoints', () => {
+  let fetchMock: FetchMock;
 
-afterEach(() => {
-  vi.unstubAllGlobals();
-});
-
-describe('tryRefreshTokenDetailed', () => {
-  it('returns the new token, stores it and tells the app', async () => {
-    vi.stubGlobal('fetch', answer(200, { token: 'fresh' }));
-    const seen: string[] = [];
-    const listener = (e: Event) => { seen.push((e as CustomEvent<string>).detail); };
-    window.addEventListener('kb:token-refreshed', listener);
-    expect(await tryRefreshTokenDetailed()).toEqual({ token: 'fresh' });
-    window.removeEventListener('kb:token-refreshed', listener);
-    expect(localStorage.getItem('token')).toBe('fresh');
-    expect(seen).toEqual(['fresh']);
+  beforeEach(() => {
+    installMemoryStorage(); // no token: the reset flow runs logged out
+    fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ valid: true }), { status: 200 })) as unknown as FetchMock;
+    vi.stubGlobal('fetch', fetchMock);
   });
 
-  it('network error → { error: network }', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch'); }));
-    expect(await tryRefreshTokenDetailed()).toEqual({ error: 'network' });
+  afterEach(() => {
+    vi.unstubAllGlobals();
   });
 
-  it('server error (restart, 5xx) → { error: network }', async () => {
-    for (const status of [500, 502, 503]) {
-      vi.stubGlobal('fetch', answer(status));
-      expect(await tryRefreshTokenDetailed()).toEqual({ error: 'network' });
-    }
+  it('sends the reset-token validation without a session and returns its answer', async () => {
+    // The reset flow is opened from an e-mail link by a logged-out user; the client
+    // must not force-logout before the request goes out.
+    const result = await api.post<{ valid: boolean }>('/api/auth/validate-reset', { token: 'abc' });
+    expect(result.valid).toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(String(fetchMock.mock.calls[0][0])).toContain('/api/auth/validate-reset');
   });
 
-  it('401 → { error: invalid }', async () => {
-    vi.stubGlobal('fetch', answer(401, { error: 'no cookie' }));
-    expect(await tryRefreshTokenDetailed()).toEqual({ error: 'invalid' });
-    vi.stubGlobal('fetch', answer(400));
-    expect(await tryRefreshTokenDetailed()).toEqual({ error: 'invalid' });
-  });
-
-  it('an ok answer without a token is invalid', async () => {
-    vi.stubGlobal('fetch', answer(200, {}));
-    expect(await tryRefreshTokenDetailed()).toEqual({ error: 'invalid' });
-  });
-
-  it('concurrent callers share one request', async () => {
-    const fetchFn = answer(200, { token: 'shared' });
-    vi.stubGlobal('fetch', fetchFn);
-    const [a, b, c] = await Promise.all([tryRefreshTokenDetailed(), tryRefreshToken(), tryRefreshTokenDetailed()]);
-    expect(fetchFn).toHaveBeenCalledTimes(1);
-    expect(a).toEqual({ token: 'shared' });
-    expect(b).toBe('shared');
-    expect(c).toEqual({ token: 'shared' });
-  });
-
-  it('a failed refresh does not block the next one', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('offline'); }));
-    expect(await tryRefreshTokenDetailed()).toEqual({ error: 'network' });
-    vi.stubGlobal('fetch', answer(200, { token: 'back' }));
-    expect(await tryRefreshTokenDetailed()).toEqual({ token: 'back' });
-  });
-});
-
-describe('tryRefreshToken', () => {
-  it('tryRefreshToken wrapper still returns string | null', async () => {
-    vi.stubGlobal('fetch', answer(200, { token: 'abc' }));
-    expect(await tryRefreshToken()).toBe('abc');
-    vi.stubGlobal('fetch', answer(401));
-    expect(await tryRefreshToken()).toBeNull();
-    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('offline'); }));
-    expect(await tryRefreshToken()).toBeNull();
+  it('still logs out without a token on endpoints that need a session', async () => {
+    await expect(api.get('/api/ads')).rejects.toThrow('Nicht angemeldet');
+    // forceLogout itself fires logout/health requests; none of them is the protected call
+    expect(fetchMock.mock.calls.some(([url]) => String(url).includes('/api/ads'))).toBe(false);
   });
 });

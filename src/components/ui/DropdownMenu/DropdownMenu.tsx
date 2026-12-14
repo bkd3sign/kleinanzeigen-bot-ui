@@ -2,9 +2,29 @@
 
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
+import { Checkbox } from '../Checkbox/Checkbox';
 import styles from './DropdownMenu.module.scss';
 
-export interface DropdownMenuItem {
+/** Non-interactive group label above a block of entries. */
+export interface DropdownMenuHeadingItem {
+  label: React.ReactNode;
+  separator?: boolean;
+  heading: true;
+}
+
+export interface DropdownMenuCheckboxItem {
+  label: React.ReactNode;
+  checked: boolean;
+  /** A checked box the guard does not allow to uncheck (rendered disabled). */
+  disabled?: boolean;
+  onToggle: () => void;
+  /** Checkbox entries keep the menu open so several columns can be toggled in one go. */
+  keepOpen: true;
+}
+
+export type DropdownMenuItem = DropdownMenuActionItem | DropdownMenuCheckboxItem | DropdownMenuHeadingItem;
+
+interface DropdownMenuActionItem {
   label: React.ReactNode;
   icon?: React.ReactNode;
   onClick: () => void;
@@ -18,7 +38,8 @@ interface DropdownMenuProps {
   /** Anchored by its right edge, or centred on `centerX` (then `right` is ignored). */
   pos: { top?: number; bottom?: number; right?: number; centerX?: number; maxHeight?: number };
   onClose: () => void;
-  /** The button that opens the menu: its clicks are left to its own toggle instead of counting as outside. */
+  /** The button that opens the menu: its clicks are left to its own toggle instead of counting as outside, and a scroll
+      closes the menu only when it moves this button. */
   anchorRef?: React.RefObject<HTMLElement | null>;
   /** `dark`: dark look of the selection dock (dark in both themes). */
   variant?: 'default' | 'dark';
@@ -28,6 +49,9 @@ const px = (n: number | undefined) => (n === undefined ? undefined : `${n}px`);
 
 /** Distance a menu keeps from the edges of the visible area and from its trigger when it flips. */
 const VIEW_GAP = 8;
+
+/** How far the trigger may shift before a scroll counts as leaving the menu behind. */
+const ANCHOR_MOVE_TOLERANCE = 2;
 
 /** The visible area a menu may use: the visual viewport (keyboard, zoom) above the phone tab bar, minus a small gap. */
 function menuBounds(): { top: number; bottom: number; left: number; right: number } {
@@ -57,7 +81,26 @@ export function DropdownMenu({ items, pos, onClose, variant = 'default', anchorR
     return () => document.removeEventListener('click', close, true);
   }, [onClose, anchorRef]);
 
-  // Close on Escape
+  // Close on scroll: the menu is anchored to its trigger's screen position (position: fixed), so a scroll that moves
+  // the trigger leaves it stranded. A scroll that leaves the trigger in place (a sticky column, a late event from the
+  // scroll that brought the trigger into view) keeps it open. Without a trigger every scroll closes it.
+  // Captured once per placement: callers pass a new onClose on every render, which re-runs the listener effect below.
+  const anchorStart = useRef<DOMRect | null>(null);
+  useLayoutEffect(() => {
+    anchorStart.current = anchorRef?.current?.getBoundingClientRect() ?? null;
+  }, [anchorRef, pos.top, pos.bottom, pos.right, pos.centerX]);
+  useEffect(() => {
+    const onScroll = (e: Event) => {
+      // The menu's own inner scroll (tall menu with maxHeight) is not a page scroll
+      if (menuRef.current?.contains(e.target as Node)) return;
+      const start = anchorStart.current;
+      const now = anchorRef?.current?.getBoundingClientRect();
+      if (start && now && Math.abs(now.left - start.left) <= ANCHOR_MOVE_TOLERANCE && Math.abs(now.top - start.top) <= ANCHOR_MOVE_TOLERANCE) return;
+      onClose();
+    };
+    window.addEventListener('scroll', onScroll, { capture: true, passive: true });
+    return () => window.removeEventListener('scroll', onScroll, { capture: true });
+  }, [onClose, anchorRef]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
@@ -117,10 +160,18 @@ export function DropdownMenu({ items, pos, onClose, variant = 'default', anchorR
     >
       {items.map((item, i) => (
         <div key={i}>
-          {item.separator && <div className={styles.separator} />}
-          <MenuItem icon={item.icon} danger={item.danger} active={item.active} onClick={(e) => { e.stopPropagation(); onClose(); item.onClick(); }}>
-            {item.label}
-          </MenuItem>
+          {'separator' in item && item.separator && <div className={styles.separator} />}
+          {'heading' in item ? (
+            <div className={styles.itemHeading}>{item.label}</div>
+          ) : 'onToggle' in item ? (
+            <MenuItem className={styles.itemCheck} icon={<Checkbox label={<span className="srOnly">{item.label}</span>} checked={item.checked} disabled={item.disabled} onChange={item.onToggle} />} active={item.checked} disabled={item.disabled} onClick={(e) => { e.stopPropagation(); item.onToggle(); }}>
+              {item.label}
+            </MenuItem>
+          ) : (
+            <MenuItem icon={item.icon} danger={item.danger} active={item.active} onClick={(e) => { e.stopPropagation(); onClose(); item.onClick(); }}>
+              {item.label}
+            </MenuItem>
+          )}
         </div>
       ))}
     </div>,
@@ -136,15 +187,16 @@ interface MenuItemProps {
   /** Chosen entry of a selection list (tinted, aria-pressed). */
   active?: boolean;
   danger?: boolean;
+  disabled?: boolean;
   className?: string;
   onClick: (e: React.MouseEvent<HTMLButtonElement>) => void;
 }
 
 /** One menu row: the look of every dropdown entry, also used for in-panel selection lists (filter status). */
-export function MenuItem({ icon, children, trailing, active, danger, className, onClick }: MenuItemProps) {
+export function MenuItem({ icon, children, trailing, active, danger, disabled, className, onClick }: MenuItemProps) {
   const classes = [styles.item, danger && styles.itemDanger, active && styles.itemActive, className].filter(Boolean).join(' ');
   return (
-    <button type="button" className={classes} aria-pressed={active === undefined ? undefined : active} onClick={onClick}>
+    <button type="button" className={classes} disabled={disabled} aria-pressed={active === undefined ? undefined : active} onClick={onClick}>
       {icon}
       <span className={styles.itemLabel}>{children}</span>
       {trailing}

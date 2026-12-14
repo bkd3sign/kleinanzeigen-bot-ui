@@ -1,7 +1,7 @@
 # Stage 1: Build
 # glibc builder (Debian, like the runner): `npm ci` installs the glibc @img/sharp-* binaries, so the
 # traced sharp matches the runner's libc (an alpine/musl builder would ship the musl variant).
-FROM node:22-bookworm AS builder
+FROM node:25-bookworm AS builder
 
 WORKDIR /app
 
@@ -20,7 +20,7 @@ ENV NEXT_TELEMETRY_DISABLED=1 BUILD_ID=${BUILD_ID}
 RUN npm run build
 
 # Stage 2: Runner (Debian Trixie for glibc ≥2.38 required by bot binary)
-FROM node:22-bookworm AS node-source
+FROM node:25-bookworm AS node-source
 FROM debian:trixie-slim AS runner
 
 # Copy Node.js from official image
@@ -87,6 +87,12 @@ ARG BOT_RELEASE=latest
 # this a cached layer would keep shipping an old bot; a new release changes this value and busts
 # the cache. Local builds leave it 'unknown' (no effect on what gets downloaded).
 ARG BOT_RELEASE_DIGESTS=unknown
+# Per-arch digests of the bundled bot, exposed as image labels so an external
+# watcher can compare the published image against the latest upstream release
+# without running the container. 'unknown' for local builds or pipelines that
+# do not pass them.
+ARG BOT_SHA256_AMD64=unknown
+ARG BOT_SHA256_ARM64=unknown
 # Optional build secret "github_token" (CI passes GITHUB_TOKEN): anonymous API calls share a small
 # per-IP limit and fail with 403 on busy runners. Never stored in the image; without it nothing changes.
 RUN --mount=type=secret,id=github_token \
@@ -145,6 +151,11 @@ RUN chmod +x /entrypoint.sh
 
 # nginx config: same-origin proxy (port 3000 → app on 3001 + noVNC on /bot-browser/)
 COPY nginx.conf /etc/nginx/nginx.conf
+
+
+# Which upstream bot build this image bundles (see ARG BOT_SHA256_* above).
+LABEL bot.sha256.amd64="${BOT_SHA256_AMD64}" \
+      bot.sha256.arm64="${BOT_SHA256_ARM64}"
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
     CMD curl -f http://localhost:3000/api/system/ping || exit 1

@@ -22,11 +22,7 @@ const STATS = {
 } as unknown as StatsResponse;
 
 describe('bulkEligibleIds', () => {
-  it('extend: expired published ads; reserve: active ads; release: reserved ads (bot support given)', () => {
-    expect(bulkEligibleIds(ADS, STATS, () => true)).toEqual({ extendIds: ['1'], reserveIds: ['2'], releaseIds: ['3'] });
-  });
-
-  it('no reserve without bot support', () => {
-    expect(bulkEligibleIds(ADS, STATS, () => false)).toMatchObject({ reserveIds: [], releaseIds: [] });
+  it('extend: expired published ads; reserve: active ads; release: reserved ads (state only — bot capability is checked on click)', () => {
+    expect(bulkEligibleIds(ADS, STATS)).toEqual({ extendIds: ['1'], reserveIds: ['2'], releaseIds: ['3'] });
   });
 });

@@ -10,8 +10,15 @@ import { getInsertionFee } from '@/lib/ads/insertion-fee';
 const { jobs } = vi.hoisted(() => ({ jobs: new Map<string, Record<string, unknown>>() }));
 vi.mock('@/lib/bot/jobs', () => ({ jobs }));
 
-import { checkPublishQuota, planPublishQuota, quotaFullMessage, isQuotaStale, adFilePath } from '../quota';
+const adListReads = vi.hoisted(() => ({ count: 0 }));
+vi.mock('@/lib/ads/ad-list', async (importOriginal) => {
+  const original = await importOriginal<typeof AdListModule>();
+  return { ...original, buildAdList: (...args: Parameters<typeof original.buildAdList>) => { adListReads.count++; return original.buildAdList(...args); } };
+});
+
+import { checkPublishQuota, generalQuotaSnapshot, quotaFullMessage, isQuotaStale } from '../quota';
 import { adsSelectorOfCommand } from '@/lib/bot/ads-selector';
+import type * as AdListModule from '@/lib/ads/ad-list';
 
 const catalog = JSON.parse(readFileSync('public/data/category_attributes.json', 'utf8')) as Catalog;
 const GENERAL = '161/173';
@@ -68,7 +75,7 @@ describe('checkPublishQuota: consumer goods bucket', () => {
     setQuota([{ bucket: 'CONSUMER_GOODS', newAds: 100 }]);
     writeAd('a', {});
     expect(checkPublishQuota(ws, { ads: 'new' })).toEqual({
-      ok: false, code: 'quota_full', bucket: 'CONSUMER_GOODS', used: 100, limit: 100, free: 0, requested: 1,
+      ok: false, code: 'quota_full', bucket: 'GENERAL', label: 'Waren', used: 100, limit: 100, free: 0, requested: 1,
     });
   });
 
@@ -159,9 +166,48 @@ describe('checkPublishQuota: buckets without a proven limit never stop', () => {
   });
 });
 
+// Kleinanzeigen asked for payment at CONSUMER_GOODS 96 + VEHICLE_PARTS 4: both buckets fill one limit.
+describe('checkPublishQuota: goods and vehicle parts share one limit', () => {
+  const PARTS = '210/223/reifen_felgen';
+
+  it('stops a goods ad when goods and vehicle parts add up to the limit', () => {
+    setQuota([{ bucket: 'VEHICLE_PARTS', newAds: 4 }, { bucket: 'CONSUMER_GOODS', newAds: 96 }]);
+    writeAd('a', {});
+    expect(checkPublishQuota(ws, { ads: 'new' })).toEqual({
+      ok: false, code: 'quota_full', bucket: 'GENERAL', label: 'Waren & Fahrzeugzubehör', used: 100, limit: 100, free: 0, requested: 1,
+    });
+  });
+
+  it('counts a vehicle-parts ad against the same limit', () => {
+    setQuota([{ bucket: 'CONSUMER_GOODS', newAds: 99 }, { bucket: 'VEHICLE_PARTS', newAds: 1 }]);
+    writeAd('tyres', { category: PARTS });
+    expect(checkPublishQuota(ws, { ads: 'new' })).toMatchObject({ ok: false, used: 100, free: 0, requested: 1 });
+  });
+
+  it('lets the free slots of the sum through and stops one more', () => {
+    setQuota([{ bucket: 'CONSUMER_GOODS', newAds: 95 }, { bucket: 'VEHICLE_PARTS', newAds: 3 }]);
+    writeAd('a', {}); writeAd('tyres', { category: PARTS });
+    expect(checkPublishQuota(ws, { ads: 'new' })).toEqual({ ok: true });
+    writeAd('b', {});
+    expect(checkPublishQuota(ws, { ads: 'new' })).toMatchObject({ ok: false, used: 98, free: 2, requested: 3 });
+  });
+
+  it('stops at a full limit that only vehicle parts used', () => {
+    setQuota([{ bucket: 'VEHICLE_PARTS', newAds: 100 }]);
+    writeAd('a', {});
+    expect(checkPublishQuota(ws, { ads: 'new' })).toMatchObject({ ok: false, label: 'Fahrzeugzubehör', used: 100, free: 0 });
+  });
+
+  it('leaves cars outside the shared limit', () => {
+    setQuota([{ bucket: 'CONSUMER_GOODS', newAds: 96 }, { bucket: 'VEHICLE_PARTS', newAds: 4 }, { bucket: 'CARS', newAds: 1 }]);
+    writeAd('car', { category: CARS });
+    expect(checkPublishQuota(ws, { ads: 'new' })).toEqual({ ok: true });
+  });
+});
+
 describe('quotaFullMessage', () => {
   it('names used and limit', () => {
-    expect(quotaFullMessage({ ok: false, code: 'quota_full', bucket: 'CONSUMER_GOODS', used: 100, limit: 100, free: 0, requested: 2 })).toBe('100 von 100 genutzt');
+    expect(quotaFullMessage({ ok: false, code: 'quota_full', bucket: 'GENERAL', label: 'Waren', used: 100, limit: 100, free: 0, requested: 2 })).toBe('100 von 100 genutzt');
   });
 });
 
@@ -246,19 +292,26 @@ describe('checkPublishQuota: queued and running publishes', () => {
   });
 });
 
-describe('planPublishQuota: what is left when the bucket is full', () => {
-  it('splits the targets into general ads and the rest, with disk-relative paths for the rest', () => {
-    setQuota([{ bucket: 'CONSUMER_GOODS', newAds: 100 }]);
-    writeAd('g', {});
-    const car = writeAd('car', { category: CARS });
-    const plan = planPublishQuota(ws, { ads: 'new' });
-    expect(plan.check).toMatchObject({ ok: false, free: 0, requested: 1 });
-    expect(plan.general).toHaveLength(1);
-    expect(plan.others.map((ad) => adFilePath(ws, ad))).toEqual([car]);
+describe('generalQuotaSnapshot: ads are read only for pending publishes', () => {
+  const job = (fields: Record<string, unknown>) => jobs.set('j', { job_id: 'j', workspace: ws, status: 'queued', command: 'publish --ads=new', ...fields });
+
+  it('counts nothing and parses no ad while no publish job is pending', () => {
+    setQuota([{ bucket: 'CONSUMER_GOODS', newAds: 97 }]);
+    writeAd('a', {});
+    adListReads.count = 0;
+    expect(generalQuotaSnapshot(ws)).toMatchObject({ used: 97, limit: 100, free: 3 });
+    expect(adListReads.count).toBe(0);
+    job({ status: 'completed' });
+    expect(generalQuotaSnapshot(ws)).toMatchObject({ used: 97 });
+    expect(adListReads.count).toBe(0);
   });
 
-  it('has no split without quota data', () => {
-    writeAd('g', {});
-    expect(planPublishQuota(ws, { ads: 'new' })).toEqual({ check: { ok: true }, others: [], general: [] });
+  it('adds the ads of a pending publish, reading the list once', () => {
+    setQuota([{ bucket: 'CONSUMER_GOODS', newAds: 97 }]);
+    writeAd('a', {}); writeAd('b', {});
+    job({});
+    adListReads.count = 0;
+    expect(generalQuotaSnapshot(ws)).toMatchObject({ used: 99, free: 1 });
+    expect(adListReads.count).toBe(1);
   });
 });

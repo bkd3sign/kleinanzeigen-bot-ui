@@ -5,6 +5,7 @@ import { startJob, withUserLabel } from '@/lib/bot/jobs';
 import { buildFlags } from '@/lib/bot/flags';
 import { validateAdsParam } from '@/lib/security/validation';
 import { unsupportedBotCommandMessage } from '@/lib/bot/compatibility';
+import { dropQueuedOnlineAds } from '@/lib/publish-throttle/on-delete';
 
 /** Bot commands acting on already-online ads: `--ads=all` or comma-separated IDs. */
 export type OnlineAdsCommand = 'extend' | 'delete' | 'reserve' | 'activate' | 'sync-status';
@@ -29,7 +30,9 @@ export async function startOnlineAdsCommand(request: NextRequest, user: AuthUser
   if (unsupported) return NextResponse.json({ detail: unsupported }, { status: 409 });
 
   const { ads, verbose } = parsed.data;
-  const flags = buildFlags({ ads: validateAdsParam(ads, ALL_ONLY), verbose });
+  const adsParam = validateAdsParam(ads, ALL_ONLY);
+  const flags = buildFlags({ ads: adsParam, verbose });
   const job = startJob(`${command} ${flags}`.trim(), user.workspace, user.id);
+  if (command === 'delete') dropQueuedOnlineAds(user.workspace, adsParam);
   return NextResponse.json(withUserLabel(job));
 }

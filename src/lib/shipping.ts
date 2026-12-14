@@ -47,6 +47,14 @@ export function unknownShippingOptions(opts: readonly string[] | null | undefine
   return (opts ?? []).filter((o) => !SHIPPING_SIZES.some((size) => size.carriers.some((c) => c.value === o)));
 }
 
+/** Reason line for options the bot cannot map to a carrier; null when every option is known. */
+export function unknownShippingReason(opts: readonly string[] | null | undefined): string | null {
+  const unknown = unknownShippingOptions(opts);
+  if (unknown.length === 0) return null;
+  const names = unknown.map((o) => `„${o}“`).join(', ');
+  return `${unknown.length === 1 ? 'Unbekannte Versandoption' : 'Unbekannte Versandoptionen'} ${names} – der Bot kennt sie nicht`;
+}
+
 /** Returns the OptionItem description for a size group: example text + cheapest carrier price. */
 export function sizeDescOf(sizeId: ShippingSizeId): string {
   const group = SHIPPING_SIZES.find((s) => s.id === sizeId);

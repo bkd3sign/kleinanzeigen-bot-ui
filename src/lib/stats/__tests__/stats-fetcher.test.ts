@@ -79,4 +79,19 @@ describe('buildStatsEntry', () => {
     expect(entry.expires_at).toBeNull();
     expect(entry.activated_at).toBeNull();
   });
+
+  it('carries the given Kleinanzeigen listing position (ka_order)', () => {
+    const entry = buildStatsEntry(
+      { id: 1, title: 'A', price: '', category: '', imageCount: 0, viewCount: 0, watchCount: 0, replies: 0, state: 'active' },
+      3,
+    );
+    expect(entry.ka_order).toBe(3);
+  });
+
+  it('omits ka_order without a position (not part of the synced listing)', () => {
+    const entry = buildStatsEntry(
+      { id: 1, title: 'A', price: '', category: '', imageCount: 0, viewCount: 0, watchCount: 0, replies: 0, state: 'active' },
+    );
+    expect(entry).not.toHaveProperty('ka_order');
+  });
 });

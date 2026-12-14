@@ -1,9 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import {
-  formatDay, formatDateTime, formatDayMonth, formatDayMonthYear, formatDayMonthTime,
+  formatDay, formatDateTime, formatDayMonth, formatDayMonthYear, formatDayMonthTime, formatDayMonthLongTime,
   formatWeekdayDayMonth, formatWeekdayLongDayMonth, formatWeekdayDayMonthTime, formatWeekdayShort, formatTimeDe,
 } from '../format-date';
-import { formatEuroExact, formatEuro2, formatPercent1, formatEuroCents } from '../format-number';
+import { formatEuroExact, formatEuro2, formatPercent1, formatRating, formatEuroCents } from '../format-number';
 import { jobStatusVariant } from '../bot/job-status-variant';
 
 // Local-time constructor: Thursday 3 Dec 2026, 14:05:09 in whatever TZ runs (Europe/Berlin in production).
@@ -17,6 +17,7 @@ describe('de-DE date helpers', () => {
     expect(formatDayMonth(d)).toBe('03.12.');
     expect(formatDayMonthYear(d)).toBe('03.12.2026');
     expect(formatDayMonthTime(d)).toBe('03.12., 14:05');
+    expect(formatDayMonthLongTime(d)).toMatch(/^3\. Dezember\b.*14:05$/);
     expect(formatWeekdayDayMonth(d)).toBe('Do., 03.12.');
     expect(formatWeekdayLongDayMonth(d)).toBe('Donnerstag, 03.12.');
     expect(formatWeekdayDayMonthTime(d)).toBe('Do., 03.12., 14:05');
@@ -43,6 +44,7 @@ describe('de-DE date helpers', () => {
 
   it('return "Invalid Date" instead of throwing, like toLocale*String', () => {
     expect(formatDay('nope')).toBe('Invalid Date');
+    expect(formatDayMonthLongTime('nope')).toBe('Invalid Date');
     expect(formatDayMonthTime('nope')).toBe(new Date('nope').toLocaleString('de-DE', { day: '2-digit' }));
   });
 });
@@ -60,6 +62,11 @@ describe('number helpers', () => {
     expect(formatPercent1(87.54)).toBe('87,5 %');
     expect(formatPercent1(100)).toBe('100 %');
   });
+  it('formatRating always shows exactly one decimal', () => {
+    expect(formatRating(4.9)).toBe('4,9');
+    expect(formatRating(5)).toBe('5,0');
+    expect(formatRating(0)).toBe('0,0');
+  });
   it('formatEuroCents uses a decimal point and drops zero cents', () => {
     expect(formatEuroCents(1200)).toBe('12 €');
     expect(formatEuroCents(1250)).toBe('12.50 €');
@@ -75,5 +82,6 @@ describe('jobStatusVariant', () => {
     for (const s of ['completed_with_errors', 'mfa_required', 'login_required', 'waiting_for_user', 'queued'] as const) {
       expect(jobStatusVariant(s)).toBe('warning');
     }
+    expect(jobStatusVariant('skipped')).toBe('muted');
   });
 });

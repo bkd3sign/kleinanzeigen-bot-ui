@@ -8,6 +8,7 @@ import {
   type ReactNode,
   type ReactElement,
   type MouseEvent,
+  type CSSProperties,
 } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
@@ -20,6 +21,7 @@ import { IconTile, type IconTileTone } from '../IconTile/IconTile';
 import { Button } from '../Button/Button';
 import { UiIcon } from '../UiIcon/UiIcon';
 import { Input } from '../Input/Input';
+import { ChartLegend } from '../ChartLegend/ChartLegend';
 
 /** Same breakpoint as the /ads filter sheet. */
 const PHONE_SHEET_QUERY = '(max-width: 560px)';
@@ -227,8 +229,10 @@ export function ModalList({ children }: { children: ReactNode }): ReactElement {
   return <ul className={styles.list}>{children}</ul>;
 }
 
-/** One row: title, an optional muted line below it, an optional value on the right (e.g. a price). */
-export function ModalListItem({ title, text, value }: { title: ReactNode; text?: ReactNode; value?: ReactNode }): ReactElement {
+/** One row: title, an optional muted line below it, an optional value on the right (e.g. a price).
+ *  `plain` drops the tile and the bold title: a sentence, not an item row. */
+export function ModalListItem({ title, text, value, plain }: { title: ReactNode; text?: ReactNode; value?: ReactNode; plain?: boolean }): ReactElement {
+  if (plain) return <li className={styles.listItemPlain}>{title}</li>;
   return (
     <li className={styles.listItem}>
       <span className={styles.listItemMain}>
@@ -237,6 +241,39 @@ export function ModalListItem({ title, text, value }: { title: ReactNode; text?:
       </span>
       {value && <span className={styles.listItemValue}>{value}</span>}
     </li>
+  );
+}
+
+export type ModalMeterTone = 'green' | 'yellow' | 'orange' | 'red' | 'accent' | 'free';
+
+/** One part of a split bar: its size in the bar's unit (e.g. ads), its colour and its legend text. */
+export interface ModalMeterSegment { value: number; tone: ModalMeterTone; legend: string }
+
+const METER_TONE: Record<ModalMeterTone, string> = {
+  green: styles.meterGreen,
+  yellow: styles.meterYellow,
+  orange: styles.meterOrange,
+  red: styles.meterRed,
+  accent: styles.meterAccent,
+  free: styles.meterFree,
+};
+
+/** Split bar of a dialog (e.g. quota: used / this run / free after): head line, toned segments in one unit, legend with dots. Empty segments are left out. */
+export function ModalMeter({ title, value, segments }: { title: ReactNode; value: ReactNode; segments: ModalMeterSegment[] }): ReactElement {
+  const shown = segments.filter((s) => s.value > 0);
+  return (
+    <div className={styles.meter}>
+      <div className={styles.meterHead}>
+        <span>{title}</span>
+        <b className={styles.meterValue}>{value}</b>
+      </div>
+      <div className={styles.meterSplit} role="img" aria-label={shown.map((s) => s.legend).join(', ')}>
+        {shown.map((s) => (
+          <span key={s.legend} className={`${styles.meterSegment} ${METER_TONE[s.tone]}`} style={{ '--seg-flex': s.value } as CSSProperties} />
+        ))}
+      </div>
+      <ChartLegend layout="row" items={shown.map((s) => ({ key: s.legend, label: s.legend, tone: METER_TONE[s.tone] }))} />
+    </div>
   );
 }
 
@@ -319,12 +356,18 @@ function ConfirmDialog({ title, message, confirmText, cancelText, bullets, confi
         {bullets && bullets.length > 0 && (
           <ModalList>
             {bullets.map((bullet) => {
-              // „Titel – Grund – …“: the ad's title on top, the reason below
+              // „Titel – Grund“ items are ad rows (tinted tiles); plain sentences stay simple list text
               const [head, ...rest] = bullet.split(' – ');
-              return <ModalListItem key={bullet} title={head} text={rest.join(' – ') || undefined} />;
+              if (!rest.length) {
+                return (
+                  <ModalListItem key={bullet} title={bullet} plain />
+                );
+              }
+              return <ModalListItem key={bullet} title={head} text={rest.join(' – ')} />;
             })}
           </ModalList>
         )}
+
         {links.length > 0 && (
           <div className={styles.confirmLinks}>
             {links.map((link) => (

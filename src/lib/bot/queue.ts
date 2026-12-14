@@ -13,6 +13,9 @@ import { autoVisibleUntil, recordHeadlessRejection, AUTO_VISIBLE_DAYS } from '@/
 import { notifyJobStatus } from '@/lib/push/messages';
 import { reasonOf } from '@/lib/log/reason';
 import { formatLogTimestamp } from '@/lib/bot/log-time';
+import { trimForRerun } from '@/lib/publish-throttle/published';
+import { onPublishJobFinished } from '@/lib/publish-throttle/runtime';
+import { PREVIOUS_ATTEMPT_MARKER, lastAttemptOutput } from '@/lib/bot/last-attempt';
 
 // The next job waits at most this long for the fresh KA sync after a job (then it starts anyway and the log says so)
 export const POST_JOB_SYNC_WAIT_MS = 30 * 1000;
@@ -27,11 +30,6 @@ const WATCHDOG_INTERVAL_MS = 30 * 1000; // check every 30s
 // after this delay (outside the queue slot, so other jobs keep running) and then takes its normal turn.
 const PROFILE_RETRY_DELAY_MS = 5 * 60 * 1000; // 5 minutes
 const MAX_PROFILE_RETRIES = 1; // one delayed re-queue on top of the 2 in-place attempts
-
-// Separates the current attempt's output from the appended previous-attempt error in the job log.
-// Splitting on it isolates the LAST attempt's error, so retry decisions aren't tripped by an
-// earlier attempt's (now-irrelevant) "Failed to connect" text still sitting in the accumulated log.
-const PREVIOUS_ATTEMPT_MARKER = '\n\n--- [Vorheriger Versuch] ---';
 
 interface QueueEntry {
   jobId: string;
@@ -76,7 +74,9 @@ export function cancelPendingRetry(jobId: string): void {
  * The job sits in 'queued' during the wait but is NOT in the live queue, so it blocks nothing.
  * Guarded against firing after a cancel or a status change while waiting.
  */
-function scheduleProfileRetry(job: import('@/types/bot').Job, command: string, workspace: string): boolean {
+export function scheduleProfileRetry(job: import('@/types/bot').Job, command: string, workspace: string): boolean {
+  // Ads the failed attempt already published must not be posted again.
+  if (!trimForRerun(job)) return false;
   job.retry_count = (job.retry_count ?? 0) + 1;
   job.status = 'queued';
   job.exit_code = undefined;
@@ -109,7 +109,9 @@ function scheduleProfileRetry(job: import('@/types/bot').Job, command: string, w
  * (force_visible also prevents a second visible retry), and remember it so the next AUTO runs
  * start visible straight away.
  */
-function scheduleVisibleRetry(job: import('@/types/bot').Job, command: string, workspace: string): boolean {
+export function scheduleVisibleRetry(job: import('@/types/bot').Job, command: string, workspace: string): boolean {
+  // Ads the failed attempt already published must not be posted again.
+  if (!trimForRerun(job)) return false;
   job.force_visible = true;
   job.status = 'queued';
   job.exit_code = undefined;
@@ -258,7 +260,17 @@ async function executeAndAdvance(jobId: string, command: string, workspace: stri
 
     // Auto-retry once when Chromium couldn't connect (stale profile lock or crash).
     // Matches user behaviour: a manual retry always works after a clean profile wipe.
+    // A publish batch runs on exact files: ads the first attempt already posted are dropped first (the note goes on top of the retry's log).
+    let rerunNote = '';
+    let retryNow = false;
     if (job && job.status === 'failed' && hasBrowserConnectionError(job.output)) {
+      const before = job.output;
+      retryNow = trimForRerun(job);
+      rerunNote = job.output.slice(before.length);
+      job.output = before;
+      if (!retryNow) job.output += rerunNote;
+    }
+    if (job && retryNow) {
       // Without the start-log lines: the retry restores them on top of its own output below.
       const startLog = job.start_log ?? '';
       const originalError = job.output.startsWith(startLog) ? job.output.slice(startLog.length) : job.output;
@@ -267,7 +279,7 @@ async function executeAndAdvance(jobId: string, command: string, workspace: stri
       job.exit_code = undefined;
       job.finished_at = undefined;
       job.last_output_at = new Date().toISOString();
-      job.output = startLog;
+      job.output = startLog + rerunNote;
 
       // Full crash-recovery wipe (session + cache) before the retry, then confirm the profile is
       // free — matches the manual retry that reliably works after a clean wipe.
@@ -310,19 +322,19 @@ async function executeAndAdvance(jobId: string, command: string, workspace: stri
     const finalJob = jobs.get(jobId);
     // Only the LAST attempt's output decides: lines from earlier runs (run_output_start) and an appended previous-attempt error are
     // skipped, so a non-transient final failure (login/config) is not re-queued because of an earlier "Failed to connect" text.
-    const lastAttemptOutput = finalJob?.output.slice(finalJob.run_output_start ?? 0).split(PREVIOUS_ATTEMPT_MARKER)[0] ?? '';
+    const lastAttemptText = finalJob ? lastAttemptOutput(finalJob) : '';
     // A cancelled job (exit_code -1) is never re-queued, whatever its log says.
     const cancelled = finalJob?.exit_code === -1;
     let requeued = false;
     if (finalJob && !cancelled && finalJob.status === 'failed'
-      && hasBrowserConnectionError(lastAttemptOutput)
+      && hasBrowserConnectionError(lastAttemptText)
       && (finalJob.retry_count ?? 0) < MAX_PROFILE_RETRIES) {
       requeued = scheduleProfileRetry(finalJob, command, workspace);
     } else if (finalJob && !cancelled && shouldRetryVisible({
       mode,
       forceVisible: finalJob.force_visible ?? false,
       status: finalJob.status,
-      output: lastAttemptOutput,
+      output: lastAttemptText,
       visibleAvailable: canRunVisible(),
     })) {
       requeued = scheduleVisibleRetry(finalJob, command, workspace);
@@ -337,6 +349,9 @@ async function executeAndAdvance(jobId: string, command: string, workspace: stri
     }
 
     processNext();
+
+    // A publish batch that left the queue for good settles its ads and lets the throttle start what comes next.
+    if (finalJob && !requeued) onPublishJobFinished(finalJob);
 
     // Restart ALL messaging sessions stopped by bot jobs (multi-user safe)
     if (!isQueueBusy()) releaseBrowserAndRetrySync();
@@ -378,7 +393,7 @@ function startWatchdog(jobId: string): ReturnType<typeof setInterval> {
     if (silentMs > limitMs) {
       const silentMin = Math.round(silentMs / 60000);
       job.output += paused
-        ? `\n--- Job automatisch abgebrochen: keine Antwort auf die Anmeldeaufforderung seit ${silentMin} Minuten ---\n`
+        ? `\n--- Job automatisch abgebrochen: keine Antwort auf die ${job.pause_reason === 'payment' ? 'Bezahlaufforderung' : 'Anmeldeaufforderung'} seit ${silentMin} Minuten ---\n`
         : `\n--- Job automatisch abgebrochen: kein Output seit ${silentMin} Minuten ---\n`;
       cancelJob(jobId);
     }

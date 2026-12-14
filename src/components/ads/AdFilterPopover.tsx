@@ -21,6 +21,7 @@ export interface FilterOption {
 
 export const FILTER_OPTIONS: FilterOption[] = [
   { value: null, label: 'Aktiv', countKey: 'active', icon: <UiIcon name="checkCircle" size={14} /> },
+  { value: 'waiting', label: 'Wartet', countKey: 'waiting', icon: <UiIcon name="clock" size={14} /> },
   { value: 'all', label: 'Alle Anzeigen', countKey: 'all', icon: <UiIcon name="list" size={14} /> },
   { value: 'online', label: 'Online', countKey: 'online', icon: <UiIcon name="globe" size={14} /> },
   { value: 'draft', label: 'Entwürfe', countKey: 'draft', icon: <UiIcon name="pencilClosed" size={14} /> },
@@ -42,6 +43,9 @@ const SORT_FIELDS: ReadonlyArray<{ key: AdSortKey; first: SortDir; short: string
   { key: 'watchlist', first: 'desc', short: 'Merkliste', name: 'Merkliste' },
   { key: 'apr_room', first: 'desc', short: 'Abstand', name: 'Abstand zum Mindestpreis' },
   { key: 'next_repub', first: 'asc', short: 'Fällig', name: 'Intervall fällig' },
+  { key: 'updated_on', first: 'desc', short: 'Aktualisiert', name: 'Aktualisiert am' },
+  { key: 'expires_at', first: 'asc', short: 'Ablaufdatum', name: 'Läuft ab am' },
+  { key: 'ka_order', first: 'asc', short: 'Geändert', name: 'Zuletzt geändert (Reihenfolge von Kleinanzeigen)' },
 ];
 
 const DIR_WORD: Record<SortDir, string> = { asc: 'aufsteigend', desc: 'absteigend' };
@@ -84,6 +88,8 @@ interface AdFilterPopoverProps {
   categories: Record<string, number>;
   intervals: number[];
   onApply: (filter: AdListFilter) => void;
+  /** „Zurücksetzen“: the page also returns the sort to the default (title, asc) and clears the stored one. */
+  onReset: () => void;
   onSortChange: (key: AdSortKey, dir: SortDir) => void;
   onClose: () => void;
 }
@@ -112,7 +118,7 @@ export function AdFilterPopover({ open, ...props }: AdFilterPopoverProps & { ope
  *  „Ergebnisse anzeigen“ closes it; „Zurücksetzen“ clears every filter and closes; Esc/outside click keep the choices. */
 function AdFilterPanel({
   anchorRef, filter, counts, countForFilter, sortKey, sortDir, categories, intervals,
-  onApply, onSortChange, onClose, closing, onAnimationEnd,
+  onApply, onReset, onSortChange, onClose, closing, onAnimationEnd,
 }: AdFilterPopoverProps & { closing: boolean; onAnimationEnd: (e: React.AnimationEvent<HTMLElement>) => void }) {
   const [tab, setTab] = useState<'status' | 'criteria'>('status');
   const [pos, setPos] = useState<{ top: number; right: number } | null>(null);
@@ -180,7 +186,7 @@ function AdFilterPanel({
   const reset = () => {
     setPriceText({ min: '', max: '' });
     setCurrent(EMPTY_LIST_FILTER);
-    onApply(EMPTY_LIST_FILTER);
+    onReset();
     onClose();
   };
 
@@ -226,7 +232,7 @@ function AdFilterPanel({
                   active={current.status === opt.value}
                   icon={<span className={styles.statusIcon}>{opt.icon}</span>}
                   trailing={<span className={styles.statusCount}>{count}</span>}
-                  onClick={() => patchFilter({ status: opt.value })}
+                  onClick={() => patchFilter({ status: opt.value, exact: false })}
                 >
                   <span className={count === 0 ? styles.statusEmpty : undefined}>{opt.label}</span>
                 </MenuItem>

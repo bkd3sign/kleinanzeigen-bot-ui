@@ -1,8 +1,8 @@
 import { describe, it, expect } from 'vitest';
-import { jobStatusLabel, jobStatusShortLabel } from '../job-status';
+import { jobStatusLabel, jobStatusShortLabel, lastRunTitle, SKIPPED_LABEL_DE, waitingTitle } from '../job-status';
 import type { JobStatus } from '@/types/bot';
 
-const ALL: JobStatus[] = ['queued', 'running', 'completed', 'completed_with_errors', 'failed', 'login_required', 'mfa_required', 'waiting_for_user'];
+const ALL: JobStatus[] = ['queued', 'running', 'completed', 'completed_with_errors', 'failed', 'login_required', 'mfa_required', 'waiting_for_user', 'skipped'];
 
 describe('jobStatusLabel', () => {
   it('returns a non-empty English label for every status (no language mix)', () => {
@@ -33,6 +33,11 @@ describe('jobStatusLabel', () => {
     expect(jobStatusLabel('completed_with_errors')).toBe('completed with errors');
     expect(jobStatusLabel('failed')).toBe('failed');
   });
+
+  it('labels a skipped job in the bot vocabulary (the German label lives in the filter chip)', () => {
+    expect(jobStatusLabel('skipped')).toBe('skipped');
+    expect(jobStatusShortLabel('skipped')).toBe('skipped');
+  });
 });
 
 describe('jobStatusShortLabel', () => {
@@ -54,5 +59,26 @@ describe('jobStatusShortLabel', () => {
     const at = new Date(); at.setHours(7, 5, 0, 0);
     expect(jobStatusShortLabel('queued', undefined, at.toISOString())).toBe('retry 07:05');
     expect(jobStatusShortLabel('queued', 2, at.toISOString())).toBe('#2');
+  });
+});
+
+describe('waitingTitle', () => {
+  it('names a payment only when every paused job waits at the order form', () => {
+    expect(waitingTitle([{ status: 'waiting_for_user', pause_reason: 'payment' }, { status: 'completed' }])).toBe('Bezahlung verlangt');
+    expect(waitingTitle([{ status: 'waiting_for_user' }])).toBe('Anmeldung erforderlich');
+  });
+
+  // A login pause blocks the queue as well: it must not hide behind the payment wording.
+  it('keeps the login wording when a login pause and a payment pause wait at once', () => {
+    expect(waitingTitle([{ status: 'waiting_for_user', pause_reason: 'payment' }, { status: 'waiting_for_user' }])).toBe('Anmeldung erforderlich');
+  });
+});
+
+describe('lastRunTitle', () => {
+  it('names a skipped last run in German and other states by their short label', () => {
+    expect(SKIPPED_LABEL_DE).toBe('Übersprungen');
+    expect(lastRunTitle('skipped')).toBe('Letzte Ausführung – Übersprungen');
+    expect(lastRunTitle('failed')).toBe('Letzte Ausführung – failed');
+    expect(lastRunTitle(undefined)).toBe('Letzte Ausführung');
   });
 });

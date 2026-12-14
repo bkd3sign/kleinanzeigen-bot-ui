@@ -123,4 +123,23 @@ describe('GET /api/messages/image — URL and redirect guards', () => {
     );
     expect(res.headers.get('content-type')).toBe('image/png');
   });
+
+  it.each([
+    'https://internal.kleinanzeigen.de/a.jpg',
+    'https://www.kleinanzeigen.de/a.jpg',
+    'https://img.kleinanzeigen.de:8443/a.jpg',
+    'https://img.kleinanzeigen.de.example.com/a.jpg',
+  ])('rejects %s without contacting it', async (url) => {
+    writeUsers([owner]);
+    const res = await get(createJwt(owner, SECRET), url);
+    expect(res.status).toBe(400);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('fetches the ad image URL rebuilt from the allowed host, keeping path and query', async () => {
+    writeUsers([owner]);
+    const url = 'https://img.kleinanzeigen.de/api/v1/prod-ads/images/ab/abc?rule=$_2.JPG';
+    expect((await get(createJwt(owner, SECRET), url)).status).toBe(200);
+    expect(fetchMock).toHaveBeenCalledWith(url, expect.objectContaining({ redirect: 'manual' }));
+  });
 });

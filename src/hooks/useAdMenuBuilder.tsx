@@ -8,11 +8,12 @@ import type { DropdownMenuItem } from '@/components/ui';
 import { api } from '@/lib/api/client';
 import { useAds, useUpdateAdByFile } from '@/hooks/useAds';
 import { useAdStats } from '@/hooks/useAdStats';
-import { useBotCommands } from '@/hooks/useBotCommands';
+import { useUnsupportedCommandGuard } from '@/lib/bot/outdated-guard';
 import { usePublishWithQuota, reportPublishOutcome } from '@/hooks/usePublishWithQuota';
 import type { AdListItem } from '@/types/ad';
 import type { Job } from '@/types/bot';
 import { isLiveDeletable, kaStateFor, statsFor } from '@/lib/ads/status';
+import { invalidatePublishQueue } from '@/hooks/usePublishQueue';
 import { encodeAdFilePath } from '@/lib/ads/paths';
 import { confirmExtendFees, confirmOutdatedRun, confirmRemoveAds, confirmDeleteLiveAds } from '@/lib/ads/confirmations';
 import { triggerLiveDelete } from '@/lib/ads/ad-actions';
@@ -43,7 +44,7 @@ export function useAdMenuBuilder({ onSaveAsTemplate, order }: AdMenuOptions): (a
   const { data: allAdsData } = useAds();
   const { data: statsData } = useAdStats();
   const publishWithQuota = usePublishWithQuota();
-  const { supports } = useBotCommands();
+  const guard = useUnsupportedCommandGuard();
   const updateByFile = useUpdateAdByFile();
 
   const refreshAds = useCallback(() => {
@@ -97,6 +98,19 @@ export function useAdMenuBuilder({ onSaveAsTemplate, order }: AdMenuOptions): (a
     const items: DropdownMenuItem[] = [
       { label: 'Bearbeiten', icon: <Icon paths={ICONS.Bearbeiten} />, onClick: () => router.push(adEditHref(ad.file)) },
     ];
+    // A queued ad is taken out first, also while it is reserved on KA (the list shows it as waiting then).
+    if (ad.queued) {
+      items.push({ label: 'Aus Warteschlange nehmen', icon: <Icon paths={ICONS.Entfernen} />, onClick: () => {
+        toast('info', 'Wird aus der Warteschlange genommen …');
+        api.post<{ removed: number }>('/api/publish-queue/remove', { files: [ad.file] })
+          .then((res) => {
+            invalidatePublishQueue(queryClient);
+            if (res.removed > 0) toast('success', 'Aus der Warteschlange genommen');
+            else toast('info', 'Wartet nicht mehr – die Anzeige wird schon veröffentlicht oder wurde entfernt');
+          })
+          .catch((err) => toast('error', err instanceof Error ? err.message : 'Fehler beim Entfernen aus der Warteschlange'));
+      } });
+    }
     // Reserved ads: the KA sync owns `active` (it would undo a local toggle), and the bot
     // skips them on publish/update — only "Reservierung aufheben" is meaningful.
     if (!reserved) {
@@ -110,23 +124,27 @@ export function useAdMenuBuilder({ onSaveAsTemplate, order }: AdMenuOptions): (a
           },
         );
       } });
-      items.push({ label: ad.id ? 'Erneut veröffentlichen' : 'Veröffentlichen', icon: <Icon paths={ICONS.Veröffentlichen} />, onClick: async () => {
-        if (!ad.id) {
-          const allDrafts = (allAdsData?.ads ?? []).filter(a => !a.id);
-          const ok = await showConfirm(
-            'Alle neuen Anzeigen veröffentlichen',
-            'Wichtig: Da „' + (ad.title || 'diese Anzeige') + '" noch keine Kleinanzeigen-ID hat, werden alle neuen Anzeigen in deinem Workspace veröffentlicht – nicht nur diese eine.',
-            'Alle neuen veröffentlichen',
-            'Abbrechen',
-            allDrafts.length > 1 ? allDrafts.map(a => a.title || '(Ohne Titel)') : undefined,
-          );
-          if (!ok) return;
-        }
-        runCheckedBotCommand('publish', ad.id ? String(ad.id) : 'new', 'Veröffentlichung gestartet', 'Fehler beim Veröffentlichen', selectedFirstOrder([ad.file], order));
-      } });
+      if (!ad.queued) {
+        items.push({ label: ad.id ? 'Erneut veröffentlichen' : 'Veröffentlichen', icon: <Icon paths={ICONS.Veröffentlichen} />, onClick: async () => {
+          if (!ad.id) {
+            const allDrafts = (allAdsData?.ads ?? []).filter(a => !a.id);
+            const ok = await showConfirm(
+              'Alle neuen Anzeigen veröffentlichen',
+              'Wichtig: Da „' + (ad.title || 'diese Anzeige') + '" noch keine Kleinanzeigen-ID hat, werden alle neuen Anzeigen in deinem Workspace veröffentlicht – nicht nur diese eine.',
+              'Alle neuen veröffentlichen',
+              'Abbrechen',
+              allDrafts.length > 1 ? allDrafts.map(a => a.title || '(Ohne Titel)') : undefined,
+            );
+            if (!ok) return;
+          }
+          runCheckedBotCommand('publish', ad.id ? String(ad.id) : 'new', 'Veröffentlichung gestartet', 'Fehler beim Veröffentlichen', selectedFirstOrder([ad.file], order));
+        } });
+      }
       // The bot saves the ad as a draft on Kleinanzeigen without publishing it; it cannot delete drafts, so a second run makes a second one.
-      if (!ad.id && ad.active !== false && supports('draft')) {
+      // Older bots lack the command: the entry stays visible and the click shows the „Bot veraltet“ modal.
+      if (!ad.id && ad.active !== false) {
         items.push({ label: 'Als Entwurf zu Kleinanzeigen', icon: <Icon paths={ICONS.Entwurf} />, onClick: async () => {
+          if (!(await guard('draft', 'Als Entwurf zu Kleinanzeigen'))) return;
           if (ad.ka_draft) {
             const day = formatDay(ad.ka_draft.saved_at);
             const name = `„${ad.title || 'Diese Anzeige'}“`;
@@ -158,10 +176,16 @@ export function useAdMenuBuilder({ onSaveAsTemplate, order }: AdMenuOptions): (a
           if (await confirmExtendFees('extend', { ads: String(ad.id) })) await runBotCommand('/api/bot/extend', String(ad.id), 'Verlängerung gestartet', 'Fehler beim Verlängern');
         } });
       }
-      if (isReservable(ad, statsData, supports)) {
-        items.push({ label: 'Reservieren', icon: <Icon paths={ICONS.Reservieren} />, onClick: () => runBotCommand('/api/bot/reserve', String(ad.id), 'Reservierung gestartet', 'Fehler beim Reservieren') });
-      } else if (isReleasable(ad, statsData, supports)) {
-        items.push({ label: 'Reservierung aufheben', icon: <Icon paths={ICONS.Freigeben} />, onClick: () => runBotCommand('/api/bot/activate', String(ad.id), 'Reservierung wird aufgehoben', 'Fehler beim Aufheben der Reservierung') });
+      if (isReservable(ad, statsData)) {
+        items.push({ label: 'Reservieren', icon: <Icon paths={ICONS.Reservieren} />, onClick: async () => {
+          if (!(await guard('reserve', 'Reservieren'))) return;
+          runBotCommand('/api/bot/reserve', String(ad.id), 'Reservierung gestartet', 'Fehler beim Reservieren');
+        } });
+      } else if (isReleasable(ad, statsData)) {
+        items.push({ label: 'Reservierung aufheben', icon: <Icon paths={ICONS.Freigeben} />, onClick: async () => {
+          if (!(await guard('activate', 'Reservierung aufheben'))) return;
+          runBotCommand('/api/bot/activate', String(ad.id), 'Reservierung wird aufgehoben', 'Fehler beim Aufheben der Reservierung');
+        } });
       }
     }
     items.push({ label: 'Duplizieren', icon: <Icon paths={ICONS.Duplizieren} />, onClick: () => {
@@ -186,5 +210,5 @@ export function useAdMenuBuilder({ onSaveAsTemplate, order }: AdMenuOptions): (a
       } });
     }
     return items;
-  }, [router, allAdsData, statsData, supports, updateByFile, toast, refreshAds, runBotCommand, runCheckedBotCommand, onSaveAsTemplate, order, queryClient]);
+  }, [router, allAdsData, statsData, guard, updateByFile, toast, refreshAds, runBotCommand, runCheckedBotCommand, onSaveAsTemplate, order, queryClient]);
 }

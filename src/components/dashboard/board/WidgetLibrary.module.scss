@@ -1,0 +1,201 @@
+@use '../../../styles/mixins' as *;
+
+// Widget library: a sticky column beside the board (below the floating header), a scrolling row of cards above the
+// board on tablets and phones.
+
+.library {
+  @include card-surface;
+
+  --widget-library-width: 340px;
+  --widget-library-card-width: 260px;
+
+  display: flex;
+  flex-direction: column;
+  width: var(--widget-library-width);
+  flex-shrink: 0;
+  position: sticky;
+  top: calc(var(--header-offset) + var(--space-4));
+  max-height: calc(100dvh - var(--header-offset) - var(--space-8));
+}
+
+.head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border-bottom: 1px solid var(--border-color);
+}
+
+.titleRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+// Folded: a slim rail with the open button and a vertical label, so the board gets nearly the full width.
+.libraryCollapsed {
+  width: auto;
+}
+
+// The round button sits concentric in the rail's rounded top; the label gets the same visual room at the rounded bottom.
+.rail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-2) var(--space-4);
+}
+
+.railLabel {
+  writing-mode: vertical-rl;
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-semibold);
+  color: var(--text-muted);
+}
+
+.arrowBeside {
+  display: inline-flex;
+}
+
+.arrowAbove {
+  display: none;
+}
+
+.title {
+  margin: 0;
+  font-size: var(--font-size-base);
+  font-weight: var(--font-bold);
+  color: var(--text-primary);
+}
+
+// The category chips: one row that scrolls sideways (ChipRow `scroll`).
+.categories {
+  padding-bottom: var(--space-1);
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  overflow-y: auto;
+}
+
+// The preview fills the top of the card edge to edge; the text and actions below keep the card's padding.
+.card {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  overflow: hidden;
+  background: var(--bg-tertiary);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-panel);
+
+  &[draggable='true'] {
+    cursor: grab;
+
+    &:hover {
+      border-color: var(--accent);
+    }
+  }
+}
+
+// Live preview of the widget at its smallest size, cut at a fixed height and faded out at the bottom.
+.preview {
+  position: relative;
+  height: var(--size-120);
+  overflow: hidden;
+  background: var(--bg-secondary);
+  border-bottom: 1px solid var(--border-color);
+  pointer-events: none;
+
+  &::after {
+    content: '';
+    position: absolute;
+    inset: auto 0 0;
+    height: var(--space-8);
+    background: linear-gradient(transparent, var(--bg-secondary));
+  }
+}
+
+.cardBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  padding: var(--space-3);
+}
+
+.cardTitle {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-semibold);
+  color: var(--text-primary);
+}
+
+.cardText {
+  margin: 0;
+  font-size: var(--font-size-xs);
+  line-height: var(--leading-snug);
+  color: var(--text-muted);
+}
+
+// The sizes a widget offers as small tags; the width of each size in the tooltip.
+.sizes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cardActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+
+@media (max-width: 1023px) {
+  .library {
+    position: static;
+    width: auto;
+    min-width: 0;
+    max-height: none;
+  }
+
+  .list {
+    flex-direction: row;
+    overflow-x: auto;
+    overflow-y: clip;
+  }
+
+  .card {
+    width: var(--widget-library-card-width);
+  }
+
+  // Folded above the board: the title row of the open library stays in place, only the cards below it go
+  .rail {
+    flex-direction: row-reverse;
+    justify-content: space-between;
+    padding: var(--space-4);
+  }
+
+  .railLabel {
+    writing-mode: horizontal-tb;
+    font-size: var(--font-size-base);
+    font-weight: var(--font-bold);
+    color: var(--text-primary);
+  }
+
+  .arrowBeside {
+    display: none;
+  }
+
+  .arrowAbove {
+    display: inline-flex;
+  }
+}

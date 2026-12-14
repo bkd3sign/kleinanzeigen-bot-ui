@@ -67,6 +67,7 @@ beforeEach(async () => {
   Object.values(mocks.api).forEach((fn) => fn.mockReset());
   mocks.api.get.mockResolvedValue({});
   mocks.api.delete.mockResolvedValue({});
+  mocks.api.post.mockResolvedValue({});
   mocks.showConfirm.mockReset();
   mocks.showConfirm.mockResolvedValue(false);
   mocks.normalize.mockReset();

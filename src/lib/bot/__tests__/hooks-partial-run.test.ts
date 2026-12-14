@@ -107,6 +107,17 @@ describe.each(layouts)('post-job sync after a partly failed run, %s', (_name, se
     expect(syncKaState).not.toHaveBeenCalled();
   });
 
+  // The GUI counted free slots Kleinanzeigen did not see: a run that reached the order form refreshes the quota count.
+  it('publish stopped at the order form syncs although nothing was published', async () => {
+    const workspace = setup();
+    const jobId = finishedJob(workspace, 'publish --ads=new', 143, [
+      `${ts} [WARNUNG] # Bestellformular gefunden! Bitte mit der Bezahlung fortfahren.`,
+      '[Kontingent] Kleinanzeigen verlangt eine Bezahlung – Lauf beendet, der Bot bezahlt nie.',
+    ]);
+    await onJobCompleted(jobId, 'publish --ads=new', workspace);
+    expect(syncKaState).toHaveBeenCalledTimes(1);
+  });
+
   it('extend exit 1 without a success does not sync', async () => {
     const workspace = setup();
     const jobId = finishedJob(workspace, 'extend --ads=2', 1, [EXTEND_FAIL]);

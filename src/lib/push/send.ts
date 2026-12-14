@@ -3,8 +3,9 @@ import { reasonOf } from '@/lib/log/reason';
 import { badgeCount } from './badge';
 import { isAllowedPushEndpoint } from './endpoint';
 import { readSubscriptions, removeSubscription } from './store';
+import { deferPush } from './deferred';
 import { getVapidKeys, getVapidSubject, isPushDisabled } from './vapid';
-import type { PushMessage, PushSubscriptionRecord, QuietHours } from './types';
+import type { PushMessage, PushSubscriptionRecord, PushType, QuietHours } from './types';
 
 const SEND_TIMEOUT_MS = 5000;
 
@@ -66,11 +67,19 @@ export interface PushSendResult {
   failed: number;
 }
 
+/**
+ * Whether a device wants a push type. The quota warning is switched by the device's own „Kontingent-Warnung“ setting (it has no preference row, and
+ * records from before it exist never got the key); every other type by its preference.
+ */
+export const wantsType = (r: PushSubscriptionRecord, type: PushType): boolean => (type === 'quota_warning' ? r.quota_warn?.enabled === true : r.prefs?.[type] === true);
+
 export interface SendPushOptions {
   /** Only this endpoint. */
   endpoint?: string;
   /** Explicit self-test: skip the type preference and the quiet window. */
   ignorePrefs?: boolean;
+  /** The moment the quiet window is judged at (the flush of deferred pushes passes its own). */
+  now?: Date;
 }
 
 /**
@@ -81,13 +90,13 @@ export interface SendPushOptions {
 export async function sendPush(ws: string, msg: PushMessage, opts: SendPushOptions = {}): Promise<PushSendResult> {
   const result: PushSendResult = { delivered: 0, gone: 0, failed: 0 };
   try {
-    const now = new Date();
-    const targets = readSubscriptions(ws).filter(
-      (r) =>
-        isAllowedPushEndpoint(r.endpoint) &&
-        (!opts.endpoint || r.endpoint === opts.endpoint) &&
-        (opts.ignorePrefs === true || (r.prefs?.[msg.type] === true && (msg.bypassQuiet === true || !isQuietNow(r.quiet, now)))),
-    );
+    const now = opts.now ?? new Date();
+    const candidates = readSubscriptions(ws).filter((r) => isAllowedPushEndpoint(r.endpoint) && (!opts.endpoint || r.endpoint === opts.endpoint));
+    const wanted = (r: PushSubscriptionRecord) => opts.ignorePrefs === true || wantsType(r, msg.type);
+    const quiet = (r: PushSubscriptionRecord) => msg.bypassQuiet !== true && opts.ignorePrefs !== true && isQuietNow(r.quiet, now);
+    // A deferrable message inside the quiet window waits for its end instead of being dropped.
+    if (msg.deferKey) for (const r of candidates) if (wanted(r) && quiet(r)) deferPush(ws, r.endpoint, msg);
+    const targets = candidates.filter((r) => wanted(r) && !quiet(r));
     if (targets.length === 0) return result;
     const keys = getVapidKeys();
     const vapidDetails = { subject: getVapidSubject(), publicKey: keys.publicKey, privateKey: keys.privateKey };

@@ -1,0 +1,40 @@
+// Edit-mode bar above a widget.
+
+.chrome {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1-5) var(--space-2);
+  background: var(--bg-tertiary);
+  border: 1px dashed var(--border-color-hover);
+  border-radius: var(--radius-panel);
+  min-width: 0;
+}
+
+.handle {
+  display: inline-grid;
+  place-items: center;
+  width: var(--dock-control-size);
+  height: var(--dock-control-size);
+  color: var(--text-secondary);
+  cursor: grab;
+  touch-action: none;
+
+  &:active {
+    cursor: grabbing;
+  }
+}
+
+// Takes the free width of the bar, so a joined size and look switch can spread to both ends.
+.switches {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin-left: auto;
+}

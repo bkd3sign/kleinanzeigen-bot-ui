@@ -49,6 +49,17 @@ describe('PUT /api/schedules', () => {
     expect(res.status).toBe(400);
     expect(updateSchedule).not.toHaveBeenCalled();
   });
+
+  it.each([
+    'draft --ads=new',
+    'sync-status --ads=all',
+    'download --ads=drafts',
+    'diagnose',
+  ])('accepts the command "%s" for schedules', async (command) => {
+    const res = await put({ id: 'custom-1', command });
+    expect(res.status).toBe(200);
+    expect(updateSchedule).toHaveBeenCalledWith('custom-1', { command });
+  });
 });
 
 describe('POST /api/schedules trigger', () => {

@@ -313,7 +313,7 @@
   /* Shell radii: cards/popovers and inner panels (controls use --radius-lg-plus = 10px) */
   --radius-card: 20px;
   --radius-panel: 14px;
-  /* Dashboard cockpit cards */
+  /* Dashboard cards */
   --radius-card-lg: 24px;
   /* Shared dialog frame */
   --radius-modal: 28px;
@@ -446,10 +446,15 @@
   --border-width-thick: 2px;
   /* Minimum touch target on phones */
   --touch-target: 44px;
-  /* Status / legend dots */
+  /* Status / legend dots; xs = the small attention dot on a button */
+  --dot-size-xs: 5px;
   --dot-size-sm: 6px;
   --dot-size-md: 7px;
   --dot-size-lg: 8px;
+  /* Edge fades of a horizontally scrolling row (scrollFadeX, scrollFadeXAlways in globals.css) */
+  --fade-x-end: linear-gradient(to right, var(--on-bright) calc(100% - var(--space-8)), transparent);
+  --fade-x-start: linear-gradient(to left, var(--on-bright) calc(100% - var(--space-8)), transparent);
+  --fade-x-both: linear-gradient(to right, transparent, var(--on-bright) var(--space-8), var(--on-bright) calc(100% - var(--space-8)), transparent);
   /* Bottom-sheet drag handle */
   --grabber-width: 36px;
   --grabber-height: 5px;
@@ -546,6 +551,7 @@
   --size-104: 104px;
   --size-120: 120px;
   --size-140: 140px;
+  --size-170: 170px;
   --size-200: 200px;
   --size-300: 300px;
   --size-360: 360px;
@@ -617,11 +623,13 @@
   /* Gap between the field groups inside an ad-form card: 16px on every width (phones set it, their card gap is smaller) */
   --form-gap: var(--card-gap);
   --tile-pad: var(--space-4);
-  /* Dashboard cards (Panel, KPI tiles): inner padding, and the gap between the cards of the cockpit grid */
+  /* Dashboard cards (Panel, KPI tiles): inner padding, and the gap between the cards of the board grid */
   --panel-pad: clamp(var(--space-5), 3vw, var(--space-6));
-  --cockpit-gap: var(--space-5);
+  --board-gap: var(--space-5);
   /* Extra room between a section heading (title + description) and the controls or content under it */
   --section-head-gap: var(--space-3);
+  /* A KPI tile row above a chart keeps the same distance the card head keeps to the content below it */
+  --tile-chart-gap: calc(var(--space-4) + var(--section-head-gap));
   --empty-pad-y: var(--space-16);
   --empty-gap: var(--space-6);
   /* Choice rows in dialogs (ChoiceList): tighter than section cards, same on every width */
@@ -659,11 +667,12 @@
     --card-pad-y: var(--space-2-5);
     --card-gap: var(--space-2-5);
     --tile-pad: var(--space-2-5);
-    --cockpit-gap: var(--space-4);
+    --board-gap: var(--space-4);
     --empty-pad-y: var(--space-7);
     --empty-gap: var(--space-3-5);
     --choice-pad-y: var(--space-2-5);
     --form-gap: var(--space-4);
     --list-block-gap: var(--space-6);
+    --tile-chart-gap: calc(var(--space-3) + var(--section-head-gap));
   }
 }

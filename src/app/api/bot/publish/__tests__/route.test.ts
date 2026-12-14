@@ -1,3 +1,4 @@
+import { protectionOn } from '@/lib/publish-throttle/__tests__/protection';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { NextRequest } from 'next/server';
 import fs from 'fs';
@@ -14,6 +15,8 @@ const m = vi.hoisted(() => ({
 
 vi.mock('@/lib/auth/middleware', () => ({ getCurrentUser: async () => m.user }));
 vi.mock('@/lib/bot/jobs', () => ({ startJob: m.startJob, jobs: m.jobs, withUserLabel: (j: unknown) => j }));
+// One account: the throttle reads the other accounts' queues from the users file, which the test must not see.
+vi.mock('@/lib/yaml/users', async (importOriginal) => ({ ...(await importOriginal<Record<string, unknown>>()), loadUsers: () => null }));
 // Counts scans of the ad files; the real builder still runs.
 vi.mock('@/lib/ads/ad-list', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/ads/ad-list')>();
@@ -21,14 +24,26 @@ vi.mock('@/lib/ads/ad-list', async (importOriginal) => {
   return { ...actual, buildAdList: m.build };
 });
 import { POST } from '../route';
+import { carLeaf, goodsLeaf, requiredAttributesOf } from '@/lib/publish-throttle/__tests__/leaf-categories';
+
+const CAR = carLeaf();
+const GOODS = goodsLeaf().category;
 
 let ws: string;
 
 const writeAd = (name: string, fields: Record<string, unknown> = {}): string => {
   const rel = `ads/ad_${name}.yaml`;
   fs.mkdirSync(path.join(ws, 'ads'), { recursive: true });
-  fs.writeFileSync(path.join(ws, rel), yaml.dump({ title: name, category: '161/173', ...fields }));
+  // Required attributes are filled in: the catalog calls an incomplete ad broken and it is never queued.
+  const category = typeof fields.category === 'string' ? fields.category : GOODS;
+  fs.writeFileSync(path.join(ws, rel), yaml.dump({ title: name, special_attributes: requiredAttributesOf(category), ...fields, category }));
   return rel;
+};
+
+/** The publish queue of the test workspace. */
+const queueState = (): { entries: { file: string; feesConfirmed: boolean }[]; reserved: string[] } => {
+  const file = path.join(ws, '.temp', 'publish-queue.json');
+  return fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : { entries: [], reserved: [] };
 };
 
 const setQuota = (newAds: number): void => {
@@ -44,12 +59,17 @@ const publish = (body: unknown) => POST(new NextRequest('http://localhost/api/bo
 
 beforeEach(() => {
   ws = fs.mkdtempSync(path.join(os.tmpdir(), 'publish-route-'));
+  process.env.BOT_DIR = ws;
+  protectionOn(ws);
   m.user = { id: 'u1', role: 'owner', workspace: ws };
   m.startJob.mockClear();
   m.jobs.clear();
   m.build.mockClear();
 });
-afterEach(() => fs.rmSync(ws, { recursive: true, force: true }));
+afterEach(() => {
+  delete process.env.BOT_DIR;
+  fs.rmSync(ws, { recursive: true, force: true });
+});
 
 describe('POST /api/bot/publish: auth and plain runs', () => {
   it('needs a login', async () => {
@@ -58,12 +78,12 @@ describe('POST /api/bot/publish: auth and plain runs', () => {
     expect(m.startJob).not.toHaveBeenCalled();
   });
 
-  it('starts the job as before when the quota has room (no extra arguments)', async () => {
+  it('starts the job on exactly the ad files when the quota has room', async () => {
     writeAd('a');
     setQuota(10);
     const res = await publish({ ads: 'new', verbose: true });
     expect(res.status).toBe(200);
-    expect(m.startJob).toHaveBeenCalledWith('publish --ads=new --verbose', ws, 'u1', undefined, false, { files: undefined, log: undefined });
+    expect(m.startJob).toHaveBeenCalledWith('publish --ads=new --verbose', ws, 'u1', undefined, false, { files: ['ads/ad_a.yaml'], log: undefined, exemptFromCap: true });
   });
 
   it('starts without any stats (no limit known)', async () => {
@@ -82,7 +102,7 @@ describe('POST /api/bot/publish: quota_full', () => {
     setQuota(100);
     const res = await publish({ ads });
     expect(res.status).toBe(409);
-    expect(await res.json()).toEqual({ error: 'quota_full', bucket: 'CONSUMER_GOODS', used: 100, limit: 100, free: 0, requested: 1 });
+    expect(await res.json()).toEqual({ error: 'quota_full', bucket: 'GENERAL', label: 'Waren', used: 100, limit: 100, free: 0, requested: 1 });
     expect(m.startJob).not.toHaveBeenCalled();
   });
 
@@ -94,15 +114,59 @@ describe('POST /api/bot/publish: quota_full', () => {
     expect(await res.json()).toMatchObject({ used: 98, free: 2, requested: 3 });
   });
 
-  it('ignore_quota starts the job and writes „[Kontingent] übergangen“ at the top of its log', async () => {
+  it('ignore_quota queues what does not fit: the free slots start, the rest waits and the log says so', async () => {
+    writeAd('a'); writeAd('b'); writeAd('c');
+    setQuota(98);
+    const res = await publish({ ads: 'new', ignore_quota: true });
+    expect(res.status).toBe(200);
+    const options = m.startJob.mock.calls[0][5];
+    expect(options?.files).toHaveLength(2);
+    expect(options?.log).toEqual(['[Kontingent] 98 von 100 genutzt – 1 Anzeige wartet auf freie Plätze', '[Limit] 2 Anzeigen gestartet – 1 wartet']);
+    const body = await res.json();
+    expect(body).toMatchObject({ queued: 1, rejected: [], already_queued: 0 });
+    expect(queueState().entries).toHaveLength(1);
+  });
+
+  it('ignore_quota at a full quota starts nothing and answers with the queue numbers only', async () => {
     writeAd('a');
     setQuota(100);
     const res = await publish({ ads: 'new', ignore_quota: true });
     expect(res.status).toBe(200);
-    const options = m.startJob.mock.calls[0][5];
-    expect(options?.log).toHaveLength(1);
-    expect(options?.log?.[0]).toContain('[Kontingent] übergangen');
-    expect(options?.log?.[0]).toContain('100 von 100 genutzt');
+    expect(m.startJob).not.toHaveBeenCalled();
+    const body = await res.json();
+    expect(body).toMatchObject({ queued: 1, already_queued: 0, rejected: [] });
+    expect(body.job_id).toBeUndefined();
+    expect(queueState().entries).toHaveLength(1);
+    // the same request again finds the ad already queued
+    expect(await (await publish({ ads: 'new', ignore_quota: true })).json()).toMatchObject({ queued: 1, already_queued: 1 });
+  });
+
+  describe('with the protection switched off', () => {
+    beforeEach(() => protectionOn(ws, { enabled: false }));
+
+    it('still asks at a full quota, and „Trotzdem versuchen“ (ignore_quota) publishes everything anyway with the old log line', async () => {
+      writeAd('a'); writeAd('b'); writeAd('c');
+      setQuota(98);
+      expect((await publish({ ads: 'new' })).status).toBe(409);
+      expect(m.startJob).not.toHaveBeenCalled();
+
+      const res = await publish({ ads: 'new', ignore_quota: true });
+      expect(res.status).toBe(200);
+      const options = m.startJob.mock.calls[0][5];
+      expect(options?.files).toHaveLength(3);
+      expect(options?.log).toEqual(['[Kontingent] übergangen – 98 von 100 genutzt, 3 neue Anzeigen angefragt']);
+      expect(await res.json()).toMatchObject({ queued: 0 });
+      expect(queueState().entries).toEqual([]);
+    });
+
+    it('ignore_quota at a full quota starts the job instead of queueing it', async () => {
+      writeAd('a');
+      setQuota(100);
+      const res = await publish({ ads: 'new', ignore_quota: true });
+      expect(res.status).toBe(200);
+      expect(m.startJob).toHaveBeenCalledTimes(1);
+      expect(queueState().entries).toEqual([]);
+    });
   });
 
   it('ignore_quota leaves the log alone when the quota had room anyway', async () => {
@@ -118,7 +182,7 @@ describe('POST /api/bot/publish: partial publish (files)', () => {
     const a = writeAd('a'); writeAd('b');
     const res = await publish({ ads: 'new', files: [a] });
     expect(res.status).toBe(200);
-    expect(m.startJob).toHaveBeenCalledWith('publish --ads=new', ws, 'u1', undefined, false, { files: [a], log: undefined });
+    expect(m.startJob).toHaveBeenCalledWith('publish --ads=new', ws, 'u1', undefined, false, { files: [a], log: undefined, exemptFromCap: true });
     expect((await res.json()).files).toEqual([a]);
   });
 
@@ -170,11 +234,11 @@ describe('POST /api/bot/publish: „Erzwingen“ is --ads=all', () => {
     expect(m.startJob).not.toHaveBeenCalled();
   });
 
-  it('starts with `--force` when there is room', async () => {
-    writeAd('live', { id: 4, updated_on: new Date().toISOString(), republication_interval: 7 });
+  it('starts the batch as `--ads=all` on its files when there is room (the due ad is a republication)', async () => {
+    const live = writeAd('live', { id: 4, updated_on: new Date().toISOString(), republication_interval: 7 });
     setQuota(10);
     expect((await publish({ ads: 'due', force: true })).status).toBe(200);
-    expect(m.startJob.mock.calls[0][0]).toBe('publish --force');
+    expect(m.startJob).toHaveBeenCalledWith('publish --ads=all', ws, 'u1', undefined, false, { files: [live], log: undefined, exemptFromCap: true });
   });
 });
 
@@ -196,7 +260,7 @@ describe('POST /api/bot/publish: ads are scanned once per request', () => {
 describe('POST /api/bot/publish: fee_required', () => {
   // No session in the temp workspace: the car's live question answers `no-session`, the help rule decides.
   it('answers 409 with the paid ads and starts nothing', async () => {
-    const car = writeAd('porsche', { category: '210/216', price: 35_000 });
+    const car = writeAd('porsche', { category: CAR.category, special_attributes: CAR.special_attributes, price: 35_000 });
     writeAd('a');
     const res = await publish({ ads: 'new' });
     expect(res.status).toBe(409);
@@ -208,14 +272,14 @@ describe('POST /api/bot/publish: fee_required', () => {
   });
 
   it('„Trotzdem versuchen“ (ignore_fees) starts the job with a „[Gebühren] übergangen“ line', async () => {
-    writeAd('porsche', { category: '210/216', price: 35_000 });
+    writeAd('porsche', { category: CAR.category, special_attributes: CAR.special_attributes, price: 35_000 });
     expect((await publish({ ads: 'new', ignore_fees: true })).status).toBe(200);
     expect(m.startJob.mock.calls[0][5]).toMatchObject({ log: ['[Gebühren] übergangen – kostet bei Kleinanzeigen Geld: porsche (9,99 €)'] });
     expect(m.startJob.mock.calls[0][5]?.ignoreQuota).toBeUndefined();
   });
 
   it('ignore_quota alone does not pass a paid ad: the quota dialog never consents to fees', async () => {
-    writeAd('porsche', { category: '210/216', price: 35_000 });
+    writeAd('porsche', { category: CAR.category, special_attributes: CAR.special_attributes, price: 35_000 });
     setQuota(100);
     const res = await publish({ ads: 'new', ignore_quota: true });
     expect(res.status).toBe(409);
@@ -224,7 +288,7 @@ describe('POST /api/bot/publish: fee_required', () => {
   });
 
   it('ignore_fees alone does not pass a full goods quota: the quota stop still answers 409', async () => {
-    writeAd('porsche', { category: '210/216', price: 35_000 });
+    writeAd('porsche', { category: CAR.category, special_attributes: CAR.special_attributes, price: 35_000 });
     writeAd('a');
     setQuota(100);
     const res = await publish({ ads: 'new', ignore_fees: true });
@@ -233,18 +297,20 @@ describe('POST /api/bot/publish: fee_required', () => {
     expect(m.startJob).not.toHaveBeenCalled();
   });
 
-  it('both consents start the job with both log lines; only the quota override is stored', async () => {
-    writeAd('porsche', { category: '210/216', price: 35_000 });
-    writeAd('a');
-    setQuota(100);
+  it('both consents queue what does not fit: the job gets both log lines, the paid ad keeps its fee consent in the queue', async () => {
+    writeAd('porsche', { category: CAR.category, special_attributes: CAR.special_attributes, price: 35_000 });
+    writeAd('a'); writeAd('b');
+    setQuota(99);
     expect((await publish({ ads: 'new', ignore_fees: true, ignore_quota: true })).status).toBe(200);
     const options = m.startJob.mock.calls[0][5];
-    expect(options?.log).toHaveLength(2);
+    expect(options?.log).toHaveLength(3);
     expect(options).toMatchObject({ ignoreQuota: true });
+    expect(queueState().entries).toHaveLength(1);
+    expect(queueState().entries[0].feesConfirmed).toBe(true);
   });
 
   it('lets a partial publish without the paid ad through', async () => {
-    writeAd('porsche', { category: '210/216', price: 35_000 });
+    writeAd('porsche', { category: CAR.category, special_attributes: CAR.special_attributes, price: 35_000 });
     const a = writeAd('a');
     expect((await publish({ ads: 'new', files: [a] })).status).toBe(200);
   });
@@ -252,8 +318,8 @@ describe('POST /api/bot/publish: fee_required', () => {
 
 describe('POST /api/bot/publish: the override is stored on the job', () => {
   it('stores ignore_quota so a repeat keeps it', async () => {
-    writeAd('a');
-    setQuota(100);
+    writeAd('a'); writeAd('b'); writeAd('c');
+    setQuota(98);
     await publish({ ads: 'new', ignore_quota: true });
     expect(m.startJob.mock.calls[0][5]).toMatchObject({ ignoreQuota: true });
   });
@@ -272,7 +338,7 @@ describe('POST /api/bot/publish: the override is stored on the job', () => {
   });
 
   it('never stores the fee override on the job (it lives in the request only)', async () => {
-    writeAd('porsche', { category: '210/216', price: 35_000 });
+    writeAd('porsche', { category: CAR.category, special_attributes: CAR.special_attributes, price: 35_000 });
     await publish({ ads: 'new', ignore_fees: true });
     expect(m.startJob.mock.calls[0][5]).not.toHaveProperty('ignoreFees');
     expect(m.startJob.mock.calls[0][5]?.ignoreQuota).toBeUndefined();
@@ -319,5 +385,49 @@ describe('POST /api/bot/publish: input bounds', () => {
     const res = await publish({ ads: 'new', files: ['ads/ad_Geheimname.yaml'] });
     expect(res.status).toBe(400);
     expect(JSON.stringify(await res.json())).not.toContain('Geheimname');
+  });
+});
+
+describe('POST /api/bot/publish: the publish queue', () => {
+  const setLimit = (perWindow: number) => fs.writeFileSync(path.join(ws, 'config.yaml'), yaml.dump({ publish_limit: { enabled: true, per_window: perWindow, window_hours: 3, scope: 'shared', resume_at_percent: 100 } }));
+
+  it('starts one window of a big run and queues the rest with the time of the next start', async () => {
+    setLimit(20);
+    for (let i = 0; i < 50; i++) writeAd(`ad${String(i).padStart(2, '0')}`);
+    const res = await publish({ ads: 'new' });
+    expect(res.status).toBe(200);
+    expect(m.startJob.mock.calls[0][5]?.files).toHaveLength(20);
+    const body = await res.json();
+    expect(body).toMatchObject({ queued: 30, already_queued: 0, rejected: [] });
+    expect(Date.parse(body.next_start_at)).toBeGreaterThan(Date.now());
+    expect(queueState().entries).toHaveLength(30);
+    expect(queueState().reserved).toHaveLength(20);
+  });
+
+  it('rejects broken ads instead of queueing them, and queues the good one', async () => {
+    const ok = writeAd('ok');
+    const outdated = writeAd('old', { category: '161/173', special_attributes: {} });
+    const incomplete = writeAd('half', { category: CAR.category, special_attributes: {} });
+    const orphaned = writeAd('gone', { id: 9 });
+    fs.writeFileSync(path.join(ws, '.last_download_all.json'), JSON.stringify({ ids: [1] }));
+    const res = await publish({ ads: 'all' });
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.rejected).toEqual(expect.arrayContaining([
+      { file: outdated, reason: 'outdated' },
+      { file: incomplete, reason: 'incomplete' },
+      { file: orphaned, reason: 'orphaned' },
+    ]));
+    expect(body.rejected).toHaveLength(3);
+    expect(m.startJob.mock.calls[0][5]?.files).toEqual([ok]);
+  });
+
+  it('keeps the fee consent on the queued entries', async () => {
+    setLimit(5);
+    writeAd('porsche', { category: CAR.category, special_attributes: CAR.special_attributes, price: 35_000 });
+    for (let i = 0; i < 5; i++) writeAd(`g${i}`);
+    expect((await publish({ ads: 'new', ignore_fees: true })).status).toBe(200);
+    expect(queueState().entries.every((e) => e.feesConfirmed)).toBe(true);
+    expect(queueState().entries).toHaveLength(1);
   });
 });

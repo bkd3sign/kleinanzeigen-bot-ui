@@ -1,0 +1,108 @@
+.band {
+  display: grid;
+  gap: var(--space-2-5);
+  // Room for the ring of today's box: the row clips its overflow.
+  padding: var(--space-0-5);
+}
+
+.day {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  min-height: 96px;
+  padding: var(--space-3-5);
+  background: var(--bg-field);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-2xl);
+}
+
+.today {
+  border-color: var(--accent);
+  box-shadow: var(--ring-accent);
+}
+
+.dayHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.dayName {
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-semibold);
+  color: var(--text-muted);
+}
+
+.dayDate {
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-extrabold);
+  color: var(--text-primary);
+}
+
+.chips {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+/* A day with events is a button: same box, button reset, hover/focus like a card */
+.dayButton {
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color var(--transition-fast);
+
+  @media (hover: hover) {
+    &:hover {
+      border-color: var(--border-color-hover);
+    }
+  }
+
+  &:focus-visible {
+    outline: none;
+    box-shadow: var(--shadow-accent);
+  }
+}
+
+// Layout per card size, always one row: seven columns where a day fits its longest chip (~130 px; narrower cells scroll), else a snapping row.
+.bandGrid7 {
+  grid-template-columns: repeat(7, minmax(var(--size-140), 1fr));
+}
+
+.bandSnap {
+  display: flex;
+  gap: var(--space-2-5);
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+
+  // Mouse users have no swipe: show a thin scrollbar so the later days stay reachable.
+  @media (hover: hover) {
+    scrollbar-width: thin;
+
+    &::-webkit-scrollbar {
+      display: block;
+      height: var(--space-1-5);
+    }
+  }
+}
+
+// About 40 % of the card: two and a half days show, the next one is cut off at the edge; never narrower than a chip.
+.daySnap {
+  flex: 0 0 max(40%, var(--size-140));
+  scroll-snap-align: start;
+  padding: var(--space-3);
+}
+
+// Medium: about four days in view, the fifth cut off at the edge.
+.daySnapWide {
+  flex-basis: max(23%, var(--size-140));
+}

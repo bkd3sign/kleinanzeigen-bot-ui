@@ -53,6 +53,7 @@ const SETTINGS = {
   diagnostics: { capture_log_copy: true, timing_collection: true, capture_on: { login_detection: true, publish: true } },
   browser: { mode: 'headless' },
   timeouts: { multiplier: 2 },
+  publish_limit: { per_window: 10, window_hours: 4, scope: 'account', resume_at_percent: 80 },
 };
 
 // What the Profil page sends; each user saves own values.

@@ -4,7 +4,7 @@ import { useCallback, useState } from 'react';
 import { Modal, Input, Button, ChoiceList, ChoiceItem, UiIcon, useToast } from '@/components/ui';
 import { api } from '@/lib/api/client';
 import type { Job } from '@/types/bot';
-import { useBotCommands } from '@/hooks/useBotCommands';
+import { useUnsupportedCommandGuard } from '@/lib/bot/outdated-guard';
 
 interface DownloadModalProps {
   open: boolean;
@@ -15,7 +15,7 @@ export function DownloadModal({ open, onClose }: DownloadModalProps) {
   const { toast } = useToast();
   const [showIds, setShowIds] = useState(false);
   const [ids, setIds] = useState('');
-  const { hasFeature } = useBotCommands();
+  const guard = useUnsupportedCommandGuard();
 
   const startDownload = useCallback(async (ads: string) => {
     onClose();
@@ -95,15 +95,13 @@ export function DownloadModal({ open, onClose }: DownloadModalProps) {
           title="Bestimmte IDs"
           description="Nur bestimmte Anzeigen-IDs herunterladen."
         />
-        {hasFeature('download-drafts') && (
-          <ChoiceItem
-            tone="accent"
-            onClick={() => startDownload('drafts')}
-            icon={<UiIcon name="phone" size={null} />}
-            title="Entwürfe aus der App"
-            description="Online-Entwürfe holen – sie erscheinen über der Anzeigenliste zum Übernehmen."
-          />
-        )}
+        <ChoiceItem
+          tone="accent"
+          onClick={() => { void guard.feature('download-drafts', 'Entwürfe aus der App').then((ok) => { if (ok) startDownload('drafts'); }); }}
+          icon={<UiIcon name="phone" size={null} />}
+          title="Entwürfe aus der App"
+          description="Online-Entwürfe holen – sie erscheinen über der Anzeigenliste zum Übernehmen."
+        />
       </ChoiceList>
     </Modal>
   );

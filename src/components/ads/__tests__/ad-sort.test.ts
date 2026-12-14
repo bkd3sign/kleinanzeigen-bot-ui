@@ -44,6 +44,22 @@ describe('ad sort: ads without a value stay last', () => {
     expect(order('price', 'asc', list)).toEqual(['free', 'cheap', 'dear', 'bare']);
     expect(order('price', 'desc', list)).toEqual(['dear', 'cheap', 'free', 'bare']);
   });
+
+  it('ka_order sorts by Kleinanzeigen listing position; ads without one stay last', () => {
+    const list = [...ads, makeAd({ title: 'listed', id: 4 })];
+    const kaStats: StatsMap = {
+      last_updated: '2026-12-01T00:00:00Z',
+      ads: {
+        1: { views: 10, ka_order: 2 } as AdStatsEntry,
+        2: { views: 3, ka_order: 0 } as AdStatsEntry,
+        4: { views: 0, ka_order: 1 } as AdStatsEntry,
+      },
+    };
+    const kaOrder = (dir: SortDir) =>
+      sortItems(list, 'ka_order', dir, makeCompare(kaStats), makeIsMissing(kaStats)).map((ad) => ad.title);
+    expect(kaOrder('asc')).toEqual(['dear', 'listed', 'cheap', 'bare']);
+    expect(kaOrder('desc')).toEqual(['cheap', 'listed', 'dear', 'bare']);
+  });
 });
 
 describe('nextSortDir', () => {

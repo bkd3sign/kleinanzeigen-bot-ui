@@ -5,6 +5,16 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
+
+  // One line that scrolls sideways: the chips keep their width instead of shrinking to „…“.
+  // Nested so it wins over `.chipRow`'s wrap whatever stylesheet order the bundler picks.
+  &.chipRowScroll {
+    flex-wrap: nowrap;
+
+    .chip {
+      flex-shrink: 0;
+    }
+  }
 }
 
 /* Choice pill at the `sm` button size of the style guide: 32px, 13px label, white raised like the page-head actions */

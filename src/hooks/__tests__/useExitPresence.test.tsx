@@ -21,7 +21,9 @@ function Surface({ open }: { open: boolean }) {
 const render = (open: boolean) => act(async () => { root.render(<Surface open={open} />); });
 const surface = () => document.getElementById('surface');
 const animationEnd = (el: Element) => act(async () => {
+  // React listens for the vendor-prefixed name when the environment lacks AnimationEvent (jsdom 31)
   el.dispatchEvent(new Event('animationend', { bubbles: true }));
+  el.dispatchEvent(new Event('webkitAnimationEnd', { bubbles: true }));
 });
 
 beforeEach(() => {

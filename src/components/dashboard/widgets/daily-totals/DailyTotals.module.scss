@@ -1,0 +1,167 @@
+@use '../../../../styles/mixins' as *;
+
+// The S body: legend above, chart below, the same gap the card head keeps to its content
+.sChart {
+  display: flex;
+  flex-direction: column;
+  gap: var(--tile-chart-gap);
+  height: 100%;
+}
+
+/* Fills the card's free height (at least the chart's minimum); the svg is drawn at exactly this size */
+.chartBox {
+  @include chart-box;
+}
+
+/* Fills the free height like the price projection: the chart measures the box, not a fixed height */
+.chartBoxFill {
+  flex: 1;
+  height: auto;
+}
+
+.chart {
+  @include chart-svg;
+}
+
+.grid {
+  @include chart-grid;
+}
+
+.axis {
+  @include chart-axis;
+}
+
+.cursor {
+  stroke: var(--text-muted);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+}
+
+/* Dot on the cursor line: elevated fill with the series colour as its ring (like the price projection) */
+.cursorDot {
+  fill: var(--bg-elevated);
+  stroke-width: 3;
+}
+
+.stopTop_views {
+  stop-color: var(--accent);
+  stop-opacity: 0.55;
+}
+
+.stopBottom_views {
+  stop-color: var(--accent);
+  stop-opacity: 0.12;
+}
+
+.stopTop_watchlist {
+  stop-color: var(--purple);
+  stop-opacity: 0.55;
+}
+
+.stopBottom_watchlist {
+  stop-color: var(--purple);
+  stop-opacity: 0.12;
+}
+
+.stopTop_replies {
+  stop-color: var(--green);
+  stop-opacity: 0.55;
+}
+
+.stopBottom_replies {
+  stop-color: var(--green);
+  stop-opacity: 0.12;
+}
+
+/* Bar body: the series colour near-full on top, over half at the base — present without shouting */
+.barTop_views {
+  stop-color: var(--accent);
+  stop-opacity: 0.9;
+}
+
+.barBottom_views {
+  stop-color: var(--accent);
+  stop-opacity: 0.55;
+}
+
+.barTop_watchlist {
+  stop-color: var(--purple);
+  stop-opacity: 0.9;
+}
+
+.barBottom_watchlist {
+  stop-color: var(--purple);
+  stop-opacity: 0.55;
+}
+
+.barTop_replies {
+  stop-color: var(--green);
+  stop-opacity: 0.9;
+}
+
+.barBottom_replies {
+  stop-color: var(--green);
+  stop-opacity: 0.55;
+}
+
+/* Thin lit edge on the stack top, like the raised KPI tiles */
+.barHighlight {
+  stroke: color-mix(in srgb, var(--on-bright) 30%, transparent);
+  stroke-width: 1;
+}
+
+.tip {
+  @include chart-tooltip;
+
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-0-5);
+}
+
+.tipDate {
+  font-weight: var(--font-semibold);
+}
+
+.tipRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.tipSeries {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+}
+
+.tipDot {
+  width: var(--dot-size-md);
+  height: var(--dot-size-md);
+  border-radius: var(--radius-circle);
+}
+
+.footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  width: 100%;
+}
+
+.range {
+  color: var(--text-muted);
+}
+
+.accent {
+  --tone: var(--accent);
+}
+
+.purple {
+  --tone: var(--purple);
+}
+
+.green {
+  --tone: var(--green);
+}

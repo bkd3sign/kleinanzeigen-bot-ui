@@ -98,20 +98,3 @@ export const BOT_COMMAND_GROUPS: BotCommandGroup[] = [
   },
 ];
 
-/** Groups with commands/choices the installed bot lacks removed (requiresSupport, choiceFeatures). */
-export function supportedCommandGroups(
-  supports: (command: string) => boolean,
-  hasFeature: (feature: string) => boolean,
-): BotCommandGroup[] {
-  return BOT_COMMAND_GROUPS.map((group) => ({
-    ...group,
-    commands: group.commands
-      .filter((cmd) => !cmd.requiresSupport || supports(cmd.id))
-      .map((cmd) => ({
-        ...cmd,
-        options: cmd.options.map((opt) => (opt.choiceFeatures
-          ? { ...opt, choices: opt.choices?.filter((c) => !opt.choiceFeatures?.[c] || hasFeature(opt.choiceFeatures[c])) }
-          : opt)),
-      })),
-  }));
-}

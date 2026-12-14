@@ -84,6 +84,18 @@ publishing:
     mode: TEMPLATE_MATCH              # OFF | TEMPLATE_MATCH — keep local folder/file IDs in sync with the new Kleinanzeigen ID after a republish (only renames paths matching the download templates)
 
 # ################################################################################
+# Publish limit (admin; the Settings page writes this block)
+# Master switch plus a cap on how many ads are published per time window; further ads wait in a queue and start automatically.
+# Not a bot setting: the bot ignores this block.
+publish_limit:
+  enabled: false                      # false (default: ads publish at once, nothing is limited or paused) | true
+  per_window: null                    # null (no limit) | 5 | 10 | 20 | 25 — ads per window
+  window_hours: 3                     # 1 | 2 | 3 | 4 | 6
+  scope: account                      # account (each account has its own budget; a captcha holds only that account) | shared (one budget; a captcha holds all accounts)
+  resume_at_percent: 100              # 100 (as soon as one slot is free) | 90 | 80 | 50 — waiting ads resume when the used quota is at or below this
+  captcha_resume_hours: 6             # 0 (never, only "Jetzt fortsetzen") | 6 | 12 | 24 — hours until the queue goes on once by itself after a captcha
+
+# ################################################################################
 # Deletion behaviour
 deleting:
   after_delete: DISABLE               # NONE | RESET | DISABLE — what to do with the local ad YAML after a delete; DISABLE marks it inactive so the GUI status stays honest

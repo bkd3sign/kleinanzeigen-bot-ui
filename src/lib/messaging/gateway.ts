@@ -1125,7 +1125,7 @@ async function fetchInBrowserSafely(
  * or blocked), so it is retried once through an on-demand browser; without any browser it is a transient block, cookies stay. A rejected token
  * (401, or 403 through a browser) is renewed once and the request repeated (safe, as a rejected request was not carried out); only then the session counts as expired.
  */
-async function gatewayFetch(url: string, workspace: string, options?: RequestInit): Promise<Response> {
+export async function gatewayFetch(url: string, workspace: string, options?: RequestInit): Promise<Response> {
   const session = await getSession(workspace);
   const request: KaRequest = {
     method: options?.method,

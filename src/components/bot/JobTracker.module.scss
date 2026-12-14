@@ -50,6 +50,7 @@
 .statusDotSuccess { background-color: var(--green); }
 .statusDotDanger { background-color: var(--red); }
 .statusDotWarning { background-color: var(--yellow); }
+.statusDotMuted { background-color: var(--text-muted); }
 
 .statusDotRunning {
   background-color: var(--yellow);

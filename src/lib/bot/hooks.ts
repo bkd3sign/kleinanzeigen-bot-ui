@@ -30,6 +30,8 @@ import { toNFC } from '@/lib/images/normalize';
 import type { KaDraftMark } from '@/types/ad';
 import { categoryOfFieldsCommand, parseFieldsOutput, writeCategoryFields } from '@/lib/bot/category-fields';
 import { addPendingReplacements, parseRetainedOldAds } from '@/lib/bot/retained-old-ads';
+import { PAYMENT_FORM_LINE } from '@/lib/bot/diagnostics';
+import { removeFromQueue } from '@/lib/publish-throttle/store';
 
 const DOWNLOAD_ALL_JSON = '.last_download_all.json';
 
@@ -148,7 +150,7 @@ export function mergeDraftPairs(workspace: string): number {
     try {
       dl.ad.content_hash = computeContentHash(dl.ad);
       writeAd(dl.filePath, dl.ad);
-      removeAdFile(draft.filePath);
+      removeAdFile(draft.filePath, workspace);
       merged++;
     } catch { /* skip pair on I/O error */ }
   }
@@ -229,9 +231,10 @@ function deactivateAd(filePath: string, ad: Record<string, unknown>): void {
 }
 
 /** Delete ad YAML and remove the parent folder if no other YAML/JSON files remain. */
-export function removeAdFile(filePath: string): void {
+export function removeAdFile(filePath: string, workspace: string): void {
   try {
     fs.unlinkSync(filePath);
+    removeFromQueue(workspace, [toNFC(path.relative(workspace, filePath))]);
     const dir = path.dirname(filePath);
     // If no other YAML files remain, clean up the entire directory (images etc.)
     const remaining = fs.readdirSync(dir);
@@ -620,8 +623,9 @@ export function onJobCompleted(jobId: string, command: string, workspace: string
     // the quota count, „Online“ and the end dates stay at the pre-run state.
     if (command.includes('publish') || command.includes('delete') || command.includes('extend')) {
       // A partly failed batch exits 1: the ads it did change (a success line, or a failure count in the summary) still need the refresh.
+      // A run that hit the order form changed nothing, but its quota count is what the GUI got wrong: refresh it too.
       const out = runOutput(job);
-      if (!exitedCleanly && reportedBatchFailures(out) === 0 && perAdOutcomes(out).succeeded === 0) return;
+      if (!exitedCleanly && reportedBatchFailures(out) === 0 && perAdOutcomes(out).succeeded === 0 && !PAYMENT_FORM_LINE.test(out)) return;
       if (command.includes('publish')) {
         releaseDraftMarks(workspace, job);
         recordRetainedOldAds(workspace, job, out);
@@ -758,7 +762,7 @@ export function onJobCompleted(jobId: string, command: string, workspace: string
         // Guard: same ID but different path = pre-existing duplicate (handled by stale cleanup below).
         if (snap.filePath !== filePath && fs.existsSync(snap.filePath) && (idChanged || snap.inAds)) {
           deletedAdsPaths.add(snap.filePath);
-          removeAdFile(snap.filePath);
+          removeAdFile(snap.filePath, workspace);
           if (snap.inAds) {
             log(job, `LIVE: ads/-Entwurf gelöscht → ${path.basename(snap.filePath)}`);
           } else {
@@ -859,7 +863,7 @@ export function onJobCompleted(jobId: string, command: string, workspace: string
       if (!canonical) continue;
       for (const fp of paths) {
         if (fp === canonical) continue;
-        removeAdFile(fp);
+        removeAdFile(fp, workspace);
         staleCount++;
         log(job, `CLEANUP: Verwaister Ordner entfernt → ${path.basename(path.dirname(fp))} (Duplikat von id: ${staleId})`);
       }

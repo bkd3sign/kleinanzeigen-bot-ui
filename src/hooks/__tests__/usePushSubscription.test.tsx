@@ -191,6 +191,19 @@ describe('usePushSubscription', () => {
     expect(push.prefs.job_failed).toBe(true);
   });
 
+  it('setQuotaWarn sends a PATCH for this device and reverts when it fails', async () => {
+    browser.current = fakeSubscription(MINE);
+    serverList = [serverRecord(MINE)];
+    setPushOn('u1', true);
+    await mount();
+    await act(async () => { await push.setQuotaWarn({ enabled: true, percent: 90 }); });
+    expect(mocks.patch).toHaveBeenCalledWith('/api/push/subscriptions', { endpoint: MINE, quota_warn: { enabled: true, percent: 90 } });
+    expect(push.quotaWarn).toEqual({ enabled: true, percent: 90 });
+    mocks.patch.mockRejectedValueOnce(new Error('nope'));
+    await act(async () => { await push.setQuotaWarn({ enabled: false, percent: 100 }).catch(() => {}); });
+    expect(push.quotaWarn).toEqual({ enabled: true, percent: 90 });
+  });
+
   it('a 410 on the test push clears this device so it can be switched on again', async () => {
     const sub = fakeSubscription(MINE);
     browser.current = sub;

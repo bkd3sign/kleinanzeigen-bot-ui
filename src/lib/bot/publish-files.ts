@@ -37,31 +37,32 @@ export function validatePublishFiles(workspace: string, files: string[], listed?
 }
 
 /**
- * The stored `files` of a partial publish or draft run for „Wiederholen“, re-checked: an archived ad is a 400 naming its title. With `ads=new`,
- * ads that got an id meanwhile, gone files and deactivated ads are dropped (nothing left: a 400 saying so). With other selectors (scheduled
- * due/all) the files are published ads and a gone file is a 400. `command` only selects the wording of the 400 messages.
+ * The stored `files` of a partial publish or draft run for repeat, re-checked: an archived ad is a 400 naming its title. With `ads=new` or
+ * `ads=all` (a batch the queue started), ads that got an id meanwhile, gone files and deactivated ads are dropped (nothing left: a 400 saying so).
+ * With other selectors (scheduled due runs) the files are published ads and a gone file is a 400. `command` only selects the wording of the 400 messages.
  */
 export function validateRepeatFiles(workspace: string, files: string[], selector: string, listed?: ListedAd[], command: 'publish' | 'draft' = 'publish'): string[] {
   const local = new Map((listed ?? buildAdList(workspace, { migrate: false }).ads).map((ad) => [ad.item.file, ad]));
   const out = new Set<string>();
-  let deactivated = 0;
+  let dropped = 0;
   for (const raw of files) {
     const ad = local.get(toNFC(raw.replace(/\\/g, '/')));
     if (!ad) {
       if (selector === 'new') continue;
+      if (selector === 'all') { dropped++; continue; }
       throw new ApiError(400, `Anzeige „${path.posix.basename(toNFC(raw))}“ gibt es nicht mehr`);
     }
     const title = ad.item.title || path.posix.basename(ad.item.file);
     if (ad.item.is_archived) throw new ApiError(400, `Anzeige „${title}“ ist archiviert und kann nicht erneut ${command === 'draft' ? 'als Entwurf gespeichert' : 'veröffentlicht'} werden`);
     if (selector === 'new') {
-      if (ad.data.active === false) { deactivated++; continue; }
+      if (ad.data.active === false) { dropped++; continue; }
       if (ad.data.id !== undefined && ad.data.id !== null) continue;
     }
     out.add(path.relative(workspace, ad.abs).split(path.sep).join('/'));
   }
   if (out.size === 0) {
     const verb = command === 'draft' ? 'als Entwurf zu speichern' : 'zu veröffentlichen';
-    throw new ApiError(400, deactivated > 0 ? `Keine Anzeige dieses Laufs ist mehr ${verb}` : command === 'draft'
+    throw new ApiError(400, dropped > 0 ? `Keine Anzeige dieses Laufs ist mehr ${verb}` : command === 'draft'
       ? 'Alle Anzeigen dieses Laufs haben inzwischen eine Kleinanzeigen-ID'
       : 'Alle Anzeigen dieses Laufs sind inzwischen veröffentlicht');
   }

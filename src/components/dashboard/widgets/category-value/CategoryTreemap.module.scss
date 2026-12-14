@@ -1,0 +1,94 @@
+@use '../../../../styles/mixins' as *;
+
+.treemap {
+  display: flex;
+  gap: var(--space-3);
+  height: 256px;
+}
+
+// Fixed split (lead a bit under half): columns scaled by value would leave the side tiles too narrow to read
+.leadCol,
+.sideCol {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  min-width: 0;
+  gap: var(--space-3);
+}
+
+.sideCol {
+  flex-grow: 1.2;
+}
+
+// Size s: the mosaic of m in a narrow cell; the side tiles stand one per row, so both columns take half the width.
+// A very narrow cell (an S beside an M on a wide tablet) wraps the labels, so the mosaic gets taller.
+.sizeS {
+  height: var(--size-300);
+
+  @include cell-narrow(300px) {
+    height: var(--size-360);
+  }
+}
+
+.sideColEven {
+  flex-grow: 1;
+}
+
+// Size l: the lead tile stays compact so the four side columns have room. In a narrow cell the lead tile sits on
+// top and the side tiles below it, two a row; every category stays a tile of its own.
+.sizeL {
+  @include cell-narrow(900px) {
+    flex-direction: column;
+    height: auto;
+  }
+}
+
+.leadColCompact {
+  flex-grow: 1;
+
+  @include cell-narrow(900px) {
+    flex: none;
+    height: var(--size-120);
+  }
+}
+
+.sideColWide {
+  flex-grow: 2.2;
+
+  @include cell-narrow(900px) {
+    flex: none;
+  }
+}
+
+.sideRowWide {
+  @include cell-narrow(900px) {
+    display: grid;
+    flex: none;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-rows: var(--size-104);
+  }
+}
+
+// Value and share/count on their own lines; each one truncates on its own.
+.footLine {
+  @include truncate;
+
+  display: block;
+}
+
+.sideRow {
+  display: flex;
+  flex: 1 1 0;
+  min-height: 0;
+  gap: var(--space-3);
+}
+
+// Small categories behind the summary ("more") tile
+.restList {
+  margin: var(--space-3) 0 0;
+}
+
+.total {
+  color: var(--text-primary);
+  font-weight: var(--font-bold);
+}

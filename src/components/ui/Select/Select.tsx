@@ -7,6 +7,8 @@ interface SelectProps extends Omit<SelectHTMLAttributes<HTMLSelectElement>, 'chi
   /** Shown right-aligned on the label row (a live status of the chosen value). */
   labelAside?: ReactNode;
   error?: string;
+  /** Plausibility hint in warning color; saving is not blocked. Shown instead of `hint`, never with `error`. */
+  warning?: string;
   hint?: string;
   required?: boolean;
   /** Star and `aria-required` like `required`, but no native attribute: only the app's own validation decides (no browser bubble). */
@@ -21,7 +23,7 @@ interface SelectProps extends Omit<SelectHTMLAttributes<HTMLSelectElement>, 'chi
 
 export const Select = forwardRef<HTMLSelectElement, SelectProps>(
   (
-    { label, labelAside, error, hint, required, softRequired, options, placeholder, compact, flush, className, id: externalId, ...rest },
+    { label, labelAside, error, warning, hint, required, softRequired, options, placeholder, compact, flush, className, id: externalId, ...rest },
     ref,
   ) => {
     const internalId = useId();
@@ -55,7 +57,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(
           id={selectId}
           className={selectClasses}
           aria-invalid={!!error}
-          aria-describedby={error ? `${selectId}-error` : hint ? `${selectId}-hint` : undefined}
+          aria-describedby={[error ? `${selectId}-error` : warning ? `${selectId}-warning` : hint ? `${selectId}-hint` : null].filter(Boolean).join(' ') || undefined}
           required={required}
           aria-required={softRequired || undefined}
           {...rest}
@@ -76,7 +78,12 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(
             {error}
           </span>
         )}
-        {hint && !error && (
+        {warning && !error && (
+          <span id={`${selectId}-warning`} className={styles.formWarning}>
+            {warning}
+          </span>
+        )}
+        {hint && !error && !warning && (
           <span id={`${selectId}-hint`} className={styles.formHint}>
             {hint}
           </span>

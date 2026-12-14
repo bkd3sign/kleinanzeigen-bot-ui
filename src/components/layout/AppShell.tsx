@@ -5,7 +5,7 @@ import { usePathname } from 'next/navigation';
 import { Header } from './Header';
 import { JobPill } from '@/components/bot/JobPill';
 import { MobileTabBar } from './MobileTabBar';
-import { QuotaStatusBar } from './QuotaStatusBar';
+import { PublishStatusBar } from './PublishStatusBar';
 import { QuotaPublishHost } from '@/components/ads/QuotaPublishModal/QuotaPublishModal';
 import { FeePublishHost } from '@/components/ads/FeePublishModal/FeePublishModal';
 import { PwaHost } from '@/components/pwa/PwaHost';
@@ -42,7 +42,7 @@ export function AppShell({ children }: AppShellProps) {
         <div className={styles.mainWrapper}>
           <OfflineBanner />
           <Header />
-          <QuotaStatusBar />
+          <PublishStatusBar />
           <main ref={mainRef} className={`${styles.main} animPageEnter`}>{children}</main>
         </div>
         <MobileTabBar />

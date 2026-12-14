@@ -1,3 +1,5 @@
+@use '../../../styles/mixins' as *;
+
 /* Overview tiles above a page's content (automation, logs): label, big value, mono hint */
 .grid {
   display: grid;
@@ -27,7 +29,37 @@
   padding: var(--panel-pad);
 }
 
+/* The highlighted tile of a row */
+.tileAccent {
+  border-color: var(--accent-border);
+}
+
+/* A tile with a trend line behind its text: the layer stays inside the rounded edge */
+.tileSpark {
+  position: relative;
+  overflow: hidden;
+}
+
+/* A dashboard tile inside the live preview of the widget library: the box around it is the frame */
+.tileFlush {
+  @include card-flush;
+}
+
+/* The trend line as a faint layer along the bottom edge, edge to edge; label, value and hint paint on top of it */
+.sparkBack {
+  position: absolute;
+  inset: auto 0 0;
+  height: 45%;
+  opacity: var(--opacity-faded);
+  pointer-events: none;
+
+  > svg {
+    height: 100%;
+  }
+}
+
 .label {
+  position: relative;
   font-size: var(--font-size-xs-plus);
   font-weight: var(--font-semibold);
   letter-spacing: var(--tracking-wide);
@@ -62,15 +94,19 @@
 
 /* Value block sits at the bottom: tiles in one row stretch to the same height, so their values share one line */
 .bottom {
+  position: relative;
   display: block;
   margin-top: auto;
 }
 
-/* Headline figures: value and trend line on one line, the hint under both at full width (one line in most tiles) */
+/* Headline figures: value and hint stacked at the full tile width; the block fills a stretched tile from the top, so
+   value and hint stay level across a row of tiles */
 .bottomStacked {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
+  flex: 1 1 auto;
+  margin-top: 0;
 }
 
 .toneDanger {
@@ -79,6 +115,10 @@
 
 .toneSuccess {
   color: var(--text-success);
+}
+
+.valueAccent {
+  color: var(--accent);
 }
 
 /* Subline under the value: medium weight, muted, not the mono face */
@@ -90,6 +130,7 @@
 
 // Label and badge share one line while they fit; on narrow tiles the badge drops below instead of overflowing.
 .head {
+  position: relative;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -98,16 +139,42 @@
   min-width: 0;
 }
 
-.withSpark {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: var(--space-3);
+// The badge on its own line under the label, at every width.
+.headStacked {
+  composes: head;
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: flex-start;
 }
 
-.spark {
-  flex: 0 1 40%;
-  min-width: 0;
+// Holds the line of a default badge in a tile without one, so the values of a row share one height; as a flex box it
+// takes exactly the badge's height, without the line box of inline text.
+.badgeSlot {
+  display: flex;
+  visibility: hidden;
+}
+
+// One column of dashboard tiles: the badge beside the label and the hint beside the value keep the stack short.
+.tileCompactInColumn {
+  @include tiles-in-one-column {
+    .headStacked {
+      flex-direction: row;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .badgeSlot {
+      display: none;
+    }
+
+    .bottomStacked {
+      flex-direction: row;
+      flex-wrap: wrap;
+      align-items: baseline;
+      gap: 0 var(--space-2);
+    }
+  }
 }
 
 // A linked tile reads like the others and answers hover like a card.

@@ -166,8 +166,8 @@ export function migrateOwnerToMultiUser(ownerId: string): void {
     fs.rmSync(rootDownloaded, { recursive: true, force: true });
   }
 
-  // Move push state and offline drafts (only if the owner workspace has none yet)
-  for (const name of ['.push-subscriptions.json', '.push-state.json', '.offline-drafts']) {
+  // Move push state, offline drafts and the dashboard arrangement (only if the owner workspace has none yet)
+  for (const name of ['.push-subscriptions.json', '.push-state.json', '.push-deferred.json', '.push-quota-warn.json', '.offline-drafts', '.dashboard-layout.json']) {
     const src = path.join(BOT_DIR, name);
     const dest = path.join(ownerWs, name);
     if (fs.existsSync(src) && !fs.existsSync(dest)) {

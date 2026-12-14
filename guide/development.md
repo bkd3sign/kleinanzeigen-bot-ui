@@ -164,7 +164,7 @@ kleinanzeigen-bot-ui/
 
 ## API
 
-119 REST endpoints across 92 route handlers under `/api/`, covering:
+122 REST endpoints across 94 route handlers under `/api/`, covering:
 
 - **Ads** — CRUD, duplicate, AI generation, category/price/attribute suggestions, templates, imported app drafts, category fields read by the bot's `fields` (`GET /api/ads/category-fields?category=`, per workspace), reminders for old copies a republish kept online (`GET /api/ads/retained-old-ads`)
 - **Bot** — Publish, draft, download, update, extend, reserve, activate, delete, list, status, sync-status, fields (`--category=`), verify, diagnose, version, MFA, login window (VNC), „Kleinanzeigen-Login zurücksetzen“ (`POST /api/bot/login-reset`) and deleting every online ad of the own account (`POST /api/bot/delete-online-all`, body `confirm: "ALLE LÖSCHEN"`, 409 for bots without `--ads=online-all`)
@@ -172,6 +172,7 @@ kleinanzeigen-bot-ui/
 - **Images** — Upload, list, reorder, delete, thumbnails (`w` on `GET /api/images/file`)
 - **Jobs** — Queue status, cancel, repeat, `GET /api/jobs?mine=1` (only your own jobs, also as admin), `GET /api/jobs?summary=1` (list without log output)
 - **Stats** — Per-ad live KA stats (visitors, watchlist, expiry) and per-day totals across all ads (`daily` on `GET /api/stats`)
+- **Dashboard** — The user's widget arrangement: `GET /api/dashboard/layout` (the stored one or the standard one) and `PUT /api/dashboard/layout` (stored normalized: unknown ids, a second look of a family and sizes a widget does not offer go, a former id becomes its renamed widget), per user in `.dashboard-layout.json`
 - **Schedules** — Cron automation CRUD
 - **Auth** — JWT login with persistent sessions (15 min access token + 30 day httpOnly refresh cookie), registration, password reset, invite system
 - **Admin** — User management, invite management, messaging overview

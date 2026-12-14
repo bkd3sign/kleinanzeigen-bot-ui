@@ -4,8 +4,8 @@ import styles from './PageHeader.module.scss';
 
 /** The one button for a page head's `actions`, always `sm`: white raised pill, or orange for the page's
  *  main action (`primary`, at most one per page). Icon first, then the label. */
-export function PageAction({ primary = false, loading, ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { primary?: boolean; loading?: boolean }) {
-  return <Button size="sm" variant={primary ? 'primary' : 'raised'} loading={loading} {...rest} />;
+export function PageAction({ primary = false, loading, marker, ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { primary?: boolean; loading?: boolean; marker?: boolean }) {
+  return <Button size="sm" variant={primary ? 'primary' : 'raised'} loading={loading} marker={marker} {...rest} />;
 }
 
 /** The pill above a page title (area name or a count); also for page heads that don't use PageHeader. */

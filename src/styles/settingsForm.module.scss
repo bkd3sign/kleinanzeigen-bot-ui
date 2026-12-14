@@ -40,6 +40,19 @@
   gap: var(--space-4);
 }
 
+/* Row for three related fields side by side */
+.rowThree {
+  composes: row;
+  grid-template-columns: repeat(3, 1fr);
+}
+
+/* Buttons side by side under a block */
+.buttonRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
 /* Inline info/alert box (e.g. "AI not configured" hint) */
 .infoBox {
   margin-bottom: var(--space-4);
@@ -112,7 +125,8 @@
   .availabilityRemove {
     margin-bottom: var(--space-3);
   }
-  .row {
+  .row,
+  .rowThree {
     grid-template-columns: 1fr;
   }
   .title {

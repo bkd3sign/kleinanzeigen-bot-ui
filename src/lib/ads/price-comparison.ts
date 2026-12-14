@@ -55,6 +55,6 @@ export function markerPercent(c: PriceComparison): number {
 }
 
 /** What „<Preis> € übernehmen“ writes: the price, and NEGOTIABLE when the type has no price (GIVE_AWAY/NOT_APPLICABLE). */
-export function takeOverPrice(c: PriceComparison, priceType: string | null | undefined): { price: number; priceType?: 'NEGOTIABLE' } {
+export function takeOverPrice(c: Pick<PriceComparison, 'recommendedPrice'>, priceType: string | null | undefined): { price: number; priceType?: 'NEGOTIABLE' } {
   return isPricelessType(priceType) ? { price: c.recommendedPrice, priceType: 'NEGOTIABLE' } : { price: c.recommendedPrice };
 }

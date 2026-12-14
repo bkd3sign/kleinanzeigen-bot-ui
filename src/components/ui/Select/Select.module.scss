@@ -103,6 +103,11 @@
   color: var(--text-danger);
 }
 
+.formWarning {
+  font-size: var(--font-size-xs);
+  color: var(--text-warning);
+}
+
 .formHint {
   @include text-desc;
 }

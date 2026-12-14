@@ -12,6 +12,9 @@ describe('validateBotCommand flag allowlist', () => {
     'delete --ads=123',
     'verify --verbose',
     'update-check',
+    'draft --ads=new',
+    'sync-status --ads=all',
+    'diagnose',
   ])('accepts GUI-generated command: %s', (cmd) => {
     expect(() => validateBotCommand(cmd)).not.toThrow();
   });
@@ -43,20 +46,20 @@ describe('validateBotCommand flag allowlist', () => {
     expect(() => validateBotCommand('list')).toThrow(ApiError);
   });
 
-  it('replays draft with --ads=new only; a schedule may not run it', () => {
-    expect(() => validateReplayCommand('draft --ads=new')).not.toThrow();
+  it('runs draft with --ads=new only, as schedule and replay', () => {
+    expect(() => validateBotCommand('draft --ads=new')).not.toThrow();
     expect(() => validateReplayCommand('draft --ads=new --verbose')).not.toThrow();
-    expect(() => validateReplayCommand('draft --ads=all')).toThrow(ApiError);
-    expect(() => validateReplayCommand('draft --force')).toThrow(ApiError);
-    expect(() => validateBotCommand('draft --ads=new')).toThrow(ApiError);
+    expect(() => validateBotCommand('draft --ads=all')).toThrow(ApiError);
+    expect(() => validateBotCommand('draft --force')).toThrow(ApiError);
   });
 
-  it('replays sync-status (all or ids); a schedule may not run it', () => {
+  it('runs sync-status with all or ids, as schedule and replay', () => {
+    expect(() => validateBotCommand('sync-status --ads=all')).not.toThrow();
+    expect(() => validateBotCommand('sync-status --ads=12,13')).not.toThrow();
     expect(() => validateReplayCommand('sync-status --ads=all --verbose')).not.toThrow();
-    expect(() => validateReplayCommand('sync-status --ads=12,13')).not.toThrow();
-    expect(() => validateReplayCommand('sync-status --ads=new')).toThrow(ApiError);
-    expect(() => validateBotCommand('sync-status --ads=all')).toThrow(ApiError);
+    expect(() => validateBotCommand('sync-status --ads=new')).toThrow(ApiError);
   });
+
 
   it('lets an MFA retry replay delete --ads=online-all, never a schedule', () => {
     expect(() => validateReplayCommand('delete --ads=online-all --verbose')).not.toThrow();

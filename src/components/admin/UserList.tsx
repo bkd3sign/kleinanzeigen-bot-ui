@@ -1,7 +1,8 @@
 'use client';
 
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { api } from '@/lib/api/client';
+import { copyText } from '@/lib/clipboard';
 import { useAuth } from '@/hooks/useAuth';
 import { useSort } from '@/hooks/useSort';
 import { useAdminUsers } from '@/hooks/useAdminUsers';
@@ -65,8 +66,8 @@ export function UserList() {
       try {
         const result = await api.post<{ token: string }>(`/api/admin/users/${target.id}/reset`);
         const url = `${window.location.origin}/reset-password?token=${result.token}`;
-        await navigator.clipboard.writeText(url);
-        toast('success', 'Reset-Link kopiert');
+        if (await copyText(url)) toast('success', 'Reset-Link kopiert');
+        else toast('error', `Reset-Link konnte nicht kopiert werden – Link: ${url}`);
       } catch (err) {
         toast('error', (err as Error).message);
       }
@@ -145,6 +146,7 @@ function ActionMenu({
   onReset: (user: User) => void;
 }) {
   const [menuPos, setMenuPos] = useState<{ top: number; right: number } | null>(null);
+  const menuBtnRef = useRef<HTMLButtonElement>(null);
 
   const items: DropdownMenuItem[] = [
     {
@@ -169,6 +171,7 @@ function ActionMenu({
   return (
     <TableActions>
       <Button
+        ref={menuBtnRef}
         variant="ghost"
         size="iconSm"
         onClick={(e) => {
@@ -182,7 +185,7 @@ function ActionMenu({
         <UiIcon name="more" />
       </Button>
       {menuPos && (
-        <DropdownMenu items={items} pos={menuPos} onClose={() => setMenuPos(null)} />
+        <DropdownMenu items={items} pos={menuPos} anchorRef={menuBtnRef} onClose={() => setMenuPos(null)} />
       )}
     </TableActions>
   );

@@ -6,8 +6,9 @@ import { useRefreshOnJobFinish } from '@/hooks/useRefreshOnJobFinish';
 import { useAuth } from '@/hooks/useAuth';
 import { JobOutputModal } from './JobOutputModal';
 import { Badge, Button, CloseButton, IconTile, TextLink, UiIcon, showConfirm, useToast } from '@/components/ui';
-import type { IconTileTone } from '@/components/ui/IconTile/IconTile';
+import { pillSummary } from './jobSummary';
 import { jobStatusShortLabel } from '@/lib/bot/job-status';
+import { jobStatusVariant } from '@/lib/bot/job-status-variant';
 import { formatDayMonthTime } from '@/lib/format-date';
 import styles from './JobPill.module.scss';
 import { useGuiUpdateCheck } from '@/hooks/useGuiUpdateCheck';
@@ -84,12 +85,7 @@ export function JobPill() {
   }, [data?.jobs]);
 
   const running = useMemo(() => recentJobs.filter((j) => j.status === 'running').length, [recentJobs]);
-  const failed = useMemo(() => recentJobs.filter((j) => j.status === 'failed').length, [recentJobs]);
-  const withErrors = useMemo(() => recentJobs.filter((j) => j.status === 'completed_with_errors').length, [recentJobs]);
-  const mfaRequired = useMemo(() => recentJobs.filter((j) => j.status === 'mfa_required').length, [recentJobs]);
-  const loginRequired = useMemo(() => recentJobs.filter((j) => j.status === 'login_required').length, [recentJobs]);
-  const waitingForUser = useMemo(() => recentJobs.filter((j) => j.status === 'waiting_for_user').length, [recentJobs]);
-  const completed = useMemo(() => recentJobs.filter((j) => j.status === 'completed').length, [recentJobs]);
+  const { tone, text: pillText } = useMemo(() => pillSummary(recentJobs), [recentJobs]);
 
   // Check if pill should be hidden (all current jobs were dismissed)
   const newestJobId = recentJobs[0]?.job_id ?? null;
@@ -120,33 +116,8 @@ export function JobPill() {
     );
   }
 
-  // Status colour of the tile: running orange, user action or partial errors yellow, failed red, done green
-  const tone: IconTileTone = running > 0
-    ? 'accent'
-    : waitingForUser + mfaRequired + loginRequired > 0
-      ? 'warning'
-      : failed > 0
-        ? 'danger'
-        : withErrors > 0
-          ? 'warning'
-          : 'success';
   // Second line: the command of the job the title is about
   const subject = recentJobs.find((j) => (running > 0 ? j.status === 'running' : true));
-
-  // Pill text
-  const pillText = running > 0
-    ? `${running} Job${running > 1 ? 's' : ''} ${running > 1 ? 'laufen' : 'läuft'}`
-    : waitingForUser > 0
-      ? 'Anmeldung erforderlich'
-    : mfaRequired > 0
-      ? 'MFA erforderlich'
-      : loginRequired > 0
-        ? 'Login erforderlich'
-        : failed > 0
-          ? `${failed} fehlgeschlagen`
-          : withErrors > 0
-            ? `${withErrors} mit Fehlern`
-            : `${completed} abgeschlossen`;
 
   return (
     <>
@@ -176,17 +147,7 @@ export function JobPill() {
                   onClick={() => { setSelectedJobId(job.job_id); setExpanded(false); }}
                 >
                   <div className={styles.itemBadge}>
-                    <Badge
-                      variant={
-                        job.status === 'completed' ? 'success'
-                        : job.status === 'completed_with_errors' ? 'warning'
-                        : job.status === 'failed' ? 'danger'
-                        : job.status === 'mfa_required' ? 'warning'
-                        : job.status === 'login_required' ? 'warning'
-                        : job.status === 'running' ? 'running'
-                        : 'warning'
-                      }
-                    >
+                    <Badge variant={jobStatusVariant(job.status)}>
                       {jobStatusShortLabel(job.status, job.queue_position, job.retry_at)}
                     </Badge>
                   </div>

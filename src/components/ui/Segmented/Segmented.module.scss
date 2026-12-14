@@ -107,6 +107,21 @@
   background-color: var(--border-color);
 }
 
+/* SegmentedRow: separate pills, the first at the left and the last at the right; one under the other on phones */
+.row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+
+  @media (min-width: 561px) {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+  }
+}
+
 @media (max-width: 560px) {
   .track {
     width: 100%;

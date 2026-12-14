@@ -2,6 +2,7 @@ import { handleApiError } from '@/lib/api/error-handler';
 import { NextRequest, NextResponse } from 'next/server';
 import { getCurrentUser } from '@/lib/auth/middleware';
 import { getSyncState, syncLiveStatus } from '@/lib/stats/live-sync';
+import { reevaluateQuota } from '@/lib/publish-throttle/runtime';
 import fs from 'fs';
 import path from 'path';
 import { currentStats } from '@/lib/stats/current-stats';
@@ -14,7 +15,7 @@ export async function GET(request: NextRequest) {
 
     // Stale data starts a background refresh (the sync itself decides: interval, backoff, running job);
     // the answer below is the file as it is now, `syncing` tells the page to look again shortly.
-    syncLiveStatus(user.workspace).catch(() => {});
+    syncLiveStatus(user.workspace).then(() => reevaluateQuota(user.workspace)).catch(() => {});
 
     const filePath = path.join(user.workspace, '.ad-stats.json');
     if (!fs.existsSync(filePath)) {

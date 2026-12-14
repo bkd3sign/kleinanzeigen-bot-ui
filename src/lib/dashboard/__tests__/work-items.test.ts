@@ -59,6 +59,41 @@ describe('hintsFor', () => {
     expect(labels(ad({ price_type: 'GIVE_AWAY' }))).toEqual(['Zu verschenken']);
   });
 
+  describe('price over the Kleinanzeigen suggestion', () => {
+    const withSuggestion = (id: number, recommended: number, state = 'active'): StatsResponse => {
+      const base = stats(id, '30.12.2026', state);
+      base.ads[id].price_suggestion = { recommended, min: recommended - 10, max: recommended + 10, offers: 4, for_input: 'k', fetched_at: '2026-12-01T10:00:00Z' };
+      return base;
+    };
+
+    it('hints from +10 % with the price action and names the gap in the tooltip', () => {
+      const hints = hintsFor(ad({ id: 1, price: 118 }), withSuggestion(1, 100));
+      expect(hints).toHaveLength(1);
+      expect(hints[0]).toMatchObject({ label: 'Preis über Vorschlag', action: 'Preis', variant: 'warning' });
+      expect(hints[0].detail).toContain('+18 %');
+      expect(hints[0].detail).toContain('100 €');
+      expect(labels(ad({ id: 1, price: 110 }), withSuggestion(1, 100))).toEqual(['Preis über Vorschlag']);
+    });
+
+    it('stays quiet below +10 %, below the suggestion, without a suggestion and for ads that are not online', () => {
+      expect(labels(ad({ id: 1, price: 109 }), withSuggestion(1, 100))).toEqual([]);
+      expect(labels(ad({ id: 1, price: 70 }), withSuggestion(1, 100))).toEqual([]);
+      expect(labels(ad({ id: 1, price: 150 }), stats(1, '30.12.2026'))).toEqual([]);
+      expect(labels(ad({ price: 150 }), withSuggestion(1, 100))).toEqual([]);
+      expect(labels(ad({ id: 1, price: 150, is_orphaned: true }), withSuggestion(1, 100))).toEqual(['Verwaist']);
+    });
+
+    it('judges the reduced price of a running price reduction, not the list price', () => {
+      const reduced = ad({ id: 1, price: 200, price_reduction_count: 1, auto_price_reduction: { enabled: true, strategy: 'FIXED', amount: 80, min_price: 20 } });
+      expect(labels(reduced, withSuggestion(1, 130))).toEqual([]);
+    });
+
+    it('ranks after the minimum price and before give-aways', () => {
+      const both = ad({ id: 1, price: 50, price_reduction_count: 3, auto_price_reduction: { enabled: true, strategy: 'FIXED', amount: 20, min_price: 50 } });
+      expect(labels(both, withSuggestion(1, 30))).toEqual(['Preis am Minimum', 'Preis über Vorschlag']);
+    });
+  });
+
   it('orders the hints of one ad by urgency', () => {
     expect(labels(ad({ id: 6, is_orphaned: true, images: 0, active: false }))).toEqual(['Verwaist', 'Keine Bilder']);
   });

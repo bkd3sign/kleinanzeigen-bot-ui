@@ -79,6 +79,7 @@ async function typeInto(el: HTMLInputElement | HTMLTextAreaElement, value: strin
 beforeEach(async () => {
   Object.values(mocks.nav).forEach((fn) => fn.mockReset());
   Object.values(mocks.api).forEach((fn) => fn.mockReset());
+  mocks.api.post.mockResolvedValue({});
   mocks.showConfirm.mockReset();
   mocks.showConfirm.mockResolvedValue(true);
   mocks.updateAd.mockReset();

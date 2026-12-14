@@ -1,0 +1,173 @@
+@use '../../../../styles/mixins' as *;
+
+// Search field in the card head.
+.search {
+  width: 220px;
+  max-width: 100%;
+}
+
+// Below L: the search sits above the rows at full width, so the card head keeps the title readable.
+.searchBlock {
+  width: 100%;
+  margin-bottom: var(--space-3);
+}
+
+/* Column widths fit the 13px cells and the uppercase heads; the table scrolls inside its card below that */
+.table {
+  min-width: 1984px;
+  table-layout: fixed;
+}
+
+.colTitle  { width: auto; }
+.colStatus { width: 112px; }
+.colNum    { width: 124px; }
+.colDate   { width: 124px; }
+
+// Expanded history section
+.historyExpandRow {
+  background: var(--bg-tertiary);
+}
+
+.historyExpandCell {
+  padding: var(--space-2) 0 var(--space-3);
+}
+
+.historyScroll {
+  max-height: 240px;
+  overflow-y: auto;
+}
+
+.historyTitle {
+  margin: 0 0 var(--space-2);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-semibold);
+  color: var(--text-secondary);
+}
+
+.historyTable {
+  table-layout: fixed;
+  min-width: 1984px;
+}
+
+.noData {
+  color: var(--text-muted);
+  font-size: var(--font-size-xs);
+  padding: var(--space-3) 0;
+}
+
+// Five columns: the table sizes to its content instead of the fixed 900 px layout.
+.sizeM {
+  table-layout: auto;
+  min-width: max-content;
+}
+
+// Small size: one line per ad (status dot, title, views).
+.compactList {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.compactItem {
+  border-bottom: 1px solid var(--border-color);
+
+  &:last-child {
+    border-bottom: 0;
+  }
+}
+
+.compactRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2-5);
+  width: 100%;
+  padding: var(--space-2-5) 0;
+  font: inherit;
+  color: var(--text-primary);
+  text-align: left;
+  background: none;
+  border: 0;
+  cursor: pointer;
+
+  // Phones: list-row height (44px touch target)
+  @media (max-width: 560px) {
+    min-height: var(--touch-target);
+  }
+
+  &:focus-visible {
+    outline: none;
+    box-shadow: var(--shadow-accent);
+  }
+}
+
+.statusDot {
+  flex: 0 0 auto;
+  width: var(--dot-size-sm);
+  height: var(--dot-size-sm);
+  border-radius: var(--radius-circle);
+  background: var(--text-warning);
+
+  &[data-tone='success'] {
+    background: var(--text-success);
+  }
+
+  &[data-tone='muted'] {
+    background: var(--text-muted);
+  }
+
+  &[data-tone='danger'] {
+    background: var(--text-danger);
+  }
+}
+
+.compactTitle {
+  @include truncate;
+
+  flex: 1 1 auto;
+  min-width: 0;
+  font-weight: var(--font-semibold);
+}
+
+.compactHistory {
+  padding-bottom: var(--space-2);
+}
+
+// Figures beside the title: watchlist and messages come with an icon, the views stay a bare number in the small list.
+.compactMetric {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.compactMetricIcon {
+  width: var(--space-3);
+  height: var(--space-3);
+}
+
+// Large list: rows in two columns (one in a narrow cell); an opened row takes the full width for its history.
+.listTwoColumns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: var(--space-6);
+
+  @include cell-narrow(560px) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+// The opened row's background reaches a little past the list edge, so its text stays aligned with the other rows.
+.compactItemOpen {
+  margin-inline: calc(var(--space-2) * -1);
+  padding-inline: var(--space-2);
+  background: var(--bg-tertiary);
+  border-radius: var(--radius-md);
+}
+
+.compactItemSpan {
+  grid-column: 1 / -1;
+}

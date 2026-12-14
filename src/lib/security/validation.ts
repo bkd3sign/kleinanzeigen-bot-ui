@@ -11,6 +11,9 @@ const ALLOWED_BOT_COMMANDS = new Set([
   'extend',
   'update-check',
   'update-content-hash',
+  'diagnose',
+  'draft',
+  'sync-status',
 ]);
 
 // Commands the GUI itself queues; replaying a stored job (repeat, MFA retry) may use these.
@@ -34,6 +37,7 @@ const ADS_KEYWORDS_BY_COMMAND: Record<string, Set<string>> = {
   draft: new Set(['new']),
   update: new Set(['all', 'changed']),
   download: new Set(['all', 'new', 'drafts']),
+  'sync-status': ONLINE_ADS_KEYWORDS,
   extend: ONLINE_ADS_KEYWORDS,
   delete: ONLINE_ADS_KEYWORDS,
   reserve: ONLINE_ADS_KEYWORDS,

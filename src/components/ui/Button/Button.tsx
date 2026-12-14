@@ -12,6 +12,8 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: ButtonVariant;
   size?: ButtonSize;
   loading?: boolean;
+  /** Shows an attention dot after the label (not on `primary`, same colour); say what it means in `aria-label`/`title` */
+  marker?: boolean;
   children?: ReactNode;
 }
 
@@ -46,6 +48,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
       variant = 'default',
       size = 'md',
       loading = false,
+      marker = false,
       disabled,
       className,
       children,
@@ -70,6 +73,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
       >
         {loading && <span className={styles.spinner} aria-hidden="true" />}
         {children}
+        {marker && <span className={styles.marker} data-button-marker="" aria-hidden="true" />}
       </button>
     );
   },

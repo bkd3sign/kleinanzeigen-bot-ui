@@ -3,6 +3,9 @@ import { getUserFromToken } from '@/lib/auth/middleware';
 import { ApiError } from '@/lib/security/validation';
 import { ACCESS_COOKIE } from '@/lib/auth/cookies';
 
+// The only host ad images in conversations come from; the proxy contacts nothing else.
+const ALLOWED_IMAGE_HOSTS: readonly string[] = ['img.kleinanzeigen.de'];
+
 const RASTER_TYPES = new Set(['image/jpeg', 'image/png', 'image/gif', 'image/webp', 'image/avif']);
 
 /** Transparent 1×1 PNG instead of an error, so expired or deleted ad images (common in old conversations) leave no console noise. */
@@ -26,14 +29,17 @@ export async function GET(request: NextRequest) {
     const { searchParams } = new URL(request.url);
     const imageUrl = searchParams.get('url');
 
-    // Strict hostname check to prevent open proxy abuse
-    let validHost = false;
+    // Strict check: https, default port and a listed host. The fetch URL is rebuilt from the listed host plus
+    // path and query, so a request cannot choose where the server connects.
+    let target: string | null = null;
     try {
       const parsed = new URL(imageUrl!);
-      validHost = parsed.protocol === 'https:'
-        && (parsed.hostname.endsWith('.kleinanzeigen.de') || parsed.hostname === 'kleinanzeigen.de');
+      const host = ALLOWED_IMAGE_HOSTS.find((h) => h === parsed.hostname);
+      if (host && parsed.protocol === 'https:' && parsed.port === '') {
+        target = `https://${host}${parsed.pathname}${parsed.search}`;
+      }
     } catch { /* invalid URL */ }
-    if (!imageUrl || !validHost) {
+    if (!target) {
       return new NextResponse(null, { status: 400 });
     }
 
@@ -51,7 +57,7 @@ export async function GET(request: NextRequest) {
     getUserFromToken(jwtToken);
 
     // Never follow redirects: a redirect could leave the allowed host (SSRF). A 3xx is not ok → placeholder.
-    const response = await fetch(imageUrl, {
+    const response = await fetch(target, {
       headers: { 'User-Agent': 'Mozilla/5.0' },
       redirect: 'manual',
       signal: AbortSignal.timeout(10_000),

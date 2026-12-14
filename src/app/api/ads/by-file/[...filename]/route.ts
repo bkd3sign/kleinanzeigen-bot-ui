@@ -24,6 +24,7 @@ import { loadReservedIds } from '@/lib/stats/stats-fetcher';
 import { updateShippingReview } from '@/lib/ads/shipping-review';
 import { missingRequiredPrice } from '@/lib/ads/pricing';
 import { readJsonBody } from '@/lib/api/request-body';
+import { removeFromQueue } from '@/lib/publish-throttle/store';
 
 interface RouteContext {
   params: Promise<{ filename: string[] }>;
@@ -187,6 +188,7 @@ export async function DELETE(request: NextRequest, context: RouteContext) {
       await unlink(match);
     }
     await unlink(resolvedPath);
+    removeFromQueue(user.workspace, [toNFC(path.relative(user.workspace, resolvedPath))]);
 
     // Remove the per-ad folder only once it is empty — template-agnostic (honors
     // any folder_name_template), never deletes unrecognized files or the ads root.

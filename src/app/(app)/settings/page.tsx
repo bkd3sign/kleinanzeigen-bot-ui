@@ -14,6 +14,8 @@ import { CarrierCard } from '@/components/shared/CarrierCard';
 import { ShippingSizeCards } from '@/components/shared/ShippingSizeCards';
 import { SHIPPING_SIZES } from '@/lib/shipping';
 import type { AiModelOption } from '@/app/api/system/ai-models/route';
+import { PublishLimitSection, type PublishLimitMeta, type StoredPublishLimit } from '@/components/settings/PublishLimitSection';
+import { settingsSavedText } from '@/lib/publish-queue-text';
 import styles from '@/styles/settingsForm.module.scss';
 
 const MASKED_KEY = '••••••••';
@@ -26,6 +28,8 @@ interface ConfigData {
   diagnostics?: Record<string, unknown>;
   browser?: Record<string, unknown>;
   timeouts?: Record<string, unknown>;
+  publish_limit?: StoredPublishLimit;
+  publish_limit_meta?: PublishLimitMeta;
 }
 
 const PATH_RENAMING_OPTIONS = [
@@ -59,7 +63,7 @@ const TIMEOUT_FACTOR_OPTIONS = [
   { value: '5', label: '5× – nur bei anhaltenden Zeitüberschreitungen' },
 ];
 
-const SETTINGS_SECTIONS = ['publishing', 'deleting', 'download', 'ai', 'browser', 'diagnostics'] as const;
+const SETTINGS_SECTIONS = ['publishing', 'publish_limit', 'deleting', 'download', 'ai', 'browser', 'diagnostics'] as const;
 
 const BROWSER_MODE_LABELS: Record<'auto' | 'headless' | 'visible', string> = {
   auto: 'Auto',
@@ -141,6 +145,10 @@ export default function SettingsPage() {
   // Timeouts — raw object preserves the bot's per-step timeouts on write; we only own `multiplier`.
   const [timeoutsConfig, setTimeoutsConfig] = useState<Record<string, unknown>>({});
   const [timeoutFactor, setTimeoutFactor] = useState('1');
+
+  // Publish limit — null while the server did not deliver it; `meta` carries read-only server facts.
+  const [publishLimit, setPublishLimit] = useState<StoredPublishLimit | null>(null);
+  const [publishLimitMeta, setPublishLimitMeta] = useState<PublishLimitMeta | null>(null);
   // A hand-edited factor outside the list (e.g. 2.5) stays selectable.
   const timeoutFactorOptions = useMemo(() => (
     TIMEOUT_FACTOR_OPTIONS.some((o) => o.value === timeoutFactor)
@@ -218,6 +226,11 @@ export default function SettingsPage() {
         setCapturePublish(!!captureOn.publish);
         setCaptureLogCopy(!!diagnostics.capture_log_copy);
         setTimingCollection(!!diagnostics.timing_collection);
+
+        if (data.publish_limit && data.publish_limit_meta) {
+          setPublishLimit(data.publish_limit);
+          setPublishLimitMeta(data.publish_limit_meta);
+        }
       })
       .catch(() => {})
       .finally(() => setLoading(false));
@@ -226,7 +239,7 @@ export default function SettingsPage() {
   const handleSave = useCallback(async () => {
     setSaving(true);
     try {
-      await api.put('/api/system/config', {
+      const result: { started?: number } = await api.put('/api/system/config', {
         deleting: { after_delete: afterDelete },
         publishing: {
           ...publishingConfig,
@@ -274,14 +287,15 @@ export default function SettingsPage() {
         // survive a round-trip through the settings form.
         browser: { ...browserConfig, mode: browserMode },
         timeouts: { ...timeoutsConfig, multiplier: Number(timeoutFactor) },
+        ...(publishLimit ? { publish_limit: publishLimit } : {}),
       });
-      toast('success', 'Einstellungen gespeichert');
+      toast('success', settingsSavedText(result.started));
     } catch (err) {
       toast('error', (err as Error).message);
     } finally {
       setSaving(false);
     }
-  }, [afterDelete, publishingConfig, pathRenaming, deleteOldAds, deleteOldAdsByTitle, packageSelection, downloadConfig, folderTemplate, adFileTemplate, renameExisting, includeAllShipping, excludedShipping, preserveLocal, folderMaxLength, aiConfig, aiApiKey, aiModel, aiModelVision, aiPrompt, aiPromptVision, diagnosticsConfig, captureLoginDetection, capturePublish, captureLogCopy, timingCollection, browserConfig, browserMode, timeoutsConfig, timeoutFactor, toast]);
+  }, [afterDelete, publishingConfig, pathRenaming, deleteOldAds, deleteOldAdsByTitle, packageSelection, downloadConfig, folderTemplate, adFileTemplate, renameExisting, includeAllShipping, excludedShipping, preserveLocal, folderMaxLength, aiConfig, aiApiKey, aiModel, aiModelVision, aiPrompt, aiPromptVision, diagnosticsConfig, captureLoginDetection, capturePublish, captureLogCopy, timingCollection, browserConfig, browserMode, timeoutsConfig, timeoutFactor, publishLimit, toast]);
 
   if (!isAdmin) {
     return <NoAccessState message="Diese Einstellungen gelten für alle Workspaces und sind nur für Administratoren zugänglich." />;
@@ -329,6 +343,16 @@ export default function SettingsPage() {
             onChange={(e) => setPackageSelection(e.target.value)}
           />
         </Section>
+
+        {publishLimit && publishLimitMeta && (
+          <PublishLimitSection
+            value={publishLimit}
+            onChange={setPublishLimit}
+            meta={publishLimitMeta}
+            open={sections.isOpen('publish_limit')}
+            onToggle={() => sections.toggle('publish_limit')}
+          />
+        )}
 
         <Section icon="trash" title="Löschen" desc="Verhalten nach dem Löschen einer Anzeige per delete-Befehl." meta={AFTER_DELETE_OPTIONS.find((o) => o.value === afterDelete)?.label} open={sections.isOpen('deleting')} onToggle={() => sections.toggle('deleting')}>
           <Select

@@ -4,7 +4,7 @@
 
 import type { Catalog } from '@/types/catalog';
 import type { StatsQuota } from '@/types/stats';
-import { CONSUMER_GOODS_BUCKET, getInsertionFee, quotaBucketOf } from '@/lib/ads/insertion-fee';
+import { CONSUMER_GOODS_BUCKET, GENERAL_QUOTA, GENERAL_QUOTA_BUCKETS, getInsertionFee, quotaBucketOf } from '@/lib/ads/insertion-fee';
 
 export type QuotaStage = 'ok' | 'hint' | 'warn' | 'full';
 
@@ -54,6 +54,9 @@ export function bucketLabel(bucket: string): string {
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
+/** One account bucket inside the summed general view: its label and its count of new ads. */
+export interface QuotaPart { bucket: string; label: string; used: number }
+
 export interface QuotaBucketView {
   bucket: string;
   label: string;
@@ -72,18 +75,49 @@ export interface QuotaBucketView {
   freeOf?: number | null;
   /** Muted explanation under the row (combined vehicle count); absent otherwise. */
   note?: string | null;
+  /** The buckets summed into `used` when more than one has new ads (goods 96 + vehicle parts 4); absent otherwise. */
+  parts?: QuotaPart[];
 }
 
-/** Row text of a bucket without a bar: „Fahrzeugzubehör 3“, „Autos 1 von 2 kostenlos“. */
-export function bucketRowText(b: Pick<QuotaBucketView, 'label' | 'used' | 'freeOf'>): string {
-  if (b.freeOf == null) return `${b.label} ${b.used}`;
-  return b.used <= b.freeOf ? `${b.label} ${b.used} von ${b.freeOf} kostenlos` : `${b.label} ${b.used} (${b.freeOf} kostenlos)`;
+/** The figure of a bucket row without its label: the plain count, or the count against the number of free ads of that bucket. */
+export function bucketFigureText(b: Pick<QuotaBucketView, 'used' | 'freeOf'>): string {
+  if (b.freeOf == null) return `${b.used}`;
+  return b.used <= b.freeOf ? `${b.used} von ${b.freeOf} kostenlos` : `${b.used} (${b.freeOf} kostenlos)`;
+}
+
+/** Row text of a bucket without a bar: its label followed by the figure. */
+export const bucketRowText = (b: Pick<QuotaBucketView, 'label' | 'used' | 'freeOf'>): string => `${b.label} ${bucketFigureText(b)}`;
+
+/** The split of a summed count as one line (each part's label and count, joined by a plus sign); null for a single bucket. */
+export const partsText = (parts: QuotaPart[] | null | undefined): string | null =>
+  parts && parts.length > 1 ? parts.map((p) => `${p.label} ${p.used}`).join(' + ') : null;
+
+/** One label for several buckets: commas, the last joined with an ampersand. */
+function joinLabels(labels: string[]): string {
+  return labels.length <= 1 ? labels.join('') : `${labels.slice(0, -1).join(', ')} & ${labels[labels.length - 1]}`;
+}
+
+/** The shared general limit's usage: the sum of every `GENERAL_QUOTA_BUCKETS` entry, named after the ones with new ads. */
+export interface GeneralUsage { used: number; label: string; parts: QuotaPart[] }
+
+/** Goods first, then Kleinanzeigen's own order (Array.sort is stable). */
+const goodsFirst = (a: { bucket: string }, b: { bucket: string }): number =>
+  Number(b.bucket === CONSUMER_GOODS_BUCKET) - Number(a.bucket === CONSUMER_GOODS_BUCKET);
+
+/** Usage of the shared general limit from the last sync; null when the sync reported none of its buckets. */
+export function generalUsage(quota: StatsQuota | undefined): GeneralUsage | null {
+  const buckets = (quota?.buckets ?? []).filter((b) => GENERAL_QUOTA_BUCKETS.has(b.bucket)).sort(goodsFirst);
+  if (buckets.length === 0) return null;
+  // Named after the buckets with new ads; goods always (it names the limit), or the first bucket when none has any.
+  const named = buckets.filter((b) => b.newAds > 0 || b.bucket === CONSUMER_GOODS_BUCKET);
+  const parts = (named.length > 0 ? named : buckets.slice(0, 1)).map((b) => ({ bucket: b.bucket, label: bucketLabel(b.bucket), used: b.newAds }));
+  return { used: buckets.reduce((sum, b) => sum + b.newAds, 0), label: joinLabels(parts.map((p) => p.label)), parts };
 }
 
 export interface QuotaView {
-  /** Waren first, then in Kleinanzeigen's own order. */
+  /** The summed general view first (when reported), then the other buckets in Kleinanzeigen's own order. */
   buckets: QuotaBucketView[];
-  /** The bucket with a limit, if any (today only `CONSUMER_GOODS`). */
+  /** The view with a limit, if any (today only the summed `GENERAL_QUOTA`). */
   limited: QuotaBucketView | null;
   fetchedAt: string;
 }
@@ -114,28 +148,43 @@ export function consumerGoodsLimit(catalog: Catalog): Limit | null {
 /** Bucket views of the last sync; null when the sync carried no quota (nothing to show then). */
 export function buildQuotaView(quota: StatsQuota | undefined, catalog: Catalog | null): QuotaView | null {
   if (!quota || quota.buckets.length === 0) return null;
-  const general = catalog ? consumerGoodsLimit(catalog) : null;
+  const limit = catalog ? consumerGoodsLimit(catalog) : null;
   const carsReported = quota.buckets.some((b) => b.bucket === CARS_BUCKET);
-  // Buckets with no usage are not shown (only Waren, which carries the limit, always is).
-  const shown = quota.buckets.filter((b) => b.newAds > 0 || b.bucket === CONSUMER_GOODS_BUCKET);
-  if (shown.length === 0) return null;
-  const buckets = shown.map((b): QuotaBucketView => {
-    const limited = b.bucket === CONSUMER_GOODS_BUCKET && general !== null;
-    return {
+  const buckets: QuotaBucketView[] = [];
+  // The general buckets count against one limit: one view with their sum, shown even at 0 (it carries the limit).
+  const general = generalUsage(quota);
+  if (general) {
+    buckets.push({
+      bucket: GENERAL_QUOTA,
+      label: general.label,
+      used: general.used,
+      limit: limit?.limit ?? null,
+      price: limit?.price ?? null,
+      stage: limit ? quotaStage(general.used, limit.limit) : 'ok',
+      free: limit ? Math.max(0, limit.limit - general.used) : null,
+      approximate: limit !== null,
+      freeOf: null,
+      note: null,
+      parts: general.parts.length > 1 ? general.parts : undefined,
+    });
+  }
+  // Every other bucket is a plain count, shown only with usage.
+  for (const b of quota.buckets) {
+    if (GENERAL_QUOTA_BUCKETS.has(b.bucket) || b.newAds === 0) continue;
+    buckets.push({
       bucket: b.bucket,
       label: bucketLabel(b.bucket),
       used: b.newAds,
-      limit: limited ? general.limit : null,
-      price: limited ? general.price : null,
-      stage: limited ? quotaStage(b.newAds, general.limit) : 'ok',
-      free: limited ? Math.max(0, general.limit - b.newAds) : null,
-      approximate: limited,
+      limit: null,
+      price: null,
+      stage: 'ok',
+      free: null,
+      approximate: false,
       freeOf: b.bucket === CARS_BUCKET ? CARS_FREE_NEW : null,
       note: (b.bucket === 'MOTORS' || b.bucket === 'MOTORS_PLUS_CARS') && !carsReported ? VEHICLES_NOTE : null,
-    };
-  });
-  // Waren first, then in Kleinanzeigen's own order (Array.sort is stable).
-  buckets.sort((a, b) => Number(b.bucket === CONSUMER_GOODS_BUCKET) - Number(a.bucket === CONSUMER_GOODS_BUCKET));
+    });
+  }
+  if (buckets.length === 0) return null;
   return { buckets, limited: buckets.find((b) => b.limit !== null) ?? null, fetchedAt: quota.fetched_at };
 }
 
@@ -145,10 +194,11 @@ export function quotaForCategory(view: QuotaView | null, catalog: Catalog | null
   return countsAgainstQuota(catalog, category) ? view.limited : null;
 }
 
-/** True when a new ad in this category counts against the limited `CONSUMER_GOODS` bucket (same rule as the server's `splitByBucket`). */
+/** True when a new ad in this category counts against the shared general limit (same rule as the server's `splitByBucket`). */
 export function countsAgainstQuota(catalog: Catalog, category: string | null | undefined): boolean {
   if (typeof category !== 'string' || !category) return false;
-  if (quotaBucketOf(catalog, category) !== CONSUMER_GOODS_BUCKET) return false;
+  const bucket = quotaBucketOf(catalog, category);
+  if (bucket === null || !GENERAL_QUOTA_BUCKETS.has(bucket)) return false;
   const fee = getInsertionFee(catalog, category);
   return !!fee && fee.newAdsQuota >= 0;
 }
@@ -164,12 +214,16 @@ export interface QuotaDialogPlan {
   price: string | null;
   /** When the used count was synced (ISO), for „Stand vor N Min“. */
   fetchedAt: string | null;
+  /** The split of `used` when it sums several buckets (`partsText`); null otherwise. */
+  parts: string | null;
   /** Ad files of a partial publish (the free number of counted ads first, uncounted ads kept); null = not possible. */
   partialFiles: string[] | null;
   /** The form already saved the ad: „Als Entwurf speichern“ is offered at 100 %. */
   offerDraft: boolean;
-  /** A run of `ads=new` publishes every new ad of the workspace: how many „Trotzdem versuchen“ starts; null for other runs. */
+  /** A run of `ads=new` publishes every new ad of the workspace: how many queue-the-rest takes in; null for other runs. */
   startsAll: number | null;
+  /** `false` while the publish protection is off: the dialog says „Trotzdem versuchen“ (the ads are posted anyway) instead of „Rest einreihen“. */
+  queueRest?: false;
 }
 
 export type QuotaDialogKind = 'fits' | 'crossing' | 'full';

@@ -78,6 +78,16 @@ describe('publishWithQuota', () => {
     expect(calls.posts).toEqual([]);
   });
 
+  // Kleinanzeigen asked for payment at 96 goods + 4 vehicle parts: the pre-check uses the sum, not the goods alone.
+  it('stops before the request at 96 goods + 4 vehicle parts, with the split in the plan', async () => {
+    const { d, calls } = deps({ getStats: vi.fn(async () => ({ ...stats(96), quota: { fetched_at: minutesAgo(1), buckets: [
+      { bucket: 'CONSUMER_GOODS', newAds: 96, liveAds: null }, { bucket: 'VEHICLE_PARTS', newAds: 4, liveAds: null },
+    ] } })) });
+    expect(await publishWithQuota({ ads: 'new', body: { ads: 'new' } }, d)).toEqual({ status: 'cancelled' });
+    expect(calls.plans[0]).toMatchObject({ label: 'Waren & Fahrzeugzubehör', used: 100, free: 0, parts: 'Waren 96 + Fahrzeugzubehör 4' });
+    expect(calls.posts).toEqual([]);
+  });
+
   it('does not ask for ads of other buckets, even at 100 %', async () => {
     const { d, calls } = deps({ used: 100, ads: [ad('ads/c/ad_c.yaml', CARS)] });
     await publishWithQuota({ ads: 'new', body: { ads: 'new' } }, d);
@@ -100,11 +110,36 @@ describe('publishWithQuota', () => {
     expect(calls.posts).toEqual([{ ads: 'new', verbose: true, files: ['ads/1.yaml', 'ads/2.yaml', 'ads/3.yaml', 'ads/4.yaml'] }]);
   });
 
-  it('„Trotzdem alle“ sends ignore_quota', async () => {
+  it('the choice to queue every ad beyond the free slots sends ignore_quota', async () => {
     const ads = Array.from({ length: 5 }, (_, i) => ad(`ads/${i}.yaml`, GENERAL));
     const { d, calls } = deps({ used: 97, ads, choice: 'all' });
     await publishWithQuota({ ads: 'new', body: { ads: 'new' } }, d);
     expect(calls.posts).toEqual([{ ads: 'new', ignore_quota: true }]);
+  });
+
+  describe('while the publish protection is off', () => {
+    it('marks the plan before the request and after the 409, so the dialog says „Trotzdem versuchen“; the choice still sends ignore_quota', async () => {
+      const ads = Array.from({ length: 5 }, (_, i) => ad(`ads/${i}.yaml`, GENERAL));
+      const protectionOn = vi.fn(async () => false);
+      const before = deps({ used: 97, ads, choice: 'all', protectionOn });
+      await publishWithQuota({ ads: 'new', body: { ads: 'new' } }, before.d);
+      expect(before.calls.plans[0]).toMatchObject({ queueRest: false });
+      expect(before.calls.posts).toEqual([{ ads: 'new', ignore_quota: true }]);
+
+      const post = vi.fn().mockRejectedValueOnce(quotaFull({ used: 100, free: 0, requested: 2 })).mockResolvedValueOnce(job);
+      const after = deps({ used: 10, choice: 'all', post, protectionOn });
+      await publishWithQuota({ ads: 'new', body: { ads: 'new' } }, after.d);
+      expect(after.calls.plans[0]).toMatchObject({ queueRest: false });
+    });
+
+    it('leaves the plan unmarked when the switch is on or cannot be read', async () => {
+      const ads = Array.from({ length: 5 }, (_, i) => ad(`ads/${i}.yaml`, GENERAL));
+      for (const protectionOn of [vi.fn(async () => true), vi.fn(async () => { throw new Error('offline'); }), undefined]) {
+        const { d, calls } = deps({ used: 97, ads, choice: 'cancel', protectionOn });
+        await publishWithQuota({ ads: 'new', body: { ads: 'new' } }, d);
+        expect(calls.plans[0].queueRest).toBeUndefined();
+      }
+    });
   });
 
   it('offers no partial publish for a republication by id', async () => {
@@ -150,7 +185,7 @@ describe('publishWithQuota', () => {
   });
 
   describe('409 quota_full from the route', () => {
-    it('opens the dialog with the numbers of the server and retries with ignore_quota on „Trotzdem versuchen“', async () => {
+    it('opens the dialog with the numbers of the server and retries with ignore_quota on „Rest einreihen“', async () => {
       const post = vi.fn()
         .mockRejectedValueOnce(quotaFull({ used: 100, free: 0, requested: 2 }))
         .mockResolvedValueOnce(job);
@@ -189,6 +224,27 @@ describe('publishWithQuota', () => {
       await expect(publishWithQuota({ ads: 'new', body: { ads: 'new' } }, d)).rejects.toThrow('Job läuft bereits');
       expect(d.ask).not.toHaveBeenCalled();
     });
+
+    // The synced 66 + 4 stay below 80 % (no dialog before the request); the server then answers with a run that crosses the limit.
+    const splitStats = vi.fn(async () => ({ ...stats(66), quota: { fetched_at: minutesAgo(1), buckets: [
+      { bucket: 'CONSUMER_GOODS', newAds: 66, liveAds: null }, { bucket: 'VEHICLE_PARTS', newAds: 4, liveAds: null },
+    ] } }));
+
+    it('takes the name of the summed buckets from the server and adds the split when the synced parts add up', async () => {
+      const post = vi.fn().mockRejectedValue(new ApiError(409, 'HTTP 409', {
+        error: 'quota_full', bucket: 'GENERAL', label: 'Waren & Fahrzeugzubehör', used: 70, limit: 100, free: 30, requested: 31,
+      }));
+      const { d, calls } = deps({ post, getStats: splitStats });
+      await publishWithQuota({ ads: 'new', body: { ads: 'new' } }, d);
+      expect(calls.plans[0]).toMatchObject({ label: 'Waren & Fahrzeugzubehör', used: 70, parts: 'Waren 66 + Fahrzeugzubehör 4' });
+    });
+
+    it('leaves the split out when the server also counts queued jobs', async () => {
+      const post = vi.fn().mockRejectedValue(quotaFull({ used: 71, free: 29, requested: 31 }));
+      const { d, calls } = deps({ post, getStats: splitStats });
+      await publishWithQuota({ ads: 'new', body: { ads: 'new' } }, d);
+      expect(calls.plans[0].parts).toBeNull();
+    });
   });
 
   it('still posts when the friendly layer fails (the server stays the enforcement)', async () => {
@@ -198,7 +254,7 @@ describe('publishWithQuota', () => {
   });
 });
 
-describe('how many ads „Trotzdem versuchen“ starts (startsAll)', () => {
+describe('how many ads „Rest einreihen“ takes in (startsAll)', () => {
   const drafts = [ad('ads/1.yaml', GENERAL), ad('ads/2.yaml', GENERAL), ad('ads/3.yaml', CARS)];
 
   it('counts every new ad of an `ads=new` run, also those of other buckets (pre-check)', async () => {
@@ -229,7 +285,7 @@ describe('repeatWithQuota', () => {
     expect(postRepeat).toHaveBeenCalledWith('old', {});
   });
 
-  it('asks on 409 and repeats with ignore_quota on „Trotzdem versuchen“; never offers partial or draft', async () => {
+  it('asks on 409 and repeats with ignore_quota on „Rest einreihen“; never offers partial or draft', async () => {
     const postRepeat = vi.fn().mockRejectedValueOnce(quotaFull({ requested: 3 })).mockResolvedValueOnce(job);
     const { d, calls } = deps({ choice: 'all' });
     expect(await repeatWithQuota('old', { ...d, postRepeat, getJob: noJob })).toBe(job);
@@ -291,7 +347,7 @@ describe('repeatWithQuota pre-check', () => {
   const many = Array.from({ length: 8 }, (_, i) => ad(`ads/${i}.yaml`, GENERAL));
   const getJob = async () => ({ command: 'publish --ads=new', files: undefined, ignore_quota: undefined }) as unknown as Job;
 
-  it('asks before the request at ≥ 80 % and repeats with ignore_quota only on „Trotzdem versuchen“', async () => {
+  it('asks before the request at ≥ 80 % and repeats with ignore_quota only on „Rest einreihen“', async () => {
     const postRepeat = vi.fn().mockResolvedValue(job);
     const { d, calls } = deps({ used: 97, ads: many, choice: 'all' });
     expect(await repeatWithQuota('old', { ...d, postRepeat, getJob })).toBe(job);
@@ -372,6 +428,13 @@ describe('fee dialog before the request', () => {
     const { d, calls } = deps({ ...withCar, feeChoice: 'partial' });
     expect(await publishWithQuota({ ads: 'new', body: { ads: 'new', verbose: true } }, d)).toEqual({ status: 'started', job });
     expect(calls.posts).toEqual([{ ads: 'new', verbose: true, files: [free1.file, free2.file], force: undefined }]);
+  });
+
+  it('resolves `queued` when the route started no job but queued the ads', async () => {
+    const { d } = deps({ ...withCar, feeChoice: 'partial' });
+    const queue = { queued: 3, next_start_at: '2026-12-13T12:00:00.000Z', rejected: [], already_queued: 0 };
+    d.post = vi.fn().mockResolvedValue(queue);
+    expect(await publishWithQuota({ ads: 'new', body: { ads: 'new' } }, d)).toEqual({ status: 'queued', queue });
   });
 
   it('runs the quota check on the free rest only', async () => {

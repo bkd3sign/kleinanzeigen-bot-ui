@@ -180,13 +180,11 @@ button.headerHamburger {
   }
 }
 
-/* Phones with the tab bar: create, the main sections and messages live in the bar, not twice in the menu; the theme
-   switch and reload are rows of the profile menu there */
+/* Phones: create, the main sections and messages live in the tab bar / profile menu, not twice in the header menu */
 @media (max-width: 560px) {
   :global(html[data-tabbar='true']) .headerCreateAd,
   :global(html[data-tabbar='true']) .navSegmented,
-  :global(html[data-tabbar='true']) .headerTheme,
-  :global(html[data-tabbar='true']) .headerReload {
+  :global(html[data-tabbar='true']) .headerTheme {
     display: none;
   }
 }
@@ -216,7 +214,8 @@ button.headerHamburger {
   text-decoration: none;
 }
 
-/* Reload: only in the installed app (a standalone window has no browser reload button) */
+/* Reload: only in the installed app above phone width (a standalone window has no browser reload button);
+   on phones the profile menu's „Betrieb“ row is the one reload */
 .headerReload {
   display: none;
 
@@ -224,7 +223,7 @@ button.headerHamburger {
     display: flex;
   }
 
-  /* Touch: the box stays like the neighbouring buttons; only the tap area grows to 44px (hamburger mode keeps its full-width row) */
+  /* Touch: the box stays like the neighbouring buttons; only the tap area grows to 44px */
   @media (pointer: coarse) and (min-width: 561px) {
     position: relative;
 
@@ -236,7 +235,7 @@ button.headerHamburger {
   }
 
   @media (max-width: 560px) {
-    justify-content: flex-start;
+    display: none;
   }
 }
 

@@ -20,10 +20,12 @@ import {
 } from '@/lib/pwa/push-device';
 import {
   DEFAULT_PUSH_PREFS,
+  DEFAULT_QUOTA_WARN,
   DEFAULT_QUIET_HOURS,
   type BadgeSources,
   type PushType,
   type QuietHours,
+  type QuotaWarn,
 } from '@/lib/push/types';
 
 export type PushState = 'unsupported' | 'insecure' | 'disabled' | 'denied' | 'off' | 'on';
@@ -44,12 +46,14 @@ export interface PushSubscriptionApi {
   prefs: Record<PushType, boolean>;
   quiet: QuietHours;
   badge: BadgeSources;
+  quotaWarn: QuotaWarn;
   devices: PushDevice[];
   enable: () => Promise<void>;
   disable: () => Promise<void>;
   setPref: (type: PushType, on: boolean) => Promise<void>;
   setQuiet: (quiet: QuietHours) => Promise<void>;
   setBadge: (badge: BadgeSources) => Promise<void>;
+  setQuotaWarn: (share: QuotaWarn) => Promise<void>;
   sendTest: () => Promise<void>;
   removeDevice: (endpoint: string) => Promise<void>;
 }
@@ -66,6 +70,7 @@ export function usePushSubscription(): PushSubscriptionApi {
   const [prefs, setPrefs] = useState<Record<PushType, boolean>>({ ...DEFAULT_PUSH_PREFS });
   const [quiet, setQuietState] = useState<QuietHours>(defaultQuiet);
   const [badge, setBadgeState] = useState<BadgeSources>(readBadgeSources);
+  const [quotaWarn, setQuotaWarnState] = useState<QuotaWarn>(DEFAULT_QUOTA_WARN);
   const [devices, setDevices] = useState<PushDevice[]>([]);
   const endpointRef = useRef<string | null>(null);
   const mounted = useRef(true);
@@ -86,6 +91,7 @@ export function usePushSubscription(): PushSubscriptionApi {
       setPrefs({ ...DEFAULT_PUSH_PREFS, ...mine.prefs });
       setQuietState(mine.quiet);
       setBadgeState(mine.badge);
+      setQuotaWarnState(mine.quota_warn ?? DEFAULT_QUOTA_WARN);
       // The app icon follows this device's choice, also when push is switched off later.
       writeBadgeSources(mine.badge);
     }
@@ -221,6 +227,17 @@ export function usePushSubscription(): PushSubscriptionApi {
     }
   }, [badge, patch]);
 
+  const setQuotaWarn = useCallback(async (next: QuotaWarn) => {
+    const before = quotaWarn;
+    setQuotaWarnState(next);
+    try {
+      await patch({ quota_warn: next });
+    } catch (error) {
+      setQuotaWarnState(before);
+      throw error;
+    }
+  }, [quotaWarn, patch]);
+
   const sendTest = useCallback(async () => {
     const endpoint = endpointRef.current;
     if (!endpoint) throw new Error('Benachrichtigungen sind auf diesem Gerät nicht eingeschaltet');
@@ -249,5 +266,5 @@ export function usePushSubscription(): PushSubscriptionApi {
     await reload();
   }, [disable, reload]);
 
-  return { ready, state, multiUser, prefs, quiet, badge, devices, enable, disable, setPref, setQuiet, setBadge, sendTest, removeDevice };
+  return { ready, state, multiUser, prefs, quiet, badge, quotaWarn, devices, enable, disable, setPref, setQuiet, setBadge, setQuotaWarn, sendTest, removeDevice };
 }

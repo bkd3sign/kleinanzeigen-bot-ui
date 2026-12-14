@@ -9,8 +9,8 @@ import {
 
 /**
  * Ads that cost money on Kleinanzeigen (publish, extend): the bot cannot pay, so the user decides before the run starts.
- * Buttons in the quota dialog's order: with a partial run like its „crossing“ dialog (Abbrechen · Trotzdem alle ·
- * „N … veröffentlichen“), without one like its „full“ dialog („Trotzdem versuchen“ left, then Abbrechen / Entwurf).
+ * Buttons in the quota dialog's order, cancel first: with a partial run like its crossing dialog (cancel, all anyway, the partial
+ * run), without one like its full dialog (cancel, try anyway, the draft save when offered).
  */
 export function FeePublishModal({ plan, onChoose }: { plan: FeeDialogPlan; onChoose: (choice: FeeChoice) => void }) {
   const { title, message, partialLabel, showRows } = feeCopyOf(plan);
@@ -25,8 +25,8 @@ export function FeePublishModal({ plan, onChoose }: { plan: FeeDialogPlan; onCho
     </>
   ) : (
     <>
-      <Button variant="outline" size="sm" onClick={() => onChoose('all')}>Trotzdem versuchen</Button>
-      <Button variant={plan.offerDraft ? 'outline' : 'primary'} size="sm" onClick={cancel}>Abbrechen</Button>
+      <Button variant="outline" size="sm" onClick={cancel}>Abbrechen</Button>
+      <Button variant={plan.offerDraft ? 'outline' : 'primary'} size="sm" onClick={() => onChoose('all')}>Trotzdem versuchen</Button>
       {plan.offerDraft && <Button variant="primary" size="sm" onClick={() => onChoose('draft')}>Als Entwurf speichern</Button>}
     </>
   );
@@ -43,14 +43,14 @@ export function FeePublishModal({ plan, onChoose }: { plan: FeeDialogPlan; onCho
       footer={footer}
     >
       <ModalStack>
-      <ModalText>{message}</ModalText>
-      {showRows && (
-        <ModalList>
-          {plan.rows.map((row) => (
-            <ModalListItem key={row.file} title={row.title} text={row.text} value={row.price} />
-          ))}
-        </ModalList>
-      )}
+        <ModalText>{message}</ModalText>
+        {showRows && (
+          <ModalList>
+            {plan.rows.map((row) => (
+              <ModalListItem key={row.file} title={row.title} text={row.text} value={row.price} />
+            ))}
+          </ModalList>
+        )}
       </ModalStack>
     </Modal>
   );

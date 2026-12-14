@@ -1,5 +1,6 @@
-import { forwardRef, useId, type InputHTMLAttributes, type ReactNode } from 'react';
+import { forwardRef, useEffect, useId, useRef, useState, type InputHTMLAttributes, type ReactNode } from 'react';
 import { FieldLabelRow, type FieldCount } from '../FieldCounter/FieldCounter';
+import { UiIcon } from '../UiIcon/UiIcon';
 import styles from './Input.module.scss';
 
 interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
@@ -27,12 +28,25 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
   ({ label, error, invalid, hint, warning, required, softRequired, suffix, count, compact, flush, className, id: externalId, ...rest }, ref) => {
     const internalId = useId();
     const inputId = externalId ?? internalId;
+    // A password field gets the eye toggle; every password input in the app goes through this component.
+    const isPassword = rest.type === 'password';
+    const [reveal, setReveal] = useState(false);
+    const revealRef = useRef<HTMLButtonElement>(null);
+
+    // Hide the password again on submit, so it is never left readable and password managers see a password field.
+    useEffect(() => {
+      const form = revealRef.current?.form;
+      if (!form || !reveal) return;
+      const hide = () => setReveal(false);
+      form.addEventListener('submit', hide);
+      return () => form.removeEventListener('submit', hide);
+    }, [reveal]);
 
     const labelClasses = [styles.formLabel, (required || softRequired) && styles.formLabelRequired]
       .filter(Boolean)
       .join(' ');
 
-    const inputClasses = [styles.formInput, compact && styles.formInputCompact, (error || invalid) && styles.formInputError, suffix && styles.formInputWithSuffix, className]
+    const inputClasses = [styles.formInput, compact && styles.formInputCompact, (error || invalid) && styles.formInputError, (suffix || isPassword) && styles.formInputWithSuffix, className]
       .filter(Boolean)
       .join(' ');
 
@@ -46,6 +60,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
         required={required}
         aria-required={softRequired || undefined}
         {...rest}
+        type={isPassword && reveal ? 'text' : rest.type}
       />
     );
 
@@ -54,7 +69,15 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
         {label && (
           <FieldLabelRow label={label} labelClassName={labelClasses} htmlFor={inputId} count={count} />
         )}
-        {suffix ? (
+        {isPassword ? (
+          <div className={styles.inputWrap}>
+            {field}
+            {/* preventDefault on mousedown keeps focus and caret in the field while toggling */}
+            <button ref={revealRef} type="button" className={styles.revealButton} onMouseDown={(e) => e.preventDefault()} onClick={() => setReveal((v) => !v)} aria-label={reveal ? 'Passwort verbergen' : 'Passwort anzeigen'} disabled={rest.disabled}>
+              <UiIcon name={reveal ? 'eyeOff' : 'eye'} size={18} />
+            </button>
+          </div>
+        ) : suffix ? (
           <div className={styles.inputWrap}>
             {field}
             <span id={`${inputId}-unit`} className="srOnly">Einheit: {suffix}</span>

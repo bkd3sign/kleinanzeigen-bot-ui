@@ -15,6 +15,7 @@ import {
   ADMIN_ONLY_PUSH_TYPES,
   DEFAULT_BADGE_SOURCES,
   DEFAULT_PUSH_PREFS,
+  DEFAULT_QUOTA_WARN,
   DEFAULT_QUIET_HOURS,
   PUSH_TYPES,
   type PushSubscriptionRecord,
@@ -56,6 +57,7 @@ const patchSchema = z.object({
   prefs: prefsSchema.optional(),
   quiet: z.object({ enabled: z.boolean(), from: hhmm, to: hhmm, tz: timeZone }).strict().optional(),
   badge: z.object({ messages: z.boolean(), reviews: z.boolean(), actions: z.boolean() }).strict().optional(),
+  quota_warn: z.object({ enabled: z.boolean(), percent: z.union([z.literal(80), z.literal(90), z.literal(95), z.literal(100)]) }).strict().optional(),
 });
 
 const deleteSchema = z.object({ endpoint: z.string().min(1, 'Endpunkt fehlt') });
@@ -124,6 +126,7 @@ export async function POST(request: NextRequest) {
       prefs: source?.prefs ?? prefs,
       quiet: source?.quiet ?? { ...DEFAULT_QUIET_HOURS, tz: deviceTz },
       badge: source?.badge ?? { ...DEFAULT_BADGE_SOURCES },
+      quota_warn: source?.quota_warn ?? { ...DEFAULT_QUOTA_WARN },
     };
     upsertSubscription(user.workspace, record);
     if (old) removeSubscription(user.workspace, old.endpoint);
@@ -140,11 +143,11 @@ export async function PATCH(request: NextRequest) {
     if (isPushDisabled()) return DISABLED();
     const parsed = patchSchema.safeParse(await readBody(request));
     if (!parsed.success) return invalid(parsed.error);
-    const { endpoint, prefs, quiet, badge } = parsed.data;
+    const { endpoint, prefs, quiet, badge, quota_warn } = parsed.data;
     if (user.role !== 'admin' && prefs && ADMIN_ONLY_PUSH_TYPES.some((t) => t in prefs)) {
       return NextResponse.json({ detail: 'Diese Benachrichtigung ist nur für Administratoren' }, { status: 403 });
     }
-    const updated = updateSubscription(user.workspace, endpoint, { prefs, quiet, badge });
+    const updated = updateSubscription(user.workspace, endpoint, { prefs, quiet, badge, quota_warn });
     if (!updated) return NextResponse.json({ detail: 'Gerät nicht gefunden' }, { status: 404 });
     return NextResponse.json(publicRecord(updated));
   } catch (error) {

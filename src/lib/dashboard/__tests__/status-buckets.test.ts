@@ -42,6 +42,11 @@ describe('statusBuckets', () => {
     expect(bucket).toMatchObject({ label: 'Inaktiv', variant: 'danger' });
   });
 
+  it('counts a queued ad as waiting, first in the order', () => {
+    const out = statusBuckets([ad({ file: 'q', id: 9, queued: true }), ad({ file: 'p', id: 10 })], stats({ 10: entry('active', '30.12.2026') }));
+    expect(out.map((b) => [b.label, b.variant, b.count])).toEqual([['Wartet', 'info', 1], ['Aktiv', 'success', 1]]);
+  });
+
   it('counts a reserved ad as reserved, not online', () => {
     const out = statusBuckets([ad({ id: 7 })], stats({ 7: entry('paused', '30.12.2026') }));
     expect(out).toEqual([{ label: 'Reserviert', variant: 'reserved', count: 1 }]);

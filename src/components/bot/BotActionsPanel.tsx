@@ -3,9 +3,9 @@
 import { useCallback, useMemo, useState } from 'react';
 import { api } from '@/lib/api/client';
 import { confirmAllAdsBotCommand, confirmExtendFees, confirmOutdatedRun } from '@/lib/ads/confirmations';
-import { supportedCommandGroups, VERBOSE_OPTION, type BotCommand, type BotCommandGroup, type BotCommandOption } from '@/lib/bot/commands';
-import { useBotCommands } from '@/hooks/useBotCommands';
-import { usePublishWithQuota } from '@/hooks/usePublishWithQuota';
+import { BOT_COMMAND_GROUPS, VERBOSE_OPTION, type BotCommand, type BotCommandGroup, type BotCommandOption } from '@/lib/bot/commands';
+import { useUnsupportedCommandGuard } from '@/lib/bot/outdated-guard';
+import { usePublishWithQuota, reportPublishOutcome } from '@/hooks/usePublishWithQuota';
 import { Button, Badge, Chip, ChipRow, Input, Select, UiIcon, useToast, type UiIconName } from '@/components/ui';
 import styles from './BotActionsPanel.module.scss';
 
@@ -27,9 +27,10 @@ export function BotActionsPanel() {
   const [running, setRunning] = useState<Set<string>>(new Set());
   const [result, setResult] = useState<{ type: 'success' | 'error' | 'output'; text: string } | null>(null);
   const { toast } = useToast();
-  const { supports, hasFeature } = useBotCommands();
+  const guard = useUnsupportedCommandGuard();
   const publishWithQuota = usePublishWithQuota();
-  const groups = useMemo(() => supportedCommandGroups(supports, hasFeature), [supports, hasFeature]);
+  // Every command stays visible; the execute handler gates on the installed binary.
+  const groups = useMemo(() => BOT_COMMAND_GROUPS, []);
 
   const handleGroupClick = useCallback((title: string) => {
     setOpenGroup((prev) => (prev === title ? null : title));
@@ -44,7 +45,13 @@ export function BotActionsPanel() {
 
   const executeCommand = useCallback(
     async (cmd: BotCommand, options: Record<string, unknown>) => {
-      // Running (spinner, no double start) from the click on: the dialogs and the list check come first.
+      // Newer bot commands: the entry stays visible, the click shows the „Bot veraltet“ modal.
+      if (cmd.requiresSupport && !(await guard(cmd.id, cmd.title))) return;
+      // A chosen option value may need a newer bot feature (e.g. download's „drafts“): gate it like the command itself.
+      for (const opt of cmd.options) {
+        const needed = opt.choiceFeatures?.[String(options[opt.name])];
+        if (needed && !(await guard.feature(needed, String(options[opt.name])))) return;
+      }
       setRunning((prev) => new Set(prev).add(cmd.id));
       try {
         if (!(await confirmAllAdsBotCommand(cmd.id, options.ads)) || !(await confirmOutdatedRun(cmd.id, options.ads))) return;
@@ -57,10 +64,8 @@ export function BotActionsPanel() {
         } else if (cmd.id === 'publish') {
           // The quota dialog sits between the confirmations above and the request; declining it starts nothing.
           const outcome = await publishWithQuota({ ads: String(options.ads ?? 'due'), body: options });
-          if (outcome.status !== 'started') {
-            toast('info', 'Veröffentlichung abgebrochen');
-            return;
-          }
+          reportPublishOutcome(toast, outcome, 'Veröffentlichung gestartet');
+          if (outcome.status !== 'started') return;
           data = { job_id: outcome.job.job_id };
         } else {
           data = await api.post(cmd.endpoint, run);
@@ -72,7 +77,7 @@ export function BotActionsPanel() {
         } else {
           const jobId = (data as { job_id?: string }).job_id ?? '';
           setResult({ type: 'success', text: `Gestartet: ${jobId}` });
-          toast('success', `Job gestartet: ${jobId}`);
+          if (cmd.id !== 'publish') toast('success', `Job gestartet: ${jobId}`);
         }
       } catch (err) {
         const message = (err as Error).message;
@@ -86,7 +91,7 @@ export function BotActionsPanel() {
         });
       }
     },
-    [toast, publishWithQuota],
+    [guard, toast, publishWithQuota],
   );
 
   return (

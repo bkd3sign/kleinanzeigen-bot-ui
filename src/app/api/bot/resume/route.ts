@@ -9,8 +9,8 @@ import { readJsonBody } from '@/lib/api/request-body';
 const schema = z.object({ job_id: z.string().min(1) });
 
 /**
- * Resume a job that paused at a login/CAPTCHA wall (status waiting_for_user) after the user
- * signed in / solved the challenge in the VNC browser. Releases the bot's stdin wait.
+ * Resume a job that paused in the VNC browser (status waiting_for_user): after the user signed in / solved the challenge,
+ * or dealt with Kleinanzeigen's order form (`pause_reason: 'payment'`). Releases the bot's stdin wait.
  */
 export async function POST(request: NextRequest) {
   try {

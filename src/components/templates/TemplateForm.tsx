@@ -35,7 +35,7 @@ interface TemplateFormProps {
 }
 
 // Map raw ad_data to AdFormData
-function toFormDefaults(ad: Record<string, unknown>): AdFormData {
+export function toFormDefaults(ad: Record<string, unknown>): AdFormData {
   const contact = (ad.contact as Record<string, string>) ?? {};
   return {
     title: (ad.title as string) ?? '',
@@ -52,7 +52,8 @@ function toFormDefaults(ad: Record<string, unknown>): AdFormData {
     contact_location: contact.location ?? '',
     contact_street: contact.street ?? '',
     contact_phone: contact.phone ?? '',
-    republication_interval: (ad.republication_interval as number) ?? 7,
+    // A template without an interval stays empty: ads from it get the bot default, like an ad without its own interval.
+    republication_interval: (ad.republication_interval as number | null | undefined) ?? null,
     active: (ad.active as boolean) ?? true,
     type: (ad.type as AdFormData['type']) ?? 'OFFER',
     description_prefix: (ad.description_prefix as string) ?? '',

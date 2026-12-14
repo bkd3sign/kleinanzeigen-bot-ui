@@ -1,4 +1,5 @@
 import bcrypt from 'bcryptjs';
+import { randomBytes } from 'crypto';
 
 const SALT_ROUNDS = 10;
 
@@ -27,6 +28,6 @@ let dummyHash: Promise<string> | null = null;
  * unknown e-mail costs the same time as a wrong password.
  */
 export function getDummyHash(): Promise<string> {
-  dummyHash ??= hashPassword(`unmatchable-${Math.random()}-${Date.now()}`);
+  dummyHash ??= hashPassword(`unmatchable-${randomBytes(16).toString('hex')}`);
   return dummyHash;
 }

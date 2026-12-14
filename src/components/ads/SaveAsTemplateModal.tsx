@@ -74,13 +74,20 @@ export function SaveAsTemplateModal({ open, onClose, adFile, adTitle }: SaveAsTe
 
     setSaving(true);
     try {
-      await api.post('/api/templates', {
+      const result = await api.post<{ skipped_images?: string[] }>('/api/templates', {
         name: name.trim(),
         description: description.trim(),
         locked_fields: Array.from(lockedFields),
         ad_data: { ...adData, _source_ad_file: adFile },
       });
-      toast('success', `Vorlage "${name.trim()}" gespeichert`);
+      const saved = `Vorlage „${name.trim()}“ gespeichert`;
+      const skipped = result.skipped_images ?? [];
+      if (skipped.length === 0) {
+        toast('success', saved);
+      } else {
+        const count = skipped.length === 1 ? '1 Bild konnte' : `${skipped.length} Bilder konnten`;
+        toast('info', `${saved} – ${count} nicht übernommen werden: ${skipped.join(', ')}`);
+      }
       onClose();
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : 'Fehler beim Speichern';

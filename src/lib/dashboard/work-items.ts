@@ -1,6 +1,8 @@
 import { isIncomplete, isOutdated, isOutdatedIssue, issueReason } from '@/lib/ads/catalog-check';
 import { SHIPPING_REVIEW_LABEL, shippingReviewHint, isExpired, isExpiringSoon, statsFor } from '@/lib/ads/status';
 import { adValue } from '@/lib/dashboard/category-value';
+import { isAboveSuggestion, priceGapPercent } from '@/lib/dashboard/price-gap';
+import { formatEuro, formatSignedPercent } from '@/lib/format-number';
 import type { BadgeVariant } from '@/components/ui';
 import type { AdListItem } from '@/types/ad';
 import type { StatsResponse } from '@/types/stats';
@@ -23,8 +25,10 @@ export interface WorkItem {
 
 const hint = (label: string, action: string, variant: BadgeVariant, detail: string): WorkHint => ({ label, action, variant, detail });
 
+const OVER_SUGGESTION_LABEL = 'Preis über Vorschlag';
+
 /** Urgency of the hints: the first one an ad has is its main hint. */
-const HINT_ORDER = ['Verwaist', 'Abgelaufen', 'Veraltet', 'Unvollständig', 'Keine Bilder', 'Keine Beschreibung', 'Läuft bald ab', 'Inaktiv', SHIPPING_REVIEW_LABEL, 'Preis am Minimum', 'Zu verschenken'];
+const HINT_ORDER = ['Verwaist', 'Abgelaufen', 'Veraltet', 'Unvollständig', 'Keine Bilder', 'Keine Beschreibung', 'Läuft bald ab', 'Inaktiv', SHIPPING_REVIEW_LABEL, 'Preis am Minimum', OVER_SUGGESTION_LABEL, 'Zu verschenken'];
 const rankOf = (h: WorkHint) => HINT_ORDER.indexOf(h.label);
 
 /** The things to do about one ad, most urgent first; empty when the ad needs nothing. */
@@ -55,6 +59,11 @@ export function hintsFor(ad: AdListItem, statsData?: StatsResponse): WorkHint[] 
   if (apr?.enabled) {
     const value = adValue(ad);
     if (value > 0 && value <= (apr.min_price ?? 0)) hints.push(hint('Preis am Minimum', 'Preis', 'warning', 'Der Mindestpreis der automatischen Preissenkung ist erreicht.'));
+  }
+  const suggestion = online ? statsFor(ad, statsData)?.price_suggestion : undefined;
+  const gap = suggestion ? priceGapPercent(adValue(ad), suggestion.recommended) : null;
+  if (suggestion && gap !== null && isAboveSuggestion(gap)) {
+    hints.push(hint(OVER_SUGGESTION_LABEL, 'Preis', 'warning', `Der Preis liegt ${formatSignedPercent(gap)} über dem Vorschlag von Kleinanzeigen (${formatEuro(suggestion.recommended)}).`));
   }
   if (ad.price_type === 'GIVE_AWAY') hints.push(hint('Zu verschenken', 'Preis', 'muted', 'Die Anzeige wird verschenkt.'));
   return hints.sort((a, b) => rankOf(a) - rankOf(b));

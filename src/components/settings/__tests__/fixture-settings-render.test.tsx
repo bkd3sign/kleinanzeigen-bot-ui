@@ -21,6 +21,7 @@ vi.mock('@/hooks/usePushSubscription', () => ({
       { endpoint: 'https://fcm.googleapis.com/go/2', label: 'Pixel Tablet', current: false, created_at: '2026-11-25T10:12:00.000Z' },
     ],
     quiet: { enabled: true, from: '22:00', to: '07:30' },
+    quotaWarn: { enabled: true, percent: 80 },
     enable: vi.fn(async () => {}),
     disable: vi.fn(async () => {}),
     setPref: vi.fn(async () => {}),

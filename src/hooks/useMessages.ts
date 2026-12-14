@@ -2,7 +2,7 @@
 
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api/client';
-import type { ConversationsResponse, ConversationDetail, ResponderStatus } from '@/types/message';
+import type { BuyerActivityData, ConversationsResponse, ConversationDetail, KaProfileData, ResponderStatus } from '@/types/message';
 import type { LoginLoopState } from '@/lib/vnc/loop-state';
 import { MESSAGES_VIEW_META } from '@/lib/messaging/status-view';
 import { readBlocked } from '@/lib/messaging/blocked';
@@ -84,6 +84,26 @@ export function useUnreadCount() {
     refetchInterval: (query) => query.state.error ? false : 30000,
     retry: 0,
     select: (data) => data,
+  });
+}
+
+/** When buyers write: the dashboard heatmap's answer, raw times the browser bins by weekday and hour. */
+export function useBuyerActivity() {
+  return useQuery<BuyerActivityData>({
+    queryKey: ['buyer-activity'],
+    queryFn: () => api.get('/api/messages/activity'),
+    staleTime: 5 * 60 * 1000,
+    retry: 0,
+  });
+}
+
+/** The account's Kleinanzeigen profile for the account card (cached half an hour server-side). */
+export function useKaProfile() {
+  return useQuery<KaProfileData>({
+    queryKey: ['ka-profile'],
+    queryFn: () => api.get('/api/messages/profile-summary'),
+    staleTime: 15 * 60 * 1000,
+    retry: 0,
   });
 }
 

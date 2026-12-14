@@ -2,9 +2,19 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { NextRequest } from 'next/server';
 import { ApiError } from '@/lib/security/validation';
 
-const { startVncLogin } = vi.hoisted(() => ({ startVncLogin: vi.fn() }));
+const { startVncLogin, stack, display, currentUser } = vi.hoisted(() => ({
+  startVncLogin: vi.fn(),
+  stack: { available: true },
+  display: { native: false },
+  currentUser: { value: { id: 'u', workspace: '/ws' } as { id: string; workspace: string } | null },
+}));
 
-vi.mock('@/lib/auth/middleware', () => ({ getCurrentUser: async () => ({ id: 'u', workspace: '/ws' }) }));
+vi.mock('@/lib/auth/middleware', () => ({ getCurrentUser: async () => currentUser.value }));
+vi.mock('@/lib/vnc/stack', () => ({ isVncStackAvailable: () => stack.available }));
+vi.mock('@/lib/bot/browser-mode', async (orig) => ({
+  ...(await orig<object>()),
+  hasNativeDisplay: () => display.native,
+}));
 vi.mock('@/lib/vnc/lifecycle', () => ({
   startVncLogin,
   stopVncLogin: vi.fn(),
@@ -21,6 +31,9 @@ const post = () => POST(new NextRequest('http://localhost/api/bot/vnc', { method
 
 beforeEach(() => {
   startVncLogin.mockReset();
+  stack.available = true;
+  display.native = false;
+  currentUser.value = { id: 'u', workspace: '/ws' };
 });
 
 describe('POST /api/bot/vnc', () => {
@@ -43,5 +56,35 @@ describe('POST /api/bot/vnc', () => {
     const res = await post();
     expect(res.status).toBe(503);
     expect((await res.json()).detail).toContain('Ist der VNC-Stack (Xvnc, Chromium) installiert?');
+  });
+
+  it('tells a desktop without VNC how to log in instead, without starting anything', async () => {
+    stack.available = false;
+    display.native = true;
+    const res = await post();
+    expect(res.status).toBe(409);
+    expect((await res.json()).detail).toBe('Auf diesem Rechner gibt es kein VNC-Anmeldefenster. Zum Anmelden einen Bot-Befehl starten: Im Browser-Modus „Immer sichtbar (VNC)“ öffnet der Bot dafür ein normales Chrome-Fenster.');
+    expect(startVncLogin).not.toHaveBeenCalled();
+  });
+
+  it('names the installer on a server without VNC, without starting anything', async () => {
+    stack.available = false;
+    const res = await post();
+    expect(res.status).toBe(409);
+    expect((await res.json()).detail).toBe('VNC ist nicht installiert (Xvnc fehlt). Bitte install.sh --update ausführen oder das Docker-Image verwenden.');
+    expect(startVncLogin).not.toHaveBeenCalled();
+  });
+
+  it('starts the session when the VNC stack is installed', async () => {
+    startVncLogin.mockResolvedValue({ token: 't', status: 'ready' });
+    const res = await post();
+    expect(res.status).toBe(200);
+    expect(startVncLogin).toHaveBeenCalledTimes(1);
+  });
+
+  it('still answers 401 first without a login, even without VNC', async () => {
+    stack.available = false;
+    currentUser.value = null;
+    expect((await post()).status).toBe(401);
   });
 });

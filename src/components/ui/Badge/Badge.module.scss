@@ -32,17 +32,22 @@
   background: currentColor;
 }
 
+/* The compact label size: spacing and type from the size tokens */
+@mixin badge-compact-size {
+  gap: var(--space-0-75);
+  padding: var(--space-px) var(--space-1-5);
+  font-size: var(--font-size-3xs);
+
+  .dot {
+    width: var(--size-5);
+    height: var(--size-5);
+  }
+}
+
 /* Phones and tablets: the compact label size (photo labels must fit the 96px thumbnail; `small` badges match them) */
 @mixin badge-compact {
   @media (max-width: 767px) {
-    gap: var(--space-0-75);
-    padding: var(--space-px) var(--space-1-5);
-    font-size: var(--font-size-3xs);
-
-    .dot {
-      width: var(--size-5);
-      height: var(--size-5);
-    }
+    @include badge-compact-size;
   }
 }
 
@@ -60,6 +65,11 @@
 /* Same compact size as the photo labels, on a normal surface (e.g. the price-reduction tag beside a price) */
 .small {
   @include badge-compact;
+}
+
+/* The compact size at every width (the size tags of the widget library) */
+.compact {
+  @include badge-compact-size;
 }
 
 /* A badge that opens something („3 Hinweise“): same look, button reset, hover and focus ring */

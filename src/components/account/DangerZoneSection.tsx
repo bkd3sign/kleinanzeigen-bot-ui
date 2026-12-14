@@ -4,7 +4,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { Button, Notice, Section, showTypedConfirm, useToast } from '@/components/ui';
 import { api } from '@/lib/api/client';
 import { useAdStats } from '@/hooks/useAdStats';
-import { useBotCommands } from '@/hooks/useBotCommands';
+import { useUnsupportedCommandGuard } from '@/lib/bot/outdated-guard';
 import { DELETE_ONLINE_ALL_PHRASE } from '@/validation/schemas';
 import type { Job } from '@/types/bot';
 
@@ -21,11 +21,12 @@ function wording(count: number | null): { title: string; ads: string } {
 }
 
 /**
- * Irreversible actions on the user's own Kleinanzeigen account, last section of the profile. Shown only when the installed bot
- * can delete every online ad; the typed phrase is checked again by the server.
+ * Irreversible actions on the user's own Kleinanzeigen account, last section of the profile. Always
+ * visible: an older binary explains itself through the „Bot veraltet“ modal on click, the typed
+ * phrase is checked again by the server.
  */
 export function DangerZoneSection({ open, onToggle }: { open: boolean; onToggle: () => void }) {
-  const { hasFeature } = useBotCommands();
+  const guard = useUnsupportedCommandGuard();
   const { data: stats } = useAdStats();
   const { toast } = useToast();
   const [starting, setStarting] = useState(false);
@@ -33,6 +34,8 @@ export function DangerZoneSection({ open, onToggle }: { open: boolean; onToggle:
   const { title, ads } = wording(count);
 
   const handleDelete = useCallback(async () => {
+    // The section stays visible for older bots: the click explains what is missing.
+    if (!(await guard.feature('delete-online-all', 'Alle Online-Anzeigen löschen'))) return;
     const confirmed = await showTypedConfirm({
       title,
       message: `Tippe „${DELETE_ONLINE_ALL_PHRASE}“ ein, um fortzufahren.`,
@@ -49,9 +52,8 @@ export function DangerZoneSection({ open, onToggle }: { open: boolean; onToggle:
     } finally {
       setStarting(false);
     }
-  }, [title, toast]);
+  }, [title, guard, toast]);
 
-  if (!hasFeature('delete-online-all')) return null;
 
   return (
     <Section danger icon="trash" title="Gefahrenzone" desc="Unumkehrbare Aktionen für dein Kleinanzeigen-Konto." open={open} onToggle={onToggle}>

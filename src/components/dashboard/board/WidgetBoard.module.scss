@@ -1,0 +1,114 @@
+// Dashboard board: 12 columns on desktops and tablets (each with its own cell spans), one on phones and narrow tablets.
+
+.board {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: var(--board-gap);
+
+  &[data-editing] {
+    min-height: calc(var(--space-16) * 3);
+  }
+}
+
+// Every cell is a grid of its own, so its card stretches to the row height; its columns come from `--cell-span`
+// (wide tablets: `--cell-span-wide-tablet`, tablets: `--cell-span-tablet`).
+// It is a size container: widgets arrange their content for the cell width (`cell-narrow` in mixins.scss).
+// A cell reached by a link (`#quota`) stops below the floating header.
+.cell {
+  display: grid;
+  grid-column: span var(--cell-span);
+  min-width: 0;
+  container-type: inline-size;
+  scroll-margin-top: calc(var(--header-offset) + var(--space-3));
+
+  &[data-dragging] {
+    opacity: var(--opacity-faded);
+  }
+}
+
+// Edit mode: the bar sits above the card, which takes the remaining height.
+.cellEditing {
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: var(--space-2);
+}
+
+// Two widgets under each other in one cell: the stack spans the columns, its cards share any extra row height.
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--board-gap);
+  grid-column: span var(--cell-span);
+  min-width: 0;
+
+  // Edit mode: a ring shows which two widgets belong together.
+  &[data-editing] {
+    border-radius: var(--radius-panel);
+    box-shadow: 0 0 0 var(--space-1) var(--accent-muted);
+  }
+}
+
+.stackItem {
+  flex: 1 1 auto;
+}
+
+// Drop target while dragging: a dashed accent box spanning the columns the dragged widget would take.
+.placeholder {
+  display: grid;
+  grid-column: span var(--cell-span);
+  place-items: center;
+  min-height: calc(var(--space-16) * 2);
+  border: var(--border-width-thick) dashed var(--accent);
+  border-radius: var(--radius-card-lg);
+  background: var(--accent-muted);
+  color: var(--text-accent);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-semibold);
+  pointer-events: none;
+}
+
+.emptyBoard {
+  grid-column: span 12;
+}
+
+// Edit mode: board on the left, the library as a sticky column on the right; above the board on tablets and phones.
+.editLayout {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-4);
+}
+
+.boardColumn {
+  flex: 1;
+  min-width: 0;
+}
+
+@media (max-width: 1023px) {
+  .editLayout {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+
+  .cell,
+  .stack,
+  .placeholder {
+    grid-column: span var(--cell-span-wide-tablet);
+  }
+}
+
+// Below 900px an S beside an M shares the row evenly.
+@media (max-width: 899px) {
+  .cell,
+  .stack,
+  .placeholder {
+    grid-column: span var(--cell-span-tablet);
+  }
+}
+
+// One column up to 679px: two halves below that would be narrower than the narrowest desktop S.
+@media (max-width: 679px) {
+  .cell,
+  .stack,
+  .placeholder {
+    grid-column: span 12;
+  }
+}

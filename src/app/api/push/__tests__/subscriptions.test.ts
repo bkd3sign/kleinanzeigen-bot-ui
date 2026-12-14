@@ -154,6 +154,16 @@ describe('/api/push/subscriptions', () => {
     expect(renewed.prefs).toEqual(old.prefs);
   });
 
+  it('renewal: replaces keeps the quota warning of the old device', async () => {
+    writeUsers(dir, ['anna', 'ben']);
+    const s = await store();
+    const OLD = 'https://fcm.googleapis.com/old';
+    s.upsertSubscription(ws('anna'), rec(OLD, { quota_warn: { enabled: true, percent: 95 } }));
+    const { POST } = await route();
+    expect((await POST(req('POST', 'anna', { endpoint: ENDPOINT, keys: KEYS, label: 'Neu', replaces: OLD }, ORIGIN))).status).toBe(200);
+    expect(s.readSubscriptions(ws('anna')).find((r) => r.endpoint === ENDPOINT)?.quota_warn).toEqual({ enabled: true, percent: 95 });
+  });
+
   it('renewal: replaces of another user\'s device copies nothing and removes nothing', async () => {
     writeUsers(dir, ['anna', 'ben']);
     const s = await store();
@@ -239,6 +249,23 @@ describe('/api/push/subscriptions', () => {
       expect((await PATCH(req('PATCH', 'anna', { endpoint: 'https://fcm.googleapis.com/a', quiet }))).status).toBe(400);
     }
     expect(s.readSubscriptions(ws('anna'))[0].quiet.enabled).toBe(false);
+  });
+
+  it('PATCH stores quota_warn for one device and rejects other shares and extra keys', async () => {
+    writeUsers(dir, ['anna', 'ben']);
+    const s = await store();
+    s.upsertSubscription(ws('anna'), rec('https://fcm.googleapis.com/a'));
+    s.upsertSubscription(ws('anna'), rec('https://fcm.googleapis.com/b'));
+    const { PATCH } = await route();
+    const patch = (quota_warn: unknown) => PATCH(req('PATCH', 'anna', { endpoint: 'https://fcm.googleapis.com/a', quota_warn }));
+    expect((await patch({ enabled: true, percent: 95 })).status).toBe(200);
+    const [a, b] = s.readSubscriptions(ws('anna'));
+    expect(a.quota_warn).toEqual({ enabled: true, percent: 95 });
+    expect(b.quota_warn).not.toEqual({ enabled: true, percent: 95 });
+    for (const bad of [{ enabled: true, percent: 85 }, { enabled: 'yes', percent: 90 }, { enabled: true, percent: 90, extra: 1 }, { percent: 90 }]) {
+      expect((await patch(bad)).status).toBe(400);
+    }
+    expect(s.readSubscriptions(ws('anna'))[0].quota_warn).toEqual({ enabled: true, percent: 95 });
   });
 
   it('DELETE removes only own device', async () => {

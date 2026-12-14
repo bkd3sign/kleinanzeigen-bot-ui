@@ -146,6 +146,9 @@ $WORKSPACE_DIR/
 ├── extensions/              Injected browser scripts
 ├── push-vapid.json          Notification keys (generated on first use, owner-only)
 ├── .push-subscriptions.json Devices with notifications (in multi-user mode inside each `users/<id>/`)
+├── .push-deferred.json      Quota pushes waiting for the end of quiet hours
+├── .push-quota-warn.json    Which quota warning each device was already told
+├── .dashboard-layout.json   Dashboard widget arrangement (in multi-user mode inside each `users/<id>/`)
 ├── .offline-drafts/         Offline drafts uploaded from devices, until adopted or deleted (also per user)
 └── .cache/                  Image thumbnails, rebuilt on demand (optional in a backup)
 ```

@@ -20,6 +20,17 @@ describe('adUpdateSchema (partial update)', () => {
     expect(adUpdateSchema.safeParse({ title: 'kurz' }).success).toBe(false);
     expect(adUpdateSchema.safeParse({ price: -1 }).success).toBe(false);
   });
+
+  it('rejects an unknown shipping option only when the options are sent', () => {
+    expect(adUpdateSchema.safeParse({ shipping_options: ['Standard Shipping'] }).success).toBe(false);
+    expect(adUpdateSchema.safeParse({ shipping_options: ['DHL_2'] }).success).toBe(true);
+    expect(adUpdateSchema.safeParse({ active: false }).success).toBe(true);
+  });
+
+  it('lets a pickup or wanted ad drop its options without checking them', () => {
+    expect(adUpdateSchema.safeParse({ shipping_type: 'PICKUP', shipping_options: ['Standard Shipping'] }).success).toBe(true);
+    expect(adUpdateSchema.safeParse({ type: 'WANTED', shipping_options: ['Standard Shipping'] }).success).toBe(true);
+  });
 });
 
 describe('loginSchema', () => {
@@ -220,6 +231,63 @@ describe('adCreateSchema', () => {
       category: '161',
     });
     expect(result.success).toBe(true);
+  });
+
+  it('rejects an unknown shipping option with the reason the list shows', () => {
+    const result = adCreateSchema.safeParse({
+      type: 'OFFER', title: 'Valid Title Here 123', description: 'Valid description text here',
+      shipping_type: 'SHIPPING', shipping_options: ['DHL_2', 'Standard Shipping'], price: 10,
+      contact_name: 'Test', contact_zipcode: '12345', contact_location: 'Berlin', category: '161',
+    });
+    expect(result.success).toBe(false);
+    const issue = result.error!.issues.find((i) => i.path[0] === 'shipping_options');
+    expect(issue?.message).toBe('Unbekannte Versandoption „Standard Shipping“ – der Bot kennt sie nicht');
+  });
+
+  it('ignores leftover options of a wanted ad', () => {
+    const result = adCreateSchema.safeParse({
+      type: 'WANTED', title: 'Valid Title Here 123', description: 'Valid description text here',
+      shipping_type: 'SHIPPING', shipping_options: ['Standard Shipping'], price: 10,
+      contact_name: 'Test', contact_zipcode: '12345', contact_location: 'Berlin', category: '161',
+    });
+    expect(result.success).toBe(true);
+  });
+});
+
+describe('adCreateSchema empty optional numbers', () => {
+  const base = {
+    type: 'OFFER', title: 'Deuter Trail 24L Wanderrucksack', description: 'Ein toller Rucksack für Wanderungen.',
+    shipping_type: 'PICKUP', price: 10, price_type: 'FIXED', category: '210/241',
+  };
+  const issues = (extra: Record<string, unknown>) => {
+    const result = adCreateSchema.safeParse({ ...base, ...extra });
+    return result.success ? [] : result.error.issues.map((i) => ({ path: i.path.join('.'), message: i.message }));
+  };
+
+  it('accepts a cleared republication interval', () => {
+    expect(issues({ republication_interval: null })).toEqual([]);
+  });
+
+  it('requires the amount while the price reduction is on', () => {
+    expect(issues({ auto_price_reduction: { enabled: true, strategy: 'FIXED', amount: null, min_price: 5 } }))
+      .toEqual([{ path: 'auto_price_reduction.amount', message: 'Betrag ist erforderlich, wenn die Preisreduktion aktiv ist' }]);
+  });
+
+  it('requires the minimum price while the price reduction is on', () => {
+    expect(issues({ auto_price_reduction: { enabled: true, strategy: 'FIXED', amount: 1, min_price: null } }))
+      .toEqual([{ path: 'auto_price_reduction.min_price', message: 'Mindestpreis ist erforderlich, wenn die Preisreduktion aktiv ist' }]);
+  });
+
+  it('accepts empty reduction fields while the price reduction is off', () => {
+    expect(issues({ auto_price_reduction: { enabled: false, amount: null, min_price: null, delay_reposts: 0, delay_days: 0 } })).toEqual([]);
+  });
+
+  it('names invalid delays in German', () => {
+    const apr = { enabled: true, strategy: 'FIXED', amount: 1, min_price: 5 };
+    expect(issues({ auto_price_reduction: { ...apr, delay_reposts: -1 } }))
+      .toEqual([{ path: 'auto_price_reduction.delay_reposts', message: 'Darf nicht negativ sein' }]);
+    expect(issues({ auto_price_reduction: { ...apr, delay_days: 1.5 } }))
+      .toEqual([{ path: 'auto_price_reduction.delay_days', message: 'Muss eine ganze Zahl sein' }]);
   });
 });
 

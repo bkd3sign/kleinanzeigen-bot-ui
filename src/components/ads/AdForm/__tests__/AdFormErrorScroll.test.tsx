@@ -26,6 +26,7 @@ const scrollIntoView = vi.fn();
 beforeEach(async () => {
   Object.values(mocks.api).forEach((fn) => fn.mockReset());
   mocks.api.get.mockResolvedValue({});
+  mocks.api.post.mockResolvedValue({});
   mocks.toast.mockReset();
   scrollIntoView.mockReset();
   Element.prototype.scrollIntoView = scrollIntoView;

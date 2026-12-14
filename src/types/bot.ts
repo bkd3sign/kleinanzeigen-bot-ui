@@ -1,4 +1,4 @@
-export type JobStatus = 'queued' | 'running' | 'completed' | 'completed_with_errors' | 'failed' | 'mfa_required' | 'login_required' | 'waiting_for_user';
+export type JobStatus = 'queued' | 'running' | 'completed' | 'completed_with_errors' | 'failed' | 'mfa_required' | 'login_required' | 'waiting_for_user' | 'skipped';
 
 export interface Job {
   job_id: string;
@@ -15,9 +15,14 @@ export interface Job {
   user_label?: string;
   workspace: string;
   mfa_required?: boolean;
+  // Publish queue, protection off: the job's reserved ads were freed when its MFA wait began; whoever holds them now is another batch.
+  reservation_released?: boolean;
   // Bot paused at a login/CAPTCHA wall and waits for the user to act in the VNC browser
   // (pause_on_login_detection_failure + PTY). Resumed by writing to stdin. Suspends the watchdog.
   waiting_for_user?: boolean;
+  // Why a waiting_for_user job paused: 'payment' = Kleinanzeigen's order form (the bot never pays; the user may pay in the VNC
+  // browser or cancel). Absent = login/CAPTCHA wall. Cleared on resume and when the run ends.
+  pause_reason?: 'payment';
   // Force this run visible (own browser on the VNC display or a desktop window, PTY + pause),
   // regardless of the configured mode. Set on the AUTO retry after a headless rejection and while
   // AUTO learned to start visible, so the user can sign in live; a normal AUTO job stays headless.
@@ -40,10 +45,10 @@ export interface Job {
   // Partial publish: the ad files (workspace-relative) this job publishes, set server-side from the validated
   // `files` of POST /api/bot/publish. The runner puts exactly these into the run's `ad_files`; a repeat keeps them.
   files?: string[];
-  // Lines written to the top of the job log before the run (e.g. „[Kontingent] übergangen“). The queue's in-place
+  // Lines written to the top of the job log before the run (e.g. the note that the quota override was used). The queue's in-place
   // browser retry resets `output` and writes them back, so they survive a retry.
   start_log?: string;
-  // The user sent the publish with the quota dialog's „Trotzdem versuchen“ (`ignore_quota`). A repeat of the job keeps it.
+  // The user sent the publish with the quota dialog's queue-the-rest (`ignore_quota`). A repeat of the job keeps it.
   // (The fee override `ignore_fees` lives only in the request: it is never stored on a job.)
   ignore_quota?: boolean;
   // `fields` runs: whether the post-job hook could read and store the category fields (unset until the hook ran).

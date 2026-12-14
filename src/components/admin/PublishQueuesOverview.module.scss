@@ -1,0 +1,8 @@
+/* Column widths: the action column is as narrow as its button, the account name is capped. */
+.actions {
+  width: 1%;
+}
+
+.name {
+  max-width: 10rem;
+}

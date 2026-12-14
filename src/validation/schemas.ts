@@ -4,6 +4,8 @@ import { checkSellDirectly } from '@/lib/ads/sellDirectly';
 import { isPricelessType } from '@/lib/ads/category-rules';
 import { isSafeImagePattern } from '@/lib/images/pattern';
 import { isValidCategoryArg } from '@/lib/bot/category-arg';
+import { unknownShippingReason } from '@/lib/shipping';
+import { SCOPE_VALUES } from '@/lib/publish-throttle/limits';
 
 const imagePatternSchema = z.string().refine(isSafeImagePattern, {
   message: 'Bildpfad muss relativ zum Anzeigenordner sein (kein „..“, kein absoluter Pfad)',
@@ -34,8 +36,8 @@ export const autoPriceReductionSchema = z.object({
   strategy: z.enum(['PERCENTAGE', 'FIXED']).nullable().optional(),
   amount: z.number({ error: 'Betrag muss eine Zahl sein' }).nullable().optional(),
   min_price: z.number({ error: 'Mindestpreis muss eine Zahl sein' }).nullable().optional(),
-  delay_reposts: z.number().int().min(0).nullable().optional().default(0),
-  delay_days: z.number().int().min(0).nullable().optional().default(0),
+  delay_reposts: z.number().int('Muss eine ganze Zahl sein').min(0, 'Darf nicht negativ sein').nullable().optional().default(0),
+  delay_days: z.number().int('Muss eine ganze Zahl sein').min(0, 'Darf nicht negativ sein').nullable().optional().default(0),
   on_update: z.boolean().nullable().optional().default(false),
 });
 
@@ -94,6 +96,9 @@ export const adCreateSchema = adCreateBaseSchema.superRefine((data, ctx) => {
         path: ['shipping_options'],
       });
     }
+    // An option the bot cannot map makes the run fail for this ad: an old file is saved only after a new choice.
+    const unknown = unknownShippingReason(data.shipping_options);
+    if (unknown) ctx.addIssue({ code: 'custom', message: unknown, path: ['shipping_options'] });
   }
 
   // Price types with a price need one; GIVE_AWAY and NOT_APPLICABLE (price-less categories) are stored without.
@@ -108,6 +113,17 @@ export const adCreateSchema = adCreateBaseSchema.superRefine((data, ctx) => {
       message: 'Preisreduktion braucht einen Preis: bei „Zu verschenken“ oder ohne Preis nicht möglich',
       path: ['auto_price_reduction'],
     });
+  }
+
+  // An active price reduction needs both a step and a floor; empty inputs arrive as null.
+  const apr = data.auto_price_reduction;
+  if (apr?.enabled) {
+    if (apr.amount == null) {
+      ctx.addIssue({ code: 'custom', message: 'Betrag ist erforderlich, wenn die Preisreduktion aktiv ist', path: ['auto_price_reduction', 'amount'] });
+    }
+    if (apr.min_price == null) {
+      ctx.addIssue({ code: 'custom', message: 'Mindestpreis ist erforderlich, wenn die Preisreduktion aktiv ist', path: ['auto_price_reduction', 'min_price'] });
+    }
   }
 
   // Direct-buy constraints — mirror the bot's Ad._validate_sell_directly so the
@@ -137,7 +153,12 @@ function partialWithoutDefaults<T extends z.ZodRawShape>(schema: z.ZodObject<T>)
   return z.object(shape) as unknown as z.ZodObject<WithoutDefaults<T>>;
 }
 
-export const adUpdateSchema = partialWithoutDefaults(adCreateBaseSchema);
+// Sent shipping options are checked like on create; a pickup or wanted ad drops them, so they are not checked there.
+export const adUpdateSchema = partialWithoutDefaults(adCreateBaseSchema).superRefine((data, ctx) => {
+  if (data.shipping_options === undefined || data.shipping_type === 'PICKUP' || data.type === 'WANTED') return;
+  const unknown = unknownShippingReason(data.shipping_options);
+  if (unknown) ctx.addIssue({ code: 'custom', message: unknown, path: ['shipping_options'] });
+});
 
 // Bot schemas
 export const publishOptionsSchema = z.object({
@@ -147,7 +168,7 @@ export const publishOptionsSchema = z.object({
   verbose: z.boolean().default(false),
   // Partial publish: workspace-relative ad files from the ads list (checked in the route against the workspace).
   files: z.array(z.string().max(300, 'Dateipfad zu lang')).min(1, 'Keine Anzeigendatei ausgewählt').max(500, 'Zu viele Anzeigendateien').optional(),
-  // Send the publish although the free quota is used up („Trotzdem versuchen“ of the quota dialog).
+  // Send the publish although the free quota is used up (queue-the-rest of the quota dialog).
   ignore_quota: z.boolean().default(false),
   // Send the publish although ads cost money on Kleinanzeigen („Trotzdem versuchen“ of the fee dialog).
   ignore_fees: z.boolean().default(false),
@@ -203,6 +224,17 @@ export const setupSchema = z.object({
   openrouter_api_key: z.string().default(''),
 });
 
+// Admin publish limit (root config.yaml `publish_limit`); per_window null = no limit. `enabled` is the master switch (off by default,
+// also for a block written before the key existed).
+export const publishLimitSchema = z.object({
+  enabled: z.boolean({ message: 'Ungültiger Schalter' }).default(false),
+  per_window: z.union([z.literal(5), z.literal(10), z.literal(20), z.literal(25)], { message: 'Ungültige Anzahl pro Zeitfenster' }).nullable(),
+  window_hours: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(6)], { message: 'Ungültiges Zeitfenster' }),
+  scope: z.enum(SCOPE_VALUES, { message: 'Ungültiger Geltungsbereich' }),
+  resume_at_percent: z.union([z.literal(100), z.literal(90), z.literal(80), z.literal(50)], { message: 'Ungültige Fortsetzungs-Schwelle' }),
+  captcha_resume_hours: z.union([z.literal(0), z.literal(6), z.literal(12), z.literal(24)], { message: 'Ungültige Captcha-Wartezeit' }).default(6),
+});
+
 // Config schema
 export const configUpdateSchema = z.object({
   ad_defaults: z.record(z.string(), z.unknown()).superRefine((defaults, ctx) => {
@@ -227,6 +259,7 @@ export const configUpdateSchema = z.object({
   diagnostics: z.record(z.string(), z.unknown()).optional(),
   login: z.record(z.string(), z.unknown()).optional(),
   browser: z.record(z.string(), z.unknown()).optional(),
+  publish_limit: publishLimitSchema.optional(),
   // Human-like browser pacing (typing jitter, action delays, viewport randomization).
   // The bot's defaults apply; kept optional here so a hand-edited block survives GUI writes.
   humanization: z.record(z.string(), z.unknown()).optional(),
@@ -274,6 +307,16 @@ export const priceComparisonSchema = z.object({
   title: z.string().max(200).default(''),
   category: z.string().max(200).default(''),
   special_attributes: z.record(z.string().max(200), z.union([z.string().max(500), z.number(), z.boolean()])).default({}),
+});
+
+// Dashboard widget arrangement; unknown ids and disallowed sizes are dropped by normalizeLayout, not rejected.
+export const dashboardLayoutSchema = z.object({
+  layout: z.array(z.object({
+    id: z.string({ error: 'Ungültige Widget-ID' }).min(1, 'Ungültige Widget-ID').max(64, 'Ungültige Widget-ID'),
+    size: z.enum(['s', 'm', 'l'], { error: 'Ungültige Widget-Größe' }),
+    stacked: z.boolean({ error: 'Ungültige Stapel-Angabe' }).optional(),
+  }), { error: 'Anordnung fehlt' }).max(50, 'Zu viele Widgets'),
+  seen_widgets: z.array(z.string({ error: 'Ungültige Widget-ID' }).min(1, 'Ungültige Widget-ID').max(64, 'Ungültige Widget-ID'), { error: 'Ungültige Liste gesehener Widgets' }).max(200, 'Zu viele Widgets').optional(),
 });
 
 // Inferred types

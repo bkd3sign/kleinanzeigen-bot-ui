@@ -7,9 +7,9 @@ import type { Catalog } from '@/types/catalog';
 import type { AdListItem } from '@/types/ad';
 import type { StatsFile } from '@/types/stats';
 import type { ListedAd } from '@/lib/ads/ad-list';
-import { CONSUMER_GOODS_BUCKET, feeGroupOf, getInsertionFee } from '@/lib/ads/insertion-fee';
+import { feeGroupOf, getInsertionFee } from '@/lib/ads/insertion-fee';
 import { ruleFeeNotice, type FeeCounts, type FeeNotice, type GoodsQuota } from '@/lib/ads/fee-rules';
-import { consumerGoodsLimit } from '@/lib/ads/quota-view';
+import { consumerGoodsLimit, generalUsage } from '@/lib/ads/quota-view';
 import { isOnlineOnKA } from '@/lib/ads/status';
 import { loadStats } from '@/lib/stats/stats-fetcher';
 import { currentStats } from '@/lib/stats/current-stats';
@@ -75,11 +75,11 @@ async function liveCarFee(workspace: string, syncedAt: string, price: number, ma
   return answer;
 }
 
-/** The synced goods quota, or null without stats or a known limit. */
+/** The synced shared general quota (summed goods and vehicle parts), or null without stats or a known limit. */
 export function goodsQuotaOf(stats: StatsFile, catalog: Catalog): GoodsQuota | null {
-  const bucket = stats.quota?.buckets.find((b) => b.bucket === CONSUMER_GOODS_BUCKET);
+  const usage = generalUsage(stats.quota);
   const limit = consumerGoodsLimit(catalog);
-  return bucket && limit ? { used: bucket.newAds, limit: limit.limit, price: limit.price } : null;
+  return usage && limit ? { used: usage.used, limit: limit.limit, price: limit.price, label: usage.label } : null;
 }
 
 /** What Kleinanzeigen counts together: the cluster of the category's fee set (by name), the set id when it has no name. */
@@ -166,7 +166,7 @@ export async function feeNoticesOf(
 }
 
 /**
- * A paid ad a publish stops for. Goods are left out (the quota gate `quota_full` handles them with its numbers).
+ * A paid ad a publish stops for. Goods and vehicle parts are left out (the quota gate `quota_full` handles them with its numbers).
  * Estimates from the local ad list (`approximate`: real estate and vehicles beyond the free count) are only hints for
  * an attended publish; an unattended one (the scheduler, `estimates`) cannot ask anybody and stops for them too.
  */

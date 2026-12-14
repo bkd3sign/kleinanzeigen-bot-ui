@@ -175,6 +175,8 @@ export interface RunAds {
   ads: AdListItem[];
   /** `ad_defaults.republication_interval` of the config (ads without their own interval use it). */
   defaultInterval?: number | null;
+  /** `true` only while the admin's publish protection is known to be on: nothing else may promise that ads are left out. */
+  protection?: boolean;
 }
 
 // The ads of a publish/update run that Kleinanzeigen will probably reject: category, field or value gone from
@@ -197,6 +199,9 @@ export async function confirmOutdatedRun(commandId: string, adsOption: unknown, 
   const command = `„${commandId} --ads=${adsOption}“`;
   // Catalog problems are refused by Kleinanzeigen; an unknown shipping option already stops the bot
   const fails = outdated || incomplete ? 'Kleinanzeigen voraussichtlich ablehnt' : 'voraussichtlich scheitert';
+  // With the protection on a publish never queues outdated or incomplete ads: the run goes on without them. Ads with an unknown shipping option still run, other commands run everything, and so does every run while the protection is off.
+  const skipsAll = commandId === 'publish' && loaded.protection === true && affected.every((ad) => isOutdated(ad) || isIncomplete(ad));
+  const confirmText = skipsAll ? (affected.length === 1 ? 'Ohne diese Anzeige starten' : 'Ohne diese Anzeigen starten') : 'Trotzdem starten';
   const reasonOf = (ad: AdListItem) => {
     const issue = (ad.catalog_issues ?? []).find(isOutdatedIssue) ?? ad.catalog_issues?.[0];
     return issue ? issueReason(issue) : adUnknownShippingReason(ad)!;
@@ -206,7 +211,7 @@ export async function confirmOutdatedRun(commandId: string, adsOption: unknown, 
     return showConfirm(
       outdated ? 'Anzeige ist veraltet' : incomplete ? 'Anzeige ist unvollständig' : 'Versand prüfen',
       `${command} enthält eine Anzeige, die ${fails}:`,
-      'Trotzdem starten',
+      confirmText,
       'Abbrechen',
       [`${ad.title?.trim() || '(Ohne Titel)'} – ${reasonOf(ad)}`],
       'accent',
@@ -218,7 +223,7 @@ export async function confirmOutdatedRun(commandId: string, adsOption: unknown, 
   return showConfirm(
     outdated ? 'Veraltete Anzeigen im Lauf' : incomplete ? 'Unvollständige Anzeigen im Lauf' : 'Anzeigen mit unbekanntem Versand im Lauf',
     `${command} enthält ${affected.length} Anzeigen, die ${fails}:`,
-    'Trotzdem starten',
+    confirmText,
     'Abbrechen',
     listed,
     'accent',
@@ -233,5 +238,6 @@ export async function fetchRunAds(): Promise<RunAds> {
   const { ads } = await api.get<{ ads: AdListItem[] }>('/api/ads');
   // Without the config the bot's own fallback applies: a missing default never blocks the check.
   const defaults = await api.get<{ ad_defaults?: { republication_interval?: number } }>('/api/system/config/defaults').catch(() => null);
-  return { ads, defaultInterval: defaults?.ad_defaults?.republication_interval };
+  const queue = await api.get<{ enabled?: boolean }>('/api/publish-queue').catch(() => null);
+  return { ads, defaultInterval: defaults?.ad_defaults?.republication_interval, ...(queue?.enabled === true ? { protection: true } : {}) };
 }

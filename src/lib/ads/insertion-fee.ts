@@ -5,6 +5,15 @@ import { getCategoryRules } from '@/lib/ads/category-rules';
 export const CONSUMER_GOODS_BUCKET = 'CONSUMER_GOODS';
 export const VEHICLE_PARTS_BUCKET = 'VEHICLE_PARTS';
 
+/**
+ * Buckets that share the general free-ad limit (100 new in 30 days). Kleinanzeigen asked for payment at CONSUMER_GOODS 96 +
+ * VEHICLE_PARTS 4 (09.12.2026); services and jobs share it per the help article [INFERENCE: as own buckets].
+ */
+export const GENERAL_QUOTA_BUCKETS: ReadonlySet<string> = new Set([CONSUMER_GOODS_BUCKET, VEHICLE_PARTS_BUCKET, 'SERVICES', 'JOBS']);
+
+/** Id of the summed view of `GENERAL_QUOTA_BUCKETS` (dashboard card, dialogs, 409 `quota_full`). */
+export const GENERAL_QUOTA = 'GENERAL';
+
 /** Groups of Kleinanzeigen's fee rules (help article 17087642921628 and the vehicle packages 28175752634012). */
 export type FeeGroup = 'goods' | 'vehicle-parts' | 'cars' | 'vehicles' | 'real-estate' | 'unknown';
 
@@ -45,9 +54,9 @@ export function getInsertionFee(catalog: Catalog, categoryId: string): Insertion
 }
 
 /**
- * Account bucket a category's new ads count in, or null where the link is not proven. Only `CONSUMER_GOODS` has a
- * limit the app enforces; `VEHICLE_PARTS` is a plain count. Services and jobs share the goods limit (help article
- * names them together) [INFERENCE that Kleinanzeigen books them under `CONSUMER_GOODS`].
+ * Account bucket a category's new ads count in, or null where the link is not proven. Both buckets count against the shared
+ * general limit (`GENERAL_QUOTA_BUCKETS`); services and jobs share it too (help article) [INFERENCE that Kleinanzeigen books
+ * them under `CONSUMER_GOODS`].
  */
 export function quotaBucketOf(catalog: Catalog, categoryId: string): string | null {
   const group = feeGroupOf(catalog, categoryId);

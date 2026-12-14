@@ -39,7 +39,7 @@ vi.mock('@/lib/browser/cdp', async (orig) => ({
   createCdpClient: () => ({ send: async () => ({}), evaluate: async () => undefined }),
 }));
 vi.mock('@/lib/browser/stealth', async (orig) => ({ ...(await orig<typeof import('@/lib/browser/stealth')>()), injectStealthScript: async () => {} }));
-vi.mock('@/lib/bot/queue', () => ({ isQueueBusy: () => h.queueBusy }));
+vi.mock('@/lib/bot/queue', () => ({ isQueueBusy: () => h.queueBusy, POST_JOB_SYNC_WAIT_MS: 50 }));
 vi.mock('@/lib/vnc/lifecycle', () => ({ getVncKioskPort: () => h.kioskPort, isVncKioskActive: () => h.kioskActive }));
 vi.mock('../browser-fetch', () => ({
   fetchInBrowser: vi.fn(),
@@ -50,7 +50,7 @@ vi.mock('../browser-fetch', () => ({
 }));
 vi.mock('../responder', () => ({ startResponder: vi.fn(), resumeResponderNow: vi.fn() }));
 
-import { ensureSession, stopForBot, adoptVncSession, getMessagingStatus, stopSession } from '../gateway';
+import { ensureSession, stopForBot, adoptVncSession, getMessagingStatus, stopSession, restartAfterBot } from '../gateway';
 import { getLoginLoop, setLoginLoop } from '@/lib/vnc/loop-state';
 import { MessagingPausedError } from '../protection';
 import { setBrowserCookies } from '../browser-fetch';
@@ -81,7 +81,7 @@ describe('VNC login hand-over', () => {
     h.queueBusy = true;
     expect((await ensureSession(workspace)).status).toBe('browserless');
     await stopForBot(workspace);
-    expect(getMessagingStatus(workspace)).resolves.toMatchObject({ status: 'not_started' });
+    await expect(getMessagingStatus(workspace)).resolves.toMatchObject({ status: 'not_started' });
   });
 
   it('stopForBot keeps the cookies of a logged-in session in browserless mode', async () => {
@@ -165,5 +165,30 @@ describe('browser start with a profile that lost its login', () => {
     const session = await ensureSession(workspace);
     expect(setBrowserCookies).toHaveBeenCalledWith(expect.any(Number), jar);
     expect(session).toMatchObject({ status: 'ready', userId: 77 });
+  });
+});
+
+describe('session parked for a bot job before any login', () => {
+  const writeSavedSession = () => {
+    fs.mkdirSync(path.join(workspace, '.temp'), { recursive: true });
+    fs.writeFileSync(path.join(workspace, '.temp', 'login-session.json'), JSON.stringify({ cookies: validCookies(), userId: 77, savedAt: Date.now() }));
+  };
+
+  // The bot logs in while messaging waits: its saved cookies must be taken over, not an endless "starting".
+  it('takes over the cookies the bot saved while the job still runs', async () => {
+    h.queueBusy = true;
+    expect(await ensureSession(workspace)).toMatchObject({ status: 'browserless', userId: null });
+    writeSavedSession();
+    expect(await ensureSession(workspace, { cookieOnly: true })).toMatchObject({ userId: 77 });
+    expect(spawnMock).not.toHaveBeenCalled();
+  });
+
+  it('is logged in from the saved cookies once the job has ended', async () => {
+    h.queueBusy = true;
+    await ensureSession(workspace);
+    writeSavedSession();
+    h.queueBusy = false;
+    await restartAfterBot(workspace);
+    await expect(getMessagingStatus(workspace)).resolves.toMatchObject({ userId: 77 });
   });
 });

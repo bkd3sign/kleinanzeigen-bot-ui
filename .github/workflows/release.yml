@@ -39,10 +39,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          DIGESTS=$(gh api repos/Second-Hand-Friends/kleinanzeigen-bot/releases/tags/latest \
-            --jq '[.assets[] | select(.name | test("^kleinanzeigen-bot-linux-(amd64|arm64)$")) | .digest] | sort | join(",")')
-          [ -n "$DIGESTS" ] || { echo "::error::Could not resolve the bot release digests"; exit 1; }
+          JSON=$(gh api repos/Second-Hand-Friends/kleinanzeigen-bot/releases/tags/latest \
+            --jq '{amd64: (.assets[] | select(.name == "kleinanzeigen-bot-linux-amd64") | .digest), arm64: (.assets[] | select(.name == "kleinanzeigen-bot-linux-arm64") | .digest)}')
+          DIGESTS=$(jq -r '[.amd64, .arm64] | sort | join(",")' <<<"$JSON")
+          [ -n "$DIGESTS" ] && [[ "$DIGESTS" != *"null"* ]] || { echo "::error::Could not resolve the bot release digests"; exit 1; }
           echo "digests=$DIGESTS" >> "$GITHUB_OUTPUT"
+          echo "amd64=$(jq -r '.amd64' <<<"$JSON")" >> "$GITHUB_OUTPUT"
+          echo "arm64=$(jq -r '.arm64' <<<"$JSON")" >> "$GITHUB_OUTPUT"
 
       # Rebuilds the Debian package layer once a day so security fixes reach the image; one value for
       # the gate and the push build, so both share the cache (docker/Dockerfile).
@@ -77,6 +80,8 @@ jobs:
           build-args: |
             BOT_RELEASE_DIGESTS=${{ steps.bot.outputs.digests }}
             APT_CACHE_BUST=${{ steps.apt.outputs.bust }}
+            BOT_SHA256_AMD64=${{ steps.bot.outputs.amd64 }}
+            BOT_SHA256_ARM64=${{ steps.bot.outputs.arm64 }}
             BUILD_ID=${{ github.sha }}
           secrets: |
             github_token=${{ secrets.GITHUB_TOKEN }}
@@ -110,6 +115,8 @@ jobs:
           build-args: |
             BOT_RELEASE_DIGESTS=${{ steps.bot.outputs.digests }}
             APT_CACHE_BUST=${{ steps.apt.outputs.bust }}
+            BOT_SHA256_AMD64=${{ steps.bot.outputs.amd64 }}
+            BOT_SHA256_ARM64=${{ steps.bot.outputs.arm64 }}
             BUILD_ID=${{ github.sha }}
           secrets: |
             github_token=${{ secrets.GITHUB_TOKEN }}

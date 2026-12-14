@@ -119,3 +119,8 @@ export function SegmentButton({
 export function SegmentDivider() {
   return <span className={styles.divider} aria-hidden="true" />;
 }
+
+/** Separate segmented pills in one row, the first at the left and the last at the right edge; on phones one under the other. */
+export function SegmentedRow({ children }: { children: ReactNode }) {
+  return <div className={styles.row}>{children}</div>;
+}

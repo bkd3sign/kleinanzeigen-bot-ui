@@ -6,6 +6,7 @@ import { Badge, Input, Select, Toggle, Segmented, SegmentButton, UiIcon, Section
 import { formatDayMonthYear } from '@/lib/format-date';
 import { InfoTip } from './InfoTip';
 import { getMinPriceJump, projectReposts, type RepostProjection } from '@/lib/ads/pricing';
+import { numberOrZero, optionalNumber } from '@/lib/ads/form-number';
 import type { AdListItem } from '@/types/ad';
 import type { AdCreateInput } from '@/validation/schemas';
 import styles from './AdForm.module.scss';
@@ -91,7 +92,7 @@ export function PriceReductionSection({ botInfo, onOpenReset }: { botInfo?: BotI
         type="number"
         min="1"
         placeholder="z.B. 7"
-        {...register('republication_interval', { valueAsNumber: true })}
+        {...register('republication_interval', { setValueAs: optionalNumber })}
       />
       <Toggle
         label={<>Preisreduktion aktiviert <InfoTip text="Senkt den Preis automatisch bei jedem Repost. Der erste Repost ändert den Preis nie — die Reduktion beginnt erst ab dem zweiten Repost." /></>}
@@ -121,7 +122,7 @@ export function PriceReductionSection({ botInfo, onOpenReset }: { botInfo?: BotI
                 min="0"
                 step="1"
                 placeholder="z.B. 5"
-                {...register('auto_price_reduction.amount', { valueAsNumber: true })}
+                {...register('auto_price_reduction.amount', { setValueAs: optionalNumber })}
               />
             </div>
             <div className={rows.aprMin}>
@@ -133,7 +134,7 @@ export function PriceReductionSection({ botInfo, onOpenReset }: { botInfo?: BotI
                 step="1"
                 placeholder="z.B. 10"
                 required
-                {...register('auto_price_reduction.min_price', { valueAsNumber: true })}
+                {...register('auto_price_reduction.min_price', { setValueAs: optionalNumber })}
               />
             </div>
             <div className={rows.aprReposts}>
@@ -143,7 +144,7 @@ export function PriceReductionSection({ botInfo, onOpenReset }: { botInfo?: BotI
                 min="0"
                 step="1"
                 placeholder="0"
-                {...register('auto_price_reduction.delay_reposts', { valueAsNumber: true })}
+                {...register('auto_price_reduction.delay_reposts', { setValueAs: numberOrZero })}
               />
             </div>
             <div className={rows.aprDays}>
@@ -153,7 +154,7 @@ export function PriceReductionSection({ botInfo, onOpenReset }: { botInfo?: BotI
                 min="0"
                 step="1"
                 placeholder="0"
-                {...register('auto_price_reduction.delay_days', { valueAsNumber: true })}
+                {...register('auto_price_reduction.delay_days', { setValueAs: numberOrZero })}
               />
             </div>
           </div>

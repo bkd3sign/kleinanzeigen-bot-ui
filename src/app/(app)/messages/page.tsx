@@ -175,16 +175,30 @@ function LoginView({ failed = false, error, loginLoop }: LoginViewProps) {
   );
 }
 
-function StatusView({ status, error, cancellable = false }: { status: string; error?: string; cancellable?: boolean }) {
+interface StatusHint {
+  /** Replaces the start text, e.g. the running bot command. */
+  title: string;
+  /** Muted line below it. */
+  detail: string;
+}
+
+function StatusView({ status, error, hint, cancellable = false }: { status: string; error?: string; hint?: StatusHint; cancellable?: boolean }) {
   const stop = useStopMessaging();
 
   if (status === 'starting' || status === 'logging_in') {
     return (
       <div className={styles.statusCenter}>
         <Spinner size="lg" />
-        <p className={styles.statusText}>
-          {STATUS_MESSAGES[status] || 'Verbindung wird hergestellt...'}
-        </p>
+        {hint ? (
+          <>
+            <p className={styles.statusTitle}>{hint.title}</p>
+            <p className={styles.statusText}>{hint.detail}</p>
+          </>
+        ) : (
+          <p className={styles.statusText}>
+            {STATUS_MESSAGES[status] || 'Verbindung wird hergestellt...'}
+          </p>
+        )}
         {cancellable && (
           <Button
             variant="ghost"
@@ -436,7 +450,7 @@ function MessagesContent() {
       // No session and no running bot command: nothing will start messaging, so offer the login.
       if (!status.botCommand) return <LoginView failed error={status.error} loginLoop={status.loginLoop} />;
       // Never had a session — can't load conversations without cookies
-      return <StatusView status="starting" error={`Bot führt „${status.botCommand}" aus… Messaging startet danach automatisch.`} />;
+      return <StatusView status="starting" hint={{ title: `Bot führt „${status.botCommand}“ aus …`, detail: 'Nachrichten starten danach automatisch.' }} />;
     }
     return <InboxView botCommand={status.botCommand} />;
   }

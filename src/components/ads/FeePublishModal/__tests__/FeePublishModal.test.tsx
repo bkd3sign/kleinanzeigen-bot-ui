@@ -47,16 +47,16 @@ describe('FeePublishModal button order', () => {
     expect(onChoose).toHaveBeenLastCalledWith('cancel');
   });
 
-  it('without a partial run: „Trotzdem versuchen“ left, then Abbrechen', async () => {
+  it('without a partial run: Abbrechen first, then „Trotzdem versuchen“ as the step that goes on', async () => {
     const onChoose = await show(plan());
-    expect(buttons()).toEqual(['Trotzdem versuchen', 'Abbrechen']);
+    expect(buttons()).toEqual(['Abbrechen', 'Trotzdem versuchen']);
     await press('Trotzdem versuchen');
     expect(onChoose).toHaveBeenLastCalledWith('all');
   });
 
   it('adds „Als Entwurf speichern“ last where the ad is saved already', async () => {
     const onChoose = await show(plan({ offerDraft: true }));
-    expect(buttons()).toEqual(['Trotzdem versuchen', 'Abbrechen', 'Als Entwurf speichern']);
+    expect(buttons()).toEqual(['Abbrechen', 'Trotzdem versuchen', 'Als Entwurf speichern']);
     await press('Als Entwurf speichern');
     expect(onChoose).toHaveBeenLastCalledWith('draft');
   });

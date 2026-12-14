@@ -12,8 +12,20 @@ export const formatEuroExact = (n: number): string => `${n.toLocaleString('de-DE
 /** Euros with exactly two decimals: 1.234,50 €. */
 export const formatEuro2 = (n: number): string => `${n.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`;
 
+/** Number with at most one decimal, no unit: 12,3 (rates per day). */
+export const formatDecimal1 = (n: number): string => n.toLocaleString('de-DE', { maximumFractionDigits: 1 });
+
+/** Rating with exactly one decimal: 4,9 or 5,0 (never a bare 5). */
+export const formatRating = (n: number): string => n.toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+
 /** Percent with at most one decimal: 87,5 %. */
 export const formatPercent1 = (n: number): string => `${n.toLocaleString('de-DE', { maximumFractionDigits: 1 })} %`;
+
+/** Whole percent with an explicit sign: +18 %, −6 %, 0 %. */
+export const formatSignedPercent = (n: number): string => {
+  const rounded = Math.round(n);
+  return rounded === 0 ? '0 %' : `${rounded > 0 ? '+' : '−'}${Math.abs(rounded).toLocaleString('de-DE')} %`;
+};
 
 /** Euro-cent amount with a decimal POINT (not comma), decimals only when needed: 12 € / 12.50 € (chat ad price). */
 export const formatEuroCents = (cents: number): string => `${(cents / 100).toFixed(cents % 100 === 0 ? 0 : 2)} €`;

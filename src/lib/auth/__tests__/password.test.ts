@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { hashPassword, verifyPassword } from '../password';
 
 describe('hashPassword', () => {
@@ -38,5 +38,16 @@ describe('verifyPassword', () => {
     const hash = await hashPassword('somepassword');
     const result = await verifyPassword('', hash);
     expect(result).toBe(false);
+  });
+});
+
+describe('getDummyHash', () => {
+  it('is a bcrypt hash built from cryptographic randomness, not Math.random', async () => {
+    vi.resetModules();
+    const random = vi.spyOn(Math, 'random');
+    const { getDummyHash } = await import('../password');
+    expect(await getDummyHash()).toMatch(/^\$2[aby]\$/);
+    expect(random).not.toHaveBeenCalled();
+    random.mockRestore();
   });
 });

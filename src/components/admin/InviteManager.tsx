@@ -1,9 +1,10 @@
 'use client';
 
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { api } from '@/lib/api/client';
 import { useSort } from '@/hooks/useSort';
 import { formatDay } from '@/lib/format-date';
+import { copyText } from '@/lib/clipboard';
 import { Button, DropdownMenu, Input, PageAction, PageHeader, PageSections, ShowMoreList, TableActions, TableCard, TableEmpty, Td, Th, Tr, UiIcon, useToast } from '@/components/ui';
 import type { DropdownMenuItem } from '@/components/ui';
 import type { Invite } from '@/types/auth';
@@ -53,10 +54,9 @@ export function InviteManager({ children }: { children?: ReactNode }) {
   }, [loadInvites]);
 
   const handleCopy = useCallback(async () => {
-    if (inviteUrl) {
-      await navigator.clipboard.writeText(inviteUrl);
-      toast('success', 'Link kopiert');
-    }
+    if (!inviteUrl) return;
+    if (await copyText(inviteUrl)) toast('success', 'Link kopiert');
+    else toast('error', `Link konnte nicht kopiert werden – Link: ${inviteUrl}`);
   }, [inviteUrl, toast]);
 
   const handleRevoke = useCallback(
@@ -182,6 +182,7 @@ function InviteActionMenu({
   onRevoke: () => void;
 }) {
   const [menuPos, setMenuPos] = useState<{ top: number; right: number } | null>(null);
+  const menuBtnRef = useRef<HTMLButtonElement>(null);
 
   const items: DropdownMenuItem[] = [
     {
@@ -195,6 +196,7 @@ function InviteActionMenu({
   return (
     <TableActions>
       <Button
+        ref={menuBtnRef}
         variant="ghost"
         size="iconSm"
         onClick={(e) => {
@@ -208,7 +210,7 @@ function InviteActionMenu({
         <UiIcon name="more" />
       </Button>
       {menuPos && (
-        <DropdownMenu items={items} pos={menuPos} onClose={() => setMenuPos(null)} />
+        <DropdownMenu items={items} pos={menuPos} anchorRef={menuBtnRef} onClose={() => setMenuPos(null)} />
       )}
     </TableActions>
   );

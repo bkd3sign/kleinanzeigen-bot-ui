@@ -206,6 +206,7 @@ export default function EditAdPage() {
     <>
       <AdForm
         key={file}
+        showQueueBadge
         defaultValues={defaults}
         legacyShippingCosts={ad.shipping_costs ?? null}
         configDefaults={configData?.ad_defaults ?? {}}

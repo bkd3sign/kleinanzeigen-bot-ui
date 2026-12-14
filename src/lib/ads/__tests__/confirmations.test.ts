@@ -37,7 +37,7 @@ describe('confirmOutdatedRun', () => {
     id, title: `Anzeige ${id}`, file: `ads/ad_${id}/ad_${id}.yaml`, active: true, is_archived: false, is_changed: false, is_orphaned: false,
     republication_interval: 7, updated_on: '2026-11-01T00:00:00Z', ...extra,
   } as AdListItem);
-  const load = (ads: AdListItem[]) => async () => ({ ads });
+  const load = (ads: AdListItem[], protection = true) => async () => ({ ads, protection });
   const run = async (command: string, option: string, ads: AdListItem[]) => {
     const start = vi.fn();
     if (await confirmOutdatedRun(command, option, load(ads))) start();
@@ -64,7 +64,7 @@ describe('confirmOutdatedRun', () => {
     const [title, text, confirm, cancel, bullets] = showConfirm.mock.calls[0];
     expect(title).toBe('Anzeige ist veraltet');
     expect(text).toBe('„publish --ads=due“ enthält eine Anzeige, die Kleinanzeigen voraussichtlich ablehnt:');
-    expect([confirm, cancel]).toEqual(['Trotzdem starten', 'Abbrechen']);
+    expect([confirm, cancel]).toEqual(['Ohne diese Anzeige starten', 'Abbrechen']);
     expect(bullets).toEqual(['Anzeige 1 – Kategorie gibt es nicht mehr – bitte neu wählen']);
   });
 
@@ -93,10 +93,43 @@ describe('confirmOutdatedRun', () => {
     expect(bullets[5]).toBe('… und 2 weitere');
   });
 
-  it('cancel starts no job; „Trotzdem starten“ runs it', async () => {
+  it('cancel starts no job; „Ohne diese Anzeigen starten“ runs it', async () => {
     showConfirm.mockResolvedValueOnce(false);
     expect(await run('publish', 'all', [ad(1, { catalog_issues: gone })])).not.toHaveBeenCalled();
     expect(await run('publish', 'all', [ad(1, { catalog_issues: gone })])).toHaveBeenCalledTimes(1);
+  });
+
+  it('an update still says „Trotzdem starten“: it runs the outdated ads', async () => {
+    await run('update', '5', [ad(5, { catalog_issues: gone })]);
+    expect(showConfirm.mock.calls[0][2]).toBe('Trotzdem starten');
+  });
+
+  it('the plural label for several outdated ads, „Trotzdem starten“ when an ad with an unknown shipping option is listed too', async () => {
+    await run('publish', 'all', [ad(1, { catalog_issues: gone }), ad(2, { catalog_issues: gone })]);
+    expect(showConfirm.mock.calls[0][2]).toBe('Ohne diese Anzeigen starten');
+    showConfirm.mockClear();
+    await run('publish', 'all', [ad(1, { catalog_issues: gone }), ad(4, { shipping_type: 'SHIPPING', shipping_options: ['DHL_99'] })]);
+    expect(showConfirm.mock.calls[0][2]).toBe('Trotzdem starten');
+  });
+
+  it('with the protection off a publish sends the broken ads along: „Trotzdem starten“ for one and for several', async () => {
+    const start = vi.fn();
+    const one = [ad(1, { catalog_issues: gone })];
+    if (await confirmOutdatedRun('publish', 'all', async () => ({ ads: one, protection: false }))) start();
+    expect(showConfirm.mock.calls[0][2]).toBe('Trotzdem starten');
+    expect(start).toHaveBeenCalledTimes(1);
+
+    showConfirm.mockClear();
+    await confirmOutdatedRun('publish', 'all', async () => ({ ads: [ad(1, { catalog_issues: gone }), ad(2, { catalog_issues: gone })], protection: false }));
+    expect(showConfirm.mock.calls[0][2]).toBe('Trotzdem starten');
+
+    // With the switch on the broken ads are left out; unknown (the switch could not be read) promises nothing and says „Trotzdem starten“.
+    showConfirm.mockClear();
+    await confirmOutdatedRun('publish', 'all', async () => ({ ads: one, protection: true }));
+    expect(showConfirm.mock.calls[0][2]).toBe('Ohne diese Anzeige starten');
+    showConfirm.mockClear();
+    await confirmOutdatedRun('publish', 'all', async () => ({ ads: one }));
+    expect(showConfirm.mock.calls[0][2]).toBe('Trotzdem starten');
   });
 
   it('extend never asks', async () => {

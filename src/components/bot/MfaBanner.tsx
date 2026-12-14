@@ -4,6 +4,7 @@ import { useState, useCallback } from 'react';
 import { api } from '@/lib/api/client';
 import { useToast } from '@/components/ui';
 import { useQueryClient } from '@tanstack/react-query';
+import { invalidatePublishQueue } from '@/hooks/usePublishQueue';
 import { MfaCodeInput } from './MfaCodeInput';
 
 interface MfaBannerProps {
@@ -33,9 +34,10 @@ export function MfaBanner({ jobId, inModal = false }: MfaBannerProps) {
   const handleSubmit = useCallback(async (code: string) => {
     setSubmitPending(true);
     try {
-      await api.post('/api/bot/mfa/submit', { job_id: jobId, code });
-      toast('success', 'MFA erfolgreich');
-      queryClient.invalidateQueries({ queryKey: ['jobs'] });
+      const res = await api.post<{ message?: string; queued?: number }>('/api/bot/mfa/submit', { job_id: jobId, code });
+      // `queued` is only set when the ads went back to the publish queue instead of starting
+      toast(res.queued === undefined ? 'success' : 'info', res.message || 'MFA erfolgreich');
+      invalidatePublishQueue(queryClient);
       queryClient.invalidateQueries({ queryKey: ['job', jobId] });
     } catch (err) {
       toast('error', err instanceof Error ? err.message : 'MFA fehlgeschlagen — versuche „Neuen Code anfordern"');

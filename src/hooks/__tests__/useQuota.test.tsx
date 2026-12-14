@@ -36,6 +36,7 @@ describe('useQuota', () => {
     mocks.catalog = null;
     await render();
     expect(seen.view).toBeNull();
+    expect(seen.loading).toBe(true);
     expect(mocks.enabled.at(-1)).toBe(true);
   });
 
@@ -47,16 +48,26 @@ describe('useQuota', () => {
   });
 
   it('shows a plain count right away and never loads the catalog when no bucket can be limited', async () => {
-    mocks.stats = stats('VEHICLE_PARTS');
+    mocks.stats = stats('CARS');
     mocks.catalog = null;
     await render();
     expect(seen.view?.buckets[0]).toMatchObject({ used: 48, limit: null });
+    expect(seen.loading).toBe(false);
     expect(mocks.enabled.at(-1)).toBe(false);
+  });
+
+  it('loads the catalog for vehicle parts alone: they share the goods limit', async () => {
+    mocks.stats = stats('VEHICLE_PARTS');
+    mocks.catalog = catalog;
+    await render();
+    expect(mocks.enabled.at(-1)).toBe(true);
+    expect(seen.view?.limited).toMatchObject({ label: 'Fahrzeugzubehör', used: 48, limit: 100 });
   });
 
   it('has no view without quota data', async () => {
     mocks.stats = { last_updated: null, ads: {} };
     await render();
     expect(seen.view).toBeNull();
+    expect(seen.loading).toBe(false);
   });
 });

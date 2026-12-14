@@ -66,6 +66,14 @@ describe('jobPushMessage', () => {
     expect(messages.jobPushMessage(job(), 'queued')).toBeNull();
   });
 
+  it('names a payment pause as a payment, not a login', async () => {
+    const { messages } = await load();
+    expect(messages.jobPushMessage(job({ pause_reason: 'payment' }), 'waiting_for_user')).toMatchObject({
+      type: 'action_required', bypassQuiet: true,
+      body: 'Kleinanzeigen verlangt eine Bezahlung – der Lauf „publish --ads=due“ wartet im Bot-Browser',
+    });
+  });
+
   it('body contains command but never ad titles', async () => {
     const { messages } = await load();
     const j = job({ output: 'Ad "Mein geheimer Titel" failed', ad_issues: [{ title: 'Mein geheimer Titel' } as never] });
@@ -199,6 +207,56 @@ describe('others_alerts copies (multi-user)', () => {
     expect(copies).toHaveLength(1);
     expect(copies[0][1]).toMatchObject({ title: 'b: Bot braucht dich', bypassQuiet: true });
   });
+
+  it('a captcha stop goes to the owner as an action and to the other admins as an alert copy, never twice to one workspace', async () => {
+    multi();
+    const { messages, notify } = await load();
+    messages.notifyCaptchaStop(ws('b'), [ws('b'), ws('c')]);
+    expect(notify).toHaveBeenCalledWith(ws('b'), expect.objectContaining({ type: 'action_required', title: 'Captcha erkannt', body: 'Veröffentlichen gestoppt – in Chrome lösen und fortsetzen.', bypassQuiet: true }));
+    expect(notify).toHaveBeenCalledWith(ws('c'), expect.objectContaining({ type: 'action_required' }));
+    expect(notify).toHaveBeenCalledWith(ws('a'), expect.objectContaining({ type: 'others_alerts', title: 'b: Captcha erkannt', body: 'Veröffentlichen gestoppt – in Chrome lösen und fortsetzen.' }));
+    expect(notify).toHaveBeenCalledTimes(3);
+    messages.notifyCaptchaStop(ws('b'), [], () => '2026-12-14T15:05:00Z');
+    expect(notify).toHaveBeenCalledWith(ws('b'), expect.objectContaining({ title: 'Captcha erkannt', body: 'Pause bis 16:05 – oder in Chrome lösen und fortsetzen.' }));
+  });
+
+  it('a captcha pause names each recipient\'s own Berlin time, and the admin copy the stopped account\'s', async () => {
+    multi();
+    const { messages, notify } = await load();
+    const at: Record<string, string> = { [ws('b')]: '2026-12-14T15:05:00Z', [ws('c')]: '2026-12-14T18:30:00Z' };
+    messages.notifyCaptchaStop(ws('b'), [ws('b'), ws('c')], (owner) => at[owner]);
+    expect(notify).toHaveBeenCalledWith(ws('b'), expect.objectContaining({ type: 'action_required', body: 'Pause bis 16:05 – oder in Chrome lösen und fortsetzen.' }));
+    expect(notify).toHaveBeenCalledWith(ws('c'), expect.objectContaining({ type: 'action_required', body: 'Pause bis 19:30 – oder in Chrome lösen und fortsetzen.' }));
+    expect(notify).toHaveBeenCalledWith(ws('a'), expect.objectContaining({ type: 'others_alerts', title: 'b: Captcha erkannt', body: 'Pause bis 16:05 – oder in Chrome lösen und fortsetzen.' }));
+  });
+
+  it('a failed stop pushes its own text to the owner and an alert copy to the other admins', async () => {
+    multi();
+    const { messages, notify } = await load();
+    messages.notifyPublishFailedStop(ws('b'), 'repeated');
+    expect(notify).toHaveBeenCalledWith(ws('b'), expect.objectContaining({ type: 'action_required', title: 'Veröffentlichen gestoppt', body: '3 Läufe ohne Erfolg – Job-Log prüfen.' }));
+    expect(notify).toHaveBeenCalledWith(ws('a'), expect.objectContaining({ type: 'others_alerts', title: 'b: Veröffentlichen gestoppt', body: '3 Läufe ohne Erfolg – Job-Log prüfen.' }));
+    messages.notifyPublishFailedStop(ws('b'));
+    expect(notify).toHaveBeenLastCalledWith(ws('a'), expect.objectContaining({ title: 'b: Veröffentlichen gestoppt', body: 'Anmeldung nötig – prüfen und fortsetzen.' }));
+    messages.notifyPublishFailedStop(ws('b'), 'payment');
+    expect(notify).toHaveBeenLastCalledWith(ws('a'), expect.objectContaining({ body: 'Kleinanzeigen verlangt eine Zahlung.' }));
+  });
+
+  it('the quota stop and resume respect quiet hours (also in the admin copy), the captcha and failed stops keep bypassing', async () => {
+    multi();
+    const { messages, notify } = await load();
+    messages.notifyQuotaStop(ws('b'), 100, 100);
+    messages.notifyQuotaResume(ws('b'), 90, 100);
+    const quota = notify.mock.calls.map((c) => c[1]);
+    expect(quota).toHaveLength(4);
+    expect(quota.every((m) => m.bypassQuiet === false)).toBe(true);
+    expect(quota[0]).toMatchObject({ type: 'action_required', title: 'Kontingent voll', body: '100 von 100 genutzt – Anzeigen warten.' });
+    expect(quota[2]).toMatchObject({ type: 'action_required', title: 'Kontingent frei', body: '90 von 100 – Veröffentlichen läuft weiter.' });
+    notify.mockClear();
+    messages.notifyCaptchaStop(ws('b'));
+    messages.notifyPublishFailedStop(ws('b'));
+    expect(notify.mock.calls.every((c) => c[1].bypassQuiet === true)).toBe(true);
+  });
 });
 
 /** Real store + sender: the admin's own preferences decide (`admin with it off gets nothing`). */
@@ -231,18 +289,25 @@ describe('others_alerts delivery by preference', () => {
 });
 
 describe('skipped scheduled runs', () => {
-  it('quota skip pushes once', async () => {
+  it('quota and limit skips push nothing (the run is only recorded in the job list)', async () => {
     const { messages, notify } = await load();
-    messages.notifySkippedRun(job({ status: 'completed_with_errors' }), { kind: 'quota', used: 100, limit: 100 });
+    messages.notifySkippedRun(job({ status: 'skipped' }), { kind: 'quota', used: 100, limit: 100 });
+    messages.notifySkippedRun(job({ status: 'skipped' }), { kind: 'limit' });
+    expect(notify).not.toHaveBeenCalled();
+  });
+
+  it('notifyJobStatus sends nothing for a skipped job', async () => {
+    const { messages, notify } = await load();
+    messages.notifyJobStatus(job({ status: 'skipped' }), 'skipped');
+    expect(messages.jobPushMessage(job(), 'skipped')).toBeNull();
+    expect(notify).not.toHaveBeenCalled();
+  });
+
+  it('no-owner skip pushes once', async () => {
+    const { messages, notify } = await load();
+    messages.notifySkippedRun(job({ status: 'skipped' }), { kind: 'no-owner' });
     expect(notify).toHaveBeenCalledTimes(1);
-    expect(notify).toHaveBeenCalledWith(dir, {
-      type: 'job_failed',
-      title: 'Geplanter Lauf übersprungen',
-      body: 'Lauf startete nicht – Kontingent voll (100 von 100 genutzt)',
-      url: '/jobs',
-      tag: 'job-job_1',
-      actions: [{ action: 'job-log', title: 'Job-Log', url: '/jobs' }],
-    });
+    expect(notify.mock.calls[0][1]).toMatchObject({ title: 'Geplanter Lauf übersprungen', body: 'Lauf startete nicht – der Systemplan hat bei mehreren Nutzern keinen Besitzer' });
   });
 
   it('fee stop pushes once', async () => {
@@ -266,16 +331,16 @@ describe('skipped scheduled runs', () => {
     r.prefs.job_failed = true;
     store.upsertSubscription(dir, r);
     const jobs = await import('@/lib/bot/jobs');
-    jobs.recordSkippedJob('publish --ads=new', dir, 'scheduler', 'publish-new', 'x', { kind: 'quota', used: 3, limit: 3 });
+    jobs.recordSkippedJob('publish --ads=new', dir, 'scheduler', 'publish-new', 'x', { kind: 'fees' });
     await vi.waitFor(() => expect(sendNotification).toHaveBeenCalledTimes(1));
-    expect(JSON.parse(sendNotification.mock.calls[0][1] as string).notification.body).toBe('Lauf startete nicht – Kontingent voll (3 von 3 genutzt)');
+    expect(JSON.parse(sendNotification.mock.calls[0][1] as string).notification.body).toBe('Lauf startete nicht – die Anzeige kostet Gebühren und braucht deine Bestätigung');
   });
 
   it('recordSkippedJob pushes once through the real chain; the skipped job never reaches notifyJobStatus', async () => {
     const { notify } = await load();
     const jobs = await import('@/lib/bot/jobs');
     const skipped = jobs.recordSkippedJob('publish --ads=new', dir, 'scheduler', 'publish-new', 'x', { kind: 'fees' });
-    expect(skipped.status).toBe('completed_with_errors');
+    expect(skipped.status).toBe('skipped');
     expect(notify).toHaveBeenCalledTimes(1);
     // notifyJobStatus remembers every job it handled: nothing was recorded for the skipped one.
     expect((globalThis as { __pushJobNotified?: Set<string> }).__pushJobNotified?.size ?? 0).toBe(0);
@@ -294,7 +359,7 @@ describe('fees: no push action publishes or confirms anything', () => {
     const { messages } = await load();
     const all = (['mfa_required', 'login_required', 'waiting_for_user', 'failed', 'completed', 'completed_with_errors'] as JobStatus[])
       .map((s) => messages.jobPushMessage(job(), s))
-      .concat(messages.skippedRunMessage(job(), { kind: 'fees' }), messages.skippedRunMessage(job(), { kind: 'quota', used: 1, limit: 1 }));
+      .concat(messages.skippedRunMessage(job(), { kind: 'fees' }), messages.skippedRunMessage(job(), { kind: 'no-owner' }));
     for (const m of all) {
       expect(m?.url).toBe('/jobs');
       for (const a of m?.actions ?? []) expect(a.url).toBe('/jobs');

@@ -96,7 +96,8 @@ describe('aiChat', () => {
       }));
     const started = Date.now();
     const budget = createAiBudget(80);
-    expect(await aiChat(conn, { model: 'm', messages: text, timeoutMs: 5000, retryDelayMs: 0, budget })).toEqual({ ok: false, reason: 'timeout' });
+    // retryDelayMs above 0: abort timers can fire a tick before the budget ends, which must not buy a 1 ms retry.
+    expect(await aiChat(conn, { model: 'm', messages: text, timeoutMs: 5000, retryDelayMs: 50, budget })).toEqual({ ok: false, reason: 'timeout' });
     expect(Date.now() - started).toBeLessThan(400);
     expect(spy).toHaveBeenCalledTimes(1);
   });
@@ -182,5 +183,53 @@ describe('aiChat', () => {
     expect(await call()).toEqual({ ok: false, reason: 'reasoning-limit' });
     expect(capped).toHaveBeenCalledTimes(1);
     expect(AI_FAILURE_MESSAGES['reasoning-limit']).toContain('Modell ohne Denkmodus');
+  });
+
+  describe('starts another attempt only when a useful one still fits', () => {
+    // Fixed clock: each mocked call moves "now" to the given offset, so the room left is exact, not timer-dependent.
+    const T0 = new Date('2026-12-14T10:00:00Z').getTime();
+    const callsUntil = (...offsets: number[]) => {
+      let n = 0;
+      return vi.spyOn(globalThis, 'fetch').mockImplementation(async () => {
+        vi.setSystemTime(T0 + offsets[Math.min(n++, offsets.length - 1)]);
+        return failure(503, 'x');
+      });
+    };
+    afterEach(() => vi.useRealTimers());
+
+    it('skips the retry when less than 5 s would be left after the wait', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(T0);
+      vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const budget = createAiBudget(10_000);
+      // Fails at 5.0 s: 10 s − 5.0 s − 10 ms wait leaves 4.99 s, under the 5 s minimum.
+      const spy = callsUntil(5_000);
+      expect(await aiChat(conn, { model: 'm', messages: text, retryDelayMs: 10, budget })).toEqual({ ok: false, reason: 'server' });
+      expect(spy).toHaveBeenCalledTimes(1);
+    });
+
+    it('still retries once when 5 s or more are left', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(T0);
+      vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const budget = createAiBudget(10_000);
+      // Fails at 4.9 s: 5.09 s are left after the wait.
+      const spy = callsUntil(4_900, 9_000);
+      await aiChat(conn, { model: 'm', messages: text, retryDelayMs: 10, budget });
+      expect(spy).toHaveBeenCalledTimes(2);
+    });
+
+    it('does not ask a reasoning model again without room for an answer', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(T0);
+      vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const budget = createAiBudget(10_000);
+      const spy = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => {
+        vi.setSystemTime(T0 + 6_000);
+        return new Response(JSON.stringify({ choices: [{ message: { content: '' }, finish_reason: 'length' }] }));
+      });
+      expect(await aiChat(conn, { model: 'm', messages: text, maxTokens: 300, retryDelayMs: 0, budget })).toEqual({ ok: false, reason: 'reasoning-limit' });
+      expect(spy).toHaveBeenCalledTimes(1);
+    });
   });
 });

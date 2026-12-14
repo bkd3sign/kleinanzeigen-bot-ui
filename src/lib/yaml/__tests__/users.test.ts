@@ -199,6 +199,16 @@ describe('migrateOwnerToMultiUser — push files and offline drafts', () => {
     expect(fs.existsSync(path.join(tmpDir, '.push-state.json'))).toBe(false);
   });
 
+  it('moves the deferred quota pushes and the quota warning memory with the owner', async () => {
+    fs.writeFileSync(path.join(tmpDir, '.push-deferred.json'), '[]');
+    fs.writeFileSync(path.join(tmpDir, '.push-quota-warn.json'), '{"https://p/1":80}');
+    const { migrateOwnerToMultiUser } = await importUsers();
+    migrateOwnerToMultiUser('owner');
+    expect(fs.readFileSync(path.join(tmpDir, owner, '.push-quota-warn.json'), 'utf-8')).toBe('{"https://p/1":80}');
+    expect(fs.existsSync(path.join(tmpDir, owner, '.push-deferred.json'))).toBe(true);
+    expect(fs.existsSync(path.join(tmpDir, '.push-quota-warn.json'))).toBe(false);
+  });
+
   it('does not overwrite existing push files in owner workspace', async () => {
     fs.mkdirSync(path.join(tmpDir, owner), { recursive: true });
     fs.writeFileSync(path.join(tmpDir, owner, '.push-subscriptions.json'), '[{"endpoint":"https://p/keep"}]');
@@ -221,5 +231,22 @@ describe('migrateOwnerToMultiUser — push files and offline drafts', () => {
     const { migrateOwnerToMultiUser } = await importUsers();
     migrateOwnerToMultiUser('owner');
     expect(fs.existsSync(path.join(tmpDir, owner, '.push-subscriptions.json'))).toBe(false);
+  });
+
+  it('migrateOwnerToMultiUser moves .dashboard-layout.json to the owner workspace', async () => {
+    fs.writeFileSync(path.join(tmpDir, '.dashboard-layout.json'), '{"layout":[]}');
+    const { migrateOwnerToMultiUser } = await importUsers();
+    migrateOwnerToMultiUser('owner');
+    expect(fs.readFileSync(path.join(tmpDir, owner, '.dashboard-layout.json'), 'utf-8')).toBe('{"layout":[]}');
+    expect(fs.existsSync(path.join(tmpDir, '.dashboard-layout.json'))).toBe(false);
+  });
+
+  it('keeps an existing .dashboard-layout.json in the owner workspace', async () => {
+    fs.mkdirSync(path.join(tmpDir, owner), { recursive: true });
+    fs.writeFileSync(path.join(tmpDir, owner, '.dashboard-layout.json'), '{"layout":"keep"}');
+    fs.writeFileSync(path.join(tmpDir, '.dashboard-layout.json'), '{"layout":"root"}');
+    const { migrateOwnerToMultiUser } = await importUsers();
+    migrateOwnerToMultiUser('owner');
+    expect(fs.readFileSync(path.join(tmpDir, owner, '.dashboard-layout.json'), 'utf-8')).toBe('{"layout":"keep"}');
   });
 });

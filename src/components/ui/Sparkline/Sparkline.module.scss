@@ -1,0 +1,37 @@
+.spark {
+  display: block;
+  width: 100%;
+  height: var(--space-8);
+  overflow: visible;
+}
+
+// The area under the line takes the tone's muted fill.
+.area {
+  fill: var(--spark-area);
+  stroke: none;
+}
+
+.accent {
+  color: var(--accent);
+  --spark-area: var(--accent-muted);
+}
+
+.green {
+  color: var(--green);
+  --spark-area: var(--green-muted);
+}
+
+.blue {
+  color: var(--blue);
+  --spark-area: var(--blue-muted);
+}
+
+.red {
+  color: var(--red);
+  --spark-area: var(--red-muted);
+}
+
+.orange {
+  color: var(--orange);
+  --spark-area: var(--orange-muted);
+}

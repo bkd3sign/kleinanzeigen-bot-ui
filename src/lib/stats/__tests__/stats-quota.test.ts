@@ -61,10 +61,29 @@ describe('quota in .ad-stats.json', () => {
     expect(stats.quota).toBeUndefined();
     expect(stats.last_updated).toBe('2026-11-01T00:00:00Z');
   });
-
   it('does not touch the file when the sync failed', async () => {
     fetchKaAds.mockResolvedValue({ status: 'expired' });
     await fetchAdStats(ws);
     expect(fs.existsSync(path.join(ws, '.ad-stats.json'))).toBe(false);
+  });
+});
+
+describe('ka_order in .ad-stats.json', () => {
+  it('numbers ads in Kleinanzeigen listing order and resets on the next sync', async () => {
+    const first = { ...ad, id: 11 }, second = { ...ad, id: 22, title: 'B' }, third = { ...ad, id: 33, title: 'C' };
+    fetchKaAds.mockResolvedValue({ status: 'ok', ads: [first, second, third] });
+    await fetchAdStats(ws);
+    let stats = loadStats(ws);
+    expect(stats.ads['11'].current.ka_order).toBe(0);
+    expect(stats.ads['22'].current.ka_order).toBe(1);
+    expect(stats.ads['33'].current.ka_order).toBe(2);
+
+    // Next sync in a different order: the indices follow the new listing, dropped ads lose theirs
+    fetchKaAds.mockResolvedValue({ status: 'ok', ads: [second, third] });
+    await fetchAdStats(ws);
+    stats = loadStats(ws);
+    expect(Object.keys(stats.ads)).toEqual(['22', '33']);
+    expect(stats.ads['22'].current.ka_order).toBe(0);
+    expect(stats.ads['33'].current.ka_order).toBe(1);
   });
 });

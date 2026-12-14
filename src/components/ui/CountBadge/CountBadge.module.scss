@@ -1,14 +1,21 @@
-/* Count bubble (accent; yellow when the user must act, red for errors) */
+/* Count bubble (accent; yellow when the user must act, red for errors): round at one
+   digit, a pill of the same height at two — the number always centered. */
 .count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   flex-shrink: 0;
   min-width: var(--space-4-5);
+  height: var(--space-4-5);
   padding: 0 var(--space-1-5);
+  box-sizing: border-box;
   border-radius: var(--radius-full);
   background-color: var(--accent);
   color: var(--accent-text);
   font-size: var(--font-size-2xs);
   font-weight: var(--font-bold);
-  line-height: var(--leading-relaxed);
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
   text-align: center;
 }
 
@@ -22,9 +29,10 @@
   color: var(--on-overlay);
 }
 
-/* Beside a nav label: smaller */
+/* Beside a label inside a chip or nav row: same round shape, one step smaller */
 .quiet {
   min-width: var(--space-3-5);
+  height: var(--space-3-5);
   padding: 0 var(--space-1);
   font-size: var(--font-size-3xs);
 }

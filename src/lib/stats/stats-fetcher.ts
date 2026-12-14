@@ -4,6 +4,11 @@ import type { StatsFile, AdStatsEntry, AdStatsHistoryEntry } from '@/types/stats
 import { fetchKaAds, type KaAdsResult, type KaManageAd } from '@/lib/ka/management-api';
 import { KA_ORIGINS } from '@/lib/browser/cookies';
 
+/** Told after a sync stored new quota numbers. Loaded on demand: the push modules reach back into the stats and bot modules (import cycle). */
+function warnAboutQuota(workspace: string): void {
+  void import('@/lib/push/quota-warning').then((m) => m.checkQuotaWarning(workspace)).catch(() => {});
+}
+
 const STATS_FILE = '.ad-stats.json';
 
 function toHistoryEntry(entry: AdStatsEntry): AdStatsHistoryEntry {
@@ -26,6 +31,9 @@ function migrateHistoryEntry(e: Record<string, unknown>): AdStatsHistoryEntry {
   };
 }
 
+/** Format version this app writes; a file with a higher one is read but never written. */
+export const STATS_SCHEMA_VERSION = 1;
+
 export function loadStats(workspace: string): StatsFile {
   const filePath = path.join(workspace, STATS_FILE);
   try {
@@ -44,18 +52,58 @@ export function loadStats(workspace: string): StatsFile {
       }
     }
 
+    raw.schema_version = typeof raw.schema_version === 'number' ? raw.schema_version : 1;
     return raw as unknown as StatsFile;
   } catch {
     return { last_updated: '', ads: {} };
   }
 }
 
-function saveStats(workspace: string, stats: StatsFile): void {
-  // tmp + rename: a bot job and an on-demand sync may both write, a reader never sees half a file.
+// Workspaces whose file was already checked for the one-time backup in this process.
+const backupChecked = new Set<string>();
+
+/** Keep the file as it was before this app first rewrites it in the current format (`.ad-stats.json.bak`, once). */
+function keepBackupOnce(target: string): void {
+  if (backupChecked.has(target)) return;
+  backupChecked.add(target);
+  const backup = `${target}.bak`;
+  if (fs.existsSync(backup) || !fs.existsSync(target)) return;
+  let migrates = true;
+  try {
+    migrates = (JSON.parse(fs.readFileSync(target, 'utf-8')) as Record<string, unknown>).schema_version === undefined;
+  } catch { /* unreadable file: keep it too */ }
+  if (migrates) fs.copyFileSync(target, backup);
+}
+
+/** False when nothing was written because the file has a newer format than this app knows. */
+function saveStats(workspace: string, stats: StatsFile): boolean {
   const target = path.join(workspace, STATS_FILE);
+  if ((stats.schema_version ?? 1) > STATS_SCHEMA_VERSION) {
+    console.warn(`[stats] ${target} has a newer format (version ${stats.schema_version}) than this app knows – not writing`);
+    return false;
+  }
+  keepBackupOnce(target);
+  // tmp + rename: a bot job and an on-demand sync may both write, a reader never sees half a file.
   const temp = `${target}.tmp`;
-  fs.writeFileSync(temp, JSON.stringify(stats), 'utf-8');
+  fs.writeFileSync(temp, JSON.stringify({ ...stats, schema_version: STATS_SCHEMA_VERSION }), 'utf-8');
   fs.renameSync(temp, target);
+  return true;
+}
+
+const writeQueues = new Map<string, Promise<unknown>>();
+
+/**
+ * The one way to change the stats file from async code: writes of a workspace run one after another, each on the
+ * file as it is when its turn comes (so a slow price request never overwrites a sync that landed meanwhile).
+ * `change` edits the loaded file in place; returning `false` skips the write. Resolves to whether the file was written.
+ */
+export function updateKaState(workspace: string, change: (stats: StatsFile) => boolean | void): Promise<boolean> {
+  const run = (writeQueues.get(workspace) ?? Promise.resolve()).then(() => {
+    const stats = loadStats(workspace);
+    return change(stats) === false ? false : saveStats(workspace, stats);
+  });
+  writeQueues.set(workspace, run.catch(() => undefined));
+  return run;
 }
 
 /** IDs of ads reserved on KA (state "paused") per the last stats sync of this workspace. */
@@ -98,7 +146,7 @@ function kaAdUrl(seoUrl: string | undefined): string | null {
 }
 
 // Exported for unit testing
-export function buildStatsEntry(ad: KaManageAd): AdStatsEntry {
+export function buildStatsEntry(ad: KaManageAd, kaOrder?: number): AdStatsEntry {
   return {
     views: ad.viewCount ?? 0,
     watchlist: ad.watchCount ?? 0,
@@ -109,6 +157,7 @@ export function buildStatsEntry(ad: KaManageAd): AdStatsEntry {
     // Title and link let the dashboard name online ads that have no local file (and spot a duplicate of a local ad).
     title: ad.title ?? '',
     url: kaAdUrl(ad.seoUrl),
+    ...(kaOrder !== undefined ? { ka_order: kaOrder } : {}),
   };
 }
 
@@ -122,35 +171,42 @@ export async function fetchAdStats(workspace: string, options: { browserPort?: n
   // An empty list is more likely a hiccup than "every ad is gone": keep the known ad stats. The account usage
   // is its own number (deleted ads still count), so it is stored anyway.
   if (result.ads.length === 0) {
-    if (result.quota) saveStats(workspace, { ...loadStats(workspace), quota: result.quota });
+    const quota = result.quota;
+    if (quota) await updateKaState(workspace, (stats) => { stats.quota = quota; });
+    if (quota) warnAboutQuota(workspace);
     return result;
   }
   const fetchedAds = result.ads;
 
-  const stats = loadStats(workspace);
-  const now = new Date().toISOString();
-  const dateKey = now.split('T')[0];
-  const apiIds = new Set(fetchedAds.map(a => String(a.id)));
+  await updateKaState(workspace, (stats) => {
+    const now = new Date().toISOString();
+    const dateKey = now.split('T')[0];
+    const apiIds = new Set(fetchedAds.map(a => String(a.id)));
 
-  // Remove entries for ads no longer published on KA
-  for (const key of Object.keys(stats.ads)) {
-    if (!apiIds.has(key)) delete stats.ads[key];
-  }
+    // Remove entries for ads no longer published on KA
+    for (const key of Object.keys(stats.ads)) {
+      if (!apiIds.has(key)) delete stats.ads[key];
+    }
 
-  for (const ad of fetchedAds) {
-    const key = String(ad.id);
-    const entry = buildStatsEntry(ad);
-    const existing = stats.ads[key];
-    stats.ads[key] = {
-      current: entry,
-      history: { ...(existing?.history ?? {}), [dateKey]: toHistoryEntry(entry) },
-    };
-  }
+    fetchedAds.forEach((ad, i) => {
+      const key = String(ad.id);
+      // The array order is Kleinanzeigen's own listing order ("zuletzt geändert oben") across pages.
+      const entry = buildStatsEntry(ad, i);
+      const existing = stats.ads[key];
+      // Sections the sync does not own (price_suggestion, unknown keys) stay with the record.
+      stats.ads[key] = {
+        ...existing,
+        current: entry,
+        history: { ...(existing?.history ?? {}), [dateKey]: toHistoryEntry(entry) },
+      };
+    });
 
-  stats.last_updated = now;
-  // A response without a usage list keeps the last known one instead of dropping it.
-  if (result.quota) stats.quota = result.quota;
-  saveStats(workspace, stats);
+    stats.last_updated = now;
+    // A response without a usage list keeps the last known one instead of dropping it.
+    if (result.quota) stats.quota = result.quota;
+  });
+  // The numbers are stored: a device whose quota share was just reached is told (never blocks or fails the sync).
+  if (result.quota) warnAboutQuota(workspace);
   return result;
 }
 

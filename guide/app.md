@@ -42,7 +42,7 @@ Start Kleinanzeigen Bot UI from the home screen, the Dock or the Start menu — 
 | Notifications with the app closed | HTTPS | HTTPS + app | HTTPS | HTTPS |
 | Number on the app icon (unread messages, AI replies to approve, bot needs you) | HTTPS + app (dot) | HTTPS + app | HTTPS + app | HTTPS + app, if Safari offers it |
 
-Set it up under „Profil“ → „Benachrichtigungen“, per device: switch each kind on or off, „Ruhezeiten“ (then only MFA and login get through), what the icon number counts, „Testbenachrichtigung senden“, and the list of your devices with „Entfernen“. Changes apply at once, there is no „Speichern“. When the browser renews a device's subscription on its own, that device keeps its choices (kinds, „Ruhezeiten“, icon number).
+Set it up under „Profil“ → „Benachrichtigungen“, per device: switch each kind on or off, „Ruhezeiten“ (then only MFA, login and publish stops get through; the quota pushes wait until they end), „Kontingent-Warnung“ (off by default; then „Warnen ab“ 80 / 90 / 95 / 100 % of the free ads), what the icon number counts, „Testbenachrichtigung senden“, and the list of your devices with „Entfernen“. Changes apply at once, there is no „Speichern“. When the browser renews a device's subscription on its own, that device keeps its choices (kinds, „Ruhezeiten“, „Kontingent-Warnung“, icon number).
 
 ## Ads from the phone
 

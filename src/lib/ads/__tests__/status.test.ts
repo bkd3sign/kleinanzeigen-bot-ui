@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { getNextRepubDate, getExpiryDate, formatExpiry, expiryTitle, parseKaDate, formatKaDate, statsFor, isExpired, isExpiringSoon, getExpiryDaysLeft, isLiveDeletable, getStatusLabel, getStatusVariant, catalogSecondaryLabel, reservedTitleHint, statusTitle, STATUS_ORDER, syncStatusStats, isOnlineOnKA, isReserved, kaStateFor, SYNC_STATUS_HINT } from '../status';
+import { getNextRepubDate, getExpiryDate, formatExpiry, expiryTitle, parseKaDate, formatKaDate, statsFor, isExpired, isExpiringSoon, getExpiryDaysLeft, isLiveDeletable, getStatusLabel, getStatusVariant, statusBadgeText, catalogSecondaryLabel, reservedTitleHint, statusTitle, waitingHint, STATUS_ORDER, syncStatusStats, isOnlineOnKA, isReserved, kaStateFor, SYNC_STATUS_HINT } from '../status';
 import type { AdStatsEntry } from '@/types/stats';
 import type { AdListItem } from '@/types/ad';
 
@@ -368,7 +368,7 @@ describe('getStatusLabel', () => {
     });
 
     it('keeps one order for badge, sort and filter', () => {
-      expect(STATUS_ORDER).toEqual(['Entwurf', 'Reserviert', 'Verwaist', 'Veraltet', 'Unvollständig', 'Inaktiv', 'Abgelaufen', 'Läuft bald ab', 'Geändert', 'Aktiv']);
+      expect(STATUS_ORDER).toEqual(['Wartet', 'Entwurf', 'Reserviert', 'Verwaist', 'Veraltet', 'Unvollständig', 'Inaktiv', 'Abgelaufen', 'Läuft bald ab', 'Geändert', 'Aktiv']);
     });
 
     it('names the reasons in the badge tooltip', () => {
@@ -397,6 +397,44 @@ describe('getStatusLabel', () => {
       expect(catalogSecondaryLabel(draft, 'Veraltet')).toBeNull();
       expect(catalogSecondaryLabel(makeAd({ catalog_issues: incomplete }), 'Unvollständig')).toBeNull();
       expect(catalogSecondaryLabel(makeAd({ id: 1 }), 'Aktiv')).toBeNull();
+    });
+  });
+
+  describe('queued ads', () => {
+    const queued = { queued: true };
+
+    it('a queued draft shows Wartet', () => {
+      expect(getStatusLabel(makeAd(queued))).toBe('Wartet');
+    });
+
+    it('a queued reserved or inactive ad shows Wartet', () => {
+      expect(getStatusLabel(makeAd({ id: 1, ...queued }), { state: 'paused' } as never)).toBe('Wartet');
+      expect(getStatusLabel(makeAd({ id: 1, active: false, ...queued }))).toBe('Wartet');
+    });
+
+    it('a queued orphaned, outdated or incomplete ad shows its problem, not Wartet', () => {
+      expect(getStatusLabel(makeAd({ id: 1, is_orphaned: true, ...queued }))).toBe('Verwaist');
+      expect(getStatusLabel(makeAd({ id: 1, catalog_issues: [{ kind: 'category-missing' }], ...queued }))).toBe('Veraltet');
+      expect(getStatusLabel(makeAd({ id: 1, catalog_issues: [{ kind: 'required-missing', key: 'k', label: 'L' }], ...queued }))).toBe('Unvollständig');
+    });
+
+    it('an ad that is not queued is not Wartet', () => {
+      expect(getStatusLabel(makeAd({ id: 1, queued: false }))).toBe('Aktiv');
+    });
+
+    it('the badge is info and names the start only when one is planned', () => {
+      expect(getStatusVariant('Wartet')).toBe('info');
+      const start = new Date(2026, 11, 14, 15, 0).toISOString();
+      expect(statusBadgeText({ queued_start_at: start }, 'Wartet')).toBe('Wartet · 15:00');
+      expect(statusBadgeText({}, 'Wartet')).toBe('Wartet');
+      expect(statusBadgeText({ queued_start_at: start }, 'Aktiv')).toBe('Aktiv');
+    });
+
+    it('the tooltip names the start of the next batch, and explains the wait for later ads', () => {
+      const start = new Date(2026, 11, 14, 15, 0).toISOString();
+      expect(statusTitle(makeAd({ queued: true, queued_start_at: start }), 'Wartet')).toBe('In der Warteschlange. Startet um 15:00, sobald im Zeitfenster Platz ist.');
+      expect(statusTitle(makeAd({ queued: true }), 'Wartet')).toBe('In der Warteschlange. Startet nach den Anzeigen davor, sobald die Warteschlange weiterläuft.');
+      expect(waitingHint({ queued_start_at: start })).toBe(statusTitle(makeAd({ queued: true, queued_start_at: start }), 'Wartet'));
     });
   });
 });
@@ -523,11 +561,19 @@ describe('sync-status fallback (online_state/expires_on from the ad file)', () =
     expect(isOnlineOnKA(makeAd({ id: 1, online_state: 'inactive', expires_on: '2027-01-30' }))).toBe(false);
   });
 
-  it('builds no entry without id or state, ignores a malformed date and gives the metrics helper nothing', () => {
+  it('builds no entry without id, ignores a malformed date; without online_state the end date still flows', () => {
     expect(syncStatusStats({ online_state: 'active' })).toBeUndefined();
-    expect(syncStatusStats({ id: 1, expires_on: '2027-01-30' })).toBeUndefined();
+    expect(syncStatusStats({ id: 1, expires_on: '2027-01-30' })).toMatchObject({ state: '', expires_at: '30.1.2027' });
+    expect(syncStatusStats({ id: 1, expires_on: '30.01.2027' })).toBeUndefined();
     expect(syncStatusStats({ id: 1, online_state: 'active', expires_on: '30.01.2027' })?.expires_at).toBeNull();
     expect(statsFor(makeAd({ id: 1, online_state: 'active' }), { ads: {} })).toBeUndefined();
+    // Date-only fallback: expiry falls back, state-based decisions stay unknown
+    expect(kaStateFor(makeAd({ id: 1, expires_on: '2027-01-30' }), { ads: {} })).toBeUndefined();
+    expect(isReserved(makeAd({ id: 1, expires_on: '2027-01-30' }))).toBe(false);
+    expect(getExpiryDate(makeAd({ id: 1, expires_on: '2027-01-30' }))?.source).toBe('live');
+    const past = makeAd({ id: 1, expires_on: '2026-11-30' });
+    expect(getStatusLabel(past, syncStatusStats(past))).toBe('Abgelaufen');
+    expect(statusTitle(past, 'Abgelaufen')).toBe(SYNC_STATUS_HINT);
   });
 
   it('treats a reserved ad from the file as reserved everywhere: badge, row styling and menu state agree', () => {

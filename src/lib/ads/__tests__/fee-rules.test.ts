@@ -5,7 +5,7 @@ import { ruleFeeNotice, extendFeeOf } from '../fee-rules';
 
 const catalog = JSON.parse(readFileSync('public/data/category_attributes.json', 'utf8')) as Catalog;
 const none = { live: 0, recent: 0 };
-const goods = { used: 51, limit: 100, price: '1,99 €' };
+const goods = { used: 51, limit: 100, price: '1,99 €', label: 'Waren & Fahrzeugzubehör' };
 
 describe('ruleFeeNotice', () => {
   it('cars from 30.000 € always cost, below they are free', () => {
@@ -43,14 +43,19 @@ describe('ruleFeeNotice', () => {
   it('goods cost only when the synced quota is full', () => {
     expect(ruleFeeNotice(catalog, { category: '161/173', price: 10 }, none, goods)).toBeNull();
     expect(ruleFeeNotice(catalog, { category: '161/173', price: 10 }, none, null)).toBeNull();
-    expect(ruleFeeNotice(catalog, { category: '161/173', price: 10 }, none, { ...goods, used: 100 })).toMatchObject({
-      reason: 'quota-full', price: '1,99 €',
+    expect(ruleFeeNotice(catalog, { category: '161/173', price: 10 }, none, { ...goods, used: 100 })).toEqual({
+      reason: 'quota-full', price: '1,99 €', source: 'catalog', approximate: false,
+      text: 'Dein kostenloses Kontingent ist voll (100 von 100 neuen Anzeigen in 30 Tagen, Waren & Fahrzeugzubehör): Diese Anzeige kostet 1,99 €.',
     });
   });
 
-  it('vehicle parts, unknown and missing categories never get a notice', () => {
-    expect(ruleFeeNotice(catalog, { category: '210/223/reifen_felgen', price: 99_999 }, { live: 99, recent: 99 }, { ...goods, used: 100 })).toBeNull();
-    expect(ruleFeeNotice(catalog, { category: 'nope/1', price: 99_999 }, none, goods)).toBeNull();
+  it('vehicle parts share the goods quota: a notice only when it is full', () => {
+    expect(ruleFeeNotice(catalog, { category: '210/223/reifen_felgen', price: 99_999 }, { live: 99, recent: 99 }, goods)).toBeNull();
+    expect(ruleFeeNotice(catalog, { category: '210/223/reifen_felgen', price: 10 }, none, { ...goods, used: 100 })?.reason).toBe('quota-full');
+  });
+
+  it('unknown and missing categories never get a notice', () => {
+    expect(ruleFeeNotice(catalog, { category: 'nope/1', price: 99_999 }, none, { ...goods, used: 100 })).toBeNull();
     expect(ruleFeeNotice(catalog, { category: null }, none, goods)).toBeNull();
   });
 });

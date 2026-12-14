@@ -88,7 +88,7 @@ function getToken(): string | null {
   return localStorage.getItem('token');
 }
 
-const AUTH_ENDPOINTS = ['/api/auth/login', '/api/auth/register', '/api/auth/reset', '/api/auth/refresh', '/api/auth/logout'];
+const AUTH_ENDPOINTS = ['/api/auth/login', '/api/auth/register', '/api/auth/validate-reset', '/api/auth/reset', '/api/auth/refresh', '/api/auth/logout'];
 const PUBLIC_ENDPOINTS = [...AUTH_ENDPOINTS, '/system/setup', '/system/locations', '/system/health'];
 
 async function request<T>(url: string, options: FetchOptions = {}, isRetry = false): Promise<T> {

@@ -246,7 +246,7 @@ describe('category without Versand (shippable: false)', () => {
 
 describe('stored price type in a price-less category', () => {
   const jobs = getCategoryRules(catalog, '102/118');
-  const apr = { enabled: true, strategy: 'PERCENTAGE' as const, amount: 5 };
+  const apr = { enabled: true, strategy: 'PERCENTAGE' as const, amount: 5, min_price: 1 };
   const ok = {
     type: 'OFFER', title: 'Ein langer Titel', description: 'Eine lange Beschreibung.', shipping_type: 'PICKUP',
     category: '102/118',

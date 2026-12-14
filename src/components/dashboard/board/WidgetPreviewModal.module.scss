@@ -1,0 +1,41 @@
+.stage {
+  padding: var(--space-4);
+  background: var(--bg-primary);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-panel);
+}
+
+// Label column and value column, like a definition list: set off from the widget above, a little room between rows.
+.facts {
+  display: grid;
+  gap: var(--space-3);
+  margin: var(--space-4) 0 0;
+  font-size: var(--font-size-sm-minus);
+}
+
+.fact {
+  display: grid;
+  grid-template-columns: minmax(0, 9rem) minmax(0, 1fr);
+  gap: var(--space-3);
+
+  @media (max-width: 560px) {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-1);
+  }
+}
+
+.factLabel {
+  color: var(--text-muted);
+}
+
+.factValue {
+  margin: 0;
+  color: var(--text-primary);
+  line-height: var(--leading-snug);
+}
+
+.sources {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}

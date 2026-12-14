@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 const { runs, env, mockStopVncKiosk } = vi.hoisted(() => ({
   runs: [] as Array<{ forceVisible: boolean }>,
   env: {
-    behavior: 'cancelled' as 'cancelled' | 'rejected' | 'paused' | 'ok',
+    behavior: 'cancelled' as 'cancelled' | 'rejected' | 'paused' | 'paused-payment' | 'ok',
     mode: 'visible' as 'auto' | 'visible',
     release: null as null | (() => void),
   },
@@ -16,9 +16,10 @@ vi.mock('@/lib/bot/runner', () => ({
   runBotCommand: vi.fn(async (_command: string, jobId: string) => {
     const job = (globalThis as unknown as { __jobs: Map<string, import('@/types/bot').Job> }).__jobs.get(jobId)!;
     runs.push({ forceVisible: !!job.force_visible });
-    if (env.behavior === 'paused') {
+    if (env.behavior === 'paused' || env.behavior === 'paused-payment') {
       job.status = 'waiting_for_user';
       job.waiting_for_user = true;
+      if (env.behavior === 'paused-payment') job.pause_reason = 'payment';
       job.last_output_at = new Date(Date.now() - 31 * 60_000).toISOString();
       await new Promise<void>((resolve) => { env.release = resolve; });
       return;
@@ -99,6 +100,21 @@ describe('queue: paused job watchdog', () => {
     expect(after.status).toBe('failed');
     expect(after.exit_code).toBe(-1);
     expect(after.output).toContain('keine Antwort auf die Anmeldeaufforderung');
+    env.release?.();
+  });
+
+  it('names an unanswered order form as a payment request', async () => {
+    env.behavior = 'paused-payment';
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
+    const job = startJob('publish --ads=new', '/ws-payment', 'u1');
+    await vi.waitFor(() => expect(env.release).not.toBeNull());
+
+    await vi.advanceTimersByTimeAsync(31_000);
+
+    const after = jobs.get(job.job_id)!;
+    expect(after.status).toBe('failed');
+    expect(after.output).toContain('keine Antwort auf die Bezahlaufforderung');
+    expect(after.pause_reason).toBeUndefined();
     env.release?.();
   });
 });

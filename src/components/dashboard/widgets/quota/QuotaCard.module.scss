@@ -1,0 +1,159 @@
+// Dashboard quota card.
+
+.value {
+  font-size: var(--font-size-2xl);
+  font-weight: var(--font-extrabold);
+  line-height: var(--leading-tight);
+  letter-spacing: var(--tracking-display);
+  color: var(--text-primary);
+}
+
+// The line under the bar: stage text left, the price at the limit right.
+.sub {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+  font-size: var(--font-size-2xs);
+  color: var(--text-muted);
+
+  @media (max-width: 767px) {
+    flex-wrap: wrap;
+  }
+}
+
+.warm {
+  color: var(--text-warning);
+  font-weight: var(--font-semibold);
+}
+
+.hot {
+  color: var(--text-danger);
+  font-weight: var(--font-semibold);
+}
+
+// One line per further bucket; the note of a combined vehicle count sits muted under its row.
+.rows {
+  list-style: none;
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.row {
+  display: flex;
+  flex-direction: column;
+}
+
+.rowText {
+  font-size: var(--font-size-xs);
+  color: var(--text-primary);
+}
+
+.note {
+  font-size: var(--font-size-2xs);
+  color: var(--text-muted);
+}
+
+// Gauge look: the ring (or the plain count) with its line below, centred; at m the legend and the other buckets sit beside it.
+.gaugeBlock {
+  min-width: 0;
+  text-align: center;
+}
+
+.gaugeLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  margin-top: var(--space-2);
+  font-size: var(--font-size-2xs);
+  color: var(--text-muted);
+}
+
+.gaugeLayout {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4);
+
+  > * {
+    flex: 1 1 var(--size-140);
+  }
+}
+
+.gaugeSide {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+// Rows look: the main bucket (used of limit with its label, segmented bar, stage line, legend), then the other buckets at m.
+.main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+// Used of limit left, the bucket name right; in a narrow cell the name wraps under the figure.
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-2);
+}
+
+// The "of approx. N" suffix gets its own gap: the small font's space alone glues it to the number.
+.of {
+  margin-left: var(--space-1-5);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-normal);
+  color: var(--text-muted);
+  letter-spacing: normal;
+}
+
+.label {
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-semibold);
+  color: var(--text-secondary);
+  text-align: right;
+}
+
+// The other buckets under a divider: name left, figure right, a thin bar when the limit is known.
+.others {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: var(--space-3) 0 0;
+  padding: var(--space-3) 0 0;
+  border-top: 1px solid var(--border-color);
+}
+
+.other {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.otherLine {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+  font-size: var(--font-size-xs);
+}
+
+.otherName {
+  color: var(--text-primary);
+}
+
+.otherFigure {
+  font-weight: var(--font-semibold);
+  color: var(--text-secondary);
+  text-align: right;
+}

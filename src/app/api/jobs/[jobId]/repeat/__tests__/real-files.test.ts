@@ -15,28 +15,38 @@ const m = vi.hoisted(() => ({
 
 vi.mock('@/lib/auth/middleware', () => ({ getCurrentUser: async () => m.user }));
 vi.mock('@/lib/bot/jobs', () => ({ startJob: m.startJob, jobs: m.jobs, withUserLabel: (j: unknown) => j }));
-vi.mock('@/lib/yaml/config', () => ({ readMergedConfig: () => ({ browser: { mode: 'auto' } }) }));
+vi.mock('@/lib/yaml/config', () => ({ readMergedConfig: () => ({ browser: { mode: 'auto' } }), readConfig: () => ({}), adDefaultRepublicationInterval: () => undefined }));
+// One account: the throttle reads the other accounts' queues from the users file, which the test must not see.
+vi.mock('@/lib/yaml/users', async (importOriginal) => ({ ...(await importOriginal<Record<string, unknown>>()), loadUsers: () => null }));
 
 import { POST } from '../route';
+import { goodsLeaf, requiredAttributesOf } from '@/lib/publish-throttle/__tests__/leaf-categories';
+
+const GOODS = goodsLeaf().category;
 
 let ws: string;
 const writeAd = (name: string, fields: Record<string, unknown> = {}): string => {
   const rel = `ads/ad_${name}.yaml`;
   fs.mkdirSync(path.join(ws, 'ads'), { recursive: true });
-  fs.writeFileSync(path.join(ws, rel), yaml.dump({ title: `Titel ${name}`, category: '161/173', ...fields }));
+  const category = typeof fields.category === 'string' ? fields.category : GOODS;
+  fs.writeFileSync(path.join(ws, rel), yaml.dump({ title: `Titel ${name}`, special_attributes: requiredAttributesOf(category), ...fields, category }));
   return rel;
 };
-const job = (command: string, files: string[]) => m.jobs.set('old', { job_id: 'old', command, status: 'failed', workspace: ws, user_id: 'u1', files });
+const job = (command: string, files: string[]) => m.jobs.set('old', { job_id: 'old', command, status: 'failed', workspace: ws, user_id: 'u1', output: '', files });
 const repeat = () => POST(new NextRequest('http://localhost/api/jobs/old/repeat', { method: 'POST' }), { params: Promise.resolve({ jobId: 'old' }) });
 const startedFiles = () => (m.startJob.mock.calls.at(-1)?.[5] as { files?: string[] }).files;
 
 beforeEach(() => {
   ws = fs.mkdtempSync(path.join(os.tmpdir(), 'repeat-files-'));
+  process.env.BOT_DIR = ws;
   m.user = { id: 'u1', role: 'owner', workspace: ws };
   m.jobs.clear();
   m.startJob.mockClear();
 });
-afterEach(() => fs.rmSync(ws, { recursive: true, force: true }));
+afterEach(() => {
+  delete process.env.BOT_DIR;
+  fs.rmSync(ws, { recursive: true, force: true });
+});
 
 describe('repeat of a partial `publish --ads=new`', () => {
   it('drops the ads that got an id meanwhile and retries the rest (the run partly worked)', async () => {
@@ -97,5 +107,29 @@ describe('repeat of a partial run of another selector (scheduled due / all)', ()
     const res = await repeat();
     expect(res.status).toBe(200);
     expect(startedFiles()).toEqual([online]);
+  });
+});
+
+describe('repeat after a run that already published some ads (every selector)', () => {
+  const STARTED = '2026-12-13T10:00:00.000Z';
+  const jobSince = (command: string, files: string[]) => m.jobs.set('old', { job_id: 'old', command, status: 'failed', workspace: ws, user_id: 'u1', output: '', files, started_at: STARTED });
+
+  it.each(['publish --ads=new', 'publish --ads=due', 'publish --force', 'publish --ads=all'])('repeats only the ads of `%s` the run did not publish', async (command) => {
+    const done = writeAd('done', { id: 10, created_on: '2026-12-13T10:10:00.000Z', updated_on: '2026-12-13T10:10:00.000Z' });
+    // With `--ads=new` the validator itself drops published ads (they have an id), so the open one is a new ad there.
+    const open = writeAd('open', { ...(command.endsWith('new') ? {} : { id: 11 }), updated_on: '2020-01-01T00:00:00Z', republication_interval: 7 });
+    jobSince(command, [done, open]);
+    const res = await repeat();
+    expect(res.status).toBe(200);
+    expect(startedFiles()).toEqual([open]);
+  });
+
+  it('refuses to run again when every ad of the run was published', async () => {
+    const done = writeAd('done', { id: 10, created_on: '2026-12-13T10:10:00.000Z', updated_on: '2026-12-13T10:10:00.000Z' });
+    jobSince('publish --ads=due', [done]);
+    const res = await repeat();
+    expect(res.status).toBe(400);
+    expect((await res.json()).detail).toBe('Alle Anzeigen dieses Laufs sind bereits veröffentlicht – kein erneuter Lauf');
+    expect(m.startJob).not.toHaveBeenCalled();
   });
 });

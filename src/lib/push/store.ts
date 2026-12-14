@@ -2,7 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import { writePrivateFileSync } from '@/lib/security/private-file';
 import { allWorkspaces } from './workspaces';
-import type { BadgeSources, PushSubscriptionRecord, PushType, QuietHours } from './types';
+import type { BadgeSources, PushSubscriptionRecord, PushType, QuietHours, QuotaWarn } from './types';
 
 // Every mutating function here is fully synchronous (read → change → write, no await in between):
 // two concurrent requests in the single Node process cannot overwrite each other.
@@ -71,6 +71,7 @@ export interface SubscriptionPatch {
   prefs?: Partial<Record<PushType, boolean>>;
   quiet?: QuietHours;
   badge?: BadgeSources;
+  quota_warn?: QuotaWarn;
 }
 
 export function updateSubscription(ws: string, endpoint: string, patch: SubscriptionPatch): PushSubscriptionRecord | null {
@@ -80,6 +81,7 @@ export function updateSubscription(ws: string, endpoint: string, patch: Subscrip
   if (patch.prefs) rec.prefs = { ...rec.prefs, ...patch.prefs };
   if (patch.quiet) rec.quiet = patch.quiet;
   if (patch.badge) rec.badge = patch.badge;
+  if (patch.quota_warn !== undefined) rec.quota_warn = patch.quota_warn;
   writeSubscriptions(ws, records);
   return rec;
 }

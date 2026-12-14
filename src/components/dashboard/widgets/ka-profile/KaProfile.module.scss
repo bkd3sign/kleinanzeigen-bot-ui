@@ -1,0 +1,146 @@
+@use '../../../../styles/mixins' as *;
+
+.placeholder {
+  color: var(--text-secondary);
+  font-size: var(--font-size-sm-minus);
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+/* The rating as the card's crest: proportional stars, the big figure, the caption, the seal */
+.ratingBlock {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-0-5);
+  min-width: 0;
+}
+
+/* Two star rows stacked: the grey track behind, the amber fill clipped to the rating share */
+.ratingStars {
+  position: relative;
+  display: inline-block;
+  font-size: var(--font-size-sm);
+  line-height: var(--leading-none);
+}
+
+.starsTrack,
+.starsFill {
+  letter-spacing: 2px;
+  white-space: nowrap;
+}
+
+/* The unearned part stays visible as hollow stars behind the amber fill */
+.starsTrack {
+  color: var(--text-muted);
+}
+
+.starsFill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  overflow: hidden;
+  color: var(--yellow);
+}
+
+.ratingLine {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.ratingSide {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  align-self: flex-end;
+  gap: var(--space-0-5);
+}
+
+.ratingValue {
+  font-size: var(--font-size-display);
+  font-weight: var(--font-extrabold);
+  letter-spacing: var(--tracking-display);
+  line-height: var(--leading-tight);
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.ratingCount {
+  color: var(--text-secondary);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-medium);
+}
+
+/* The counters as metric tiles (the hero card's recipe): value on top, label at the bottom */
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border-color);
+
+  @include cell-narrow(550px) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.tile {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: var(--space-3);
+  background: var(--bg-field);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-2xl);
+}
+
+.tileValue {
+  font-size: var(--font-size-2xl);
+  font-weight: var(--font-bold);
+  color: var(--text-primary);
+  line-height: var(--leading-tight);
+  font-variant-numeric: tabular-nums;
+}
+
+.tileLabel {
+  margin-top: auto;
+  padding-top: var(--space-2);
+  font-size: var(--font-size-xs-plus);
+  font-weight: var(--font-semibold);
+  letter-spacing: var(--tracking-tight);
+  text-transform: uppercase;
+  color: var(--text-secondary);
+}
+
+/* The badge levels as quiet star rows: only the reached level, the API names no maximum */
+.badges {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+}
+
+.badgeHead {
+  font-size: var(--font-size-2xs);
+  font-weight: var(--font-medium);
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: var(--tracking-wide);
+}
+
+.badgeRows {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--space-4);
+  row-gap: var(--space-1-5);
+}
+
+
+.badgeStars {
+  color: var(--yellow);
+  font-size: var(--font-size-sm-minus);
+  letter-spacing: 1px;
+  line-height: var(--leading-none);
+}

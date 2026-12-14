@@ -237,6 +237,16 @@
   font-size: var(--font-size-sm-minus);
 }
 
+// Small attention dot after the label (e.g. something new inside): centred on the text line, the button's gap before it.
+.marker {
+  flex-shrink: 0;
+  width: var(--dot-size-xs);
+  height: var(--dot-size-xs);
+  border-radius: var(--radius-full);
+  background: var(--accent);
+  pointer-events: none;
+}
+
 .spinner {
   display: inline-block;
   width: var(--icon-xs);

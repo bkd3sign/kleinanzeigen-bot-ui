@@ -4,9 +4,9 @@ import { Fragment, useCallback, useMemo, useState } from 'react';
 import { Modal, Button, Input, Select, Toggle, ChoiceList, ChoiceItem, UiIcon, useToast } from '@/components/ui';
 import { api } from '@/lib/api/client';
 import { confirmAllAdsBotCommand, confirmExtendFees, confirmOutdatedRun } from '@/lib/ads/confirmations';
-import { supportedCommandGroups, type BotCommand } from '@/lib/bot/commands';
-import { useBotCommands } from '@/hooks/useBotCommands';
-import { usePublishWithQuota } from '@/hooks/usePublishWithQuota';
+import { BOT_COMMAND_GROUPS, type BotCommand } from '@/lib/bot/commands';
+import { useUnsupportedCommandGuard } from '@/lib/bot/outdated-guard';
+import { usePublishWithQuota, reportPublishOutcome } from '@/hooks/usePublishWithQuota';
 import type { Job } from '@/types/bot';
 import styles from './BotCommandsModal.module.scss';
 
@@ -17,9 +17,9 @@ interface BotCommandsModalProps {
 
 export function BotCommandsModal({ open, onClose }: BotCommandsModalProps) {
   const { toast } = useToast();
-  const { supports, hasFeature } = useBotCommands();
+  const guard = useUnsupportedCommandGuard();
   const publishWithQuota = usePublishWithQuota();
-  const groups = useMemo(() => supportedCommandGroups(supports, hasFeature), [supports, hasFeature]);
+  const groups = useMemo(() => BOT_COMMAND_GROUPS, []);
   const [openGroup, setOpenGroup] = useState<string | null>(null);
   const [activeCmd, setActiveCmd] = useState<BotCommand | null>(null);
   const [optValues, setOptValues] = useState<Record<string, string | boolean>>({});
@@ -39,6 +39,8 @@ export function BotCommandsModal({ open, onClose }: BotCommandsModalProps) {
 
   const handleExecute = useCallback(async () => {
     if (!activeCmd) return;
+    // Newer bot commands: the entry stays visible, the click shows the „Bot veraltet“ modal.
+    if (activeCmd.requiresSupport && !(await guard(activeCmd.id, activeCmd.title))) return;
     const payload: Record<string, unknown> = {};
     for (const opt of activeCmd.options) {
       const val = optValues[opt.name];
@@ -47,6 +49,11 @@ export function BotCommandsModal({ open, onClose }: BotCommandsModalProps) {
       } else if (opt.type === 'select_or_custom') {
         payload[opt.name] = val === '__custom__' ? customInput : val;
       }
+    }
+    // A chosen option value may need a newer bot feature (e.g. download's „drafts“): gate it like the command itself.
+    for (const opt of activeCmd.options) {
+      const needed = opt.choiceFeatures?.[String(payload[opt.name])];
+      if (needed && !(await guard.feature(needed, String(payload[opt.name])))) return;
     }
     // Always run verbose
     payload.verbose = true;
@@ -62,11 +69,9 @@ export function BotCommandsModal({ open, onClose }: BotCommandsModalProps) {
       } else if (activeCmd.id === 'publish') {
         // The quota dialog sits between the confirmations above and the request; declining it starts nothing.
         const outcome = await publishWithQuota({ ads: String(payload.ads ?? 'due'), body: payload });
-        if (outcome.status !== 'started') {
-          toast('info', 'Veröffentlichung abgebrochen');
-          return;
-        }
-        toast('success', `${activeCmd.title} gestartet`);
+        reportPublishOutcome(toast, outcome, `${activeCmd.title} gestartet`);
+        // Declining a dialog keeps it open; ads that only queued close it too.
+        if (outcome.status === 'cancelled' || outcome.status === 'draft') return;
       } else {
         await api.post<Job>(activeCmd.endpoint, run);
         toast('success', `${activeCmd.title} gestartet`);
@@ -77,7 +82,7 @@ export function BotCommandsModal({ open, onClose }: BotCommandsModalProps) {
     } finally {
       setRunning(false);
     }
-  }, [activeCmd, optValues, customInput, toast, onClose, publishWithQuota]);
+  }, [activeCmd, optValues, customInput, guard, toast, onClose, publishWithQuota]);
 
   return (
     <Modal

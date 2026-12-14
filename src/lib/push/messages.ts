@@ -5,9 +5,10 @@ import { getUserWorkspace, isMultiUser } from '@/lib/yaml/users';
 import { notify } from './send';
 import { otherAdminWorkspaces, ownerLabel, adminWorkspaces } from './workspaces';
 import type { PushMessage } from './types';
+import { formatTimeBerlin } from '@/lib/format-date';
 
 /** Why the scheduler left a run out (structured, so the push copy never parses a log line). */
-export type SkipReason = { kind: 'quota'; used: number; limit: number } | { kind: 'fees' } | { kind: 'no-owner' };
+export type SkipReason = { kind: 'quota'; used: number; limit: number } | { kind: 'limit' } | { kind: 'nothing' } | { kind: 'fees' } | { kind: 'no-owner' };
 
 const OPEN_JOB = [{ action: 'open-job', title: 'Job öffnen', url: '/jobs' }];
 const JOB_LOG = [{ action: 'job-log', title: 'Job-Log', url: '/jobs' }];
@@ -23,6 +24,9 @@ export function jobPushMessage(job: Job, status: JobStatus): PushMessage | null 
       return { type: 'action_required', title: 'Bot braucht dich', body: `MFA-Code nötig – der Lauf „${job.command}“ wartet auf dich`, url: '/jobs', tag, actions: OPEN_JOB, bypassQuiet: true };
     case 'login_required':
     case 'waiting_for_user':
+      if (job.pause_reason === 'payment') {
+        return { type: 'action_required', title: 'Bot braucht dich', body: `Kleinanzeigen verlangt eine Bezahlung – der Lauf „${job.command}“ wartet im Bot-Browser`, url: '/jobs', tag, actions: OPEN_JOB, bypassQuiet: true };
+      }
       return { type: 'action_required', title: 'Bot braucht dich', body: `Login im Bot-Browser bestätigen – der Lauf „${job.command}“ wartet`, url: '/jobs', tag, actions: OPEN_JOB, bypassQuiet: true };
     case 'failed':
       return { type: 'job_failed', title: 'Job fehlgeschlagen', body: `„${job.command}“ ist gescheitert – Details im Job-Log unter „Jobs“`, url: '/jobs', tag, actions: JOB_LOG };
@@ -35,14 +39,11 @@ export function jobPushMessage(job: Job, status: JobStatus): PushMessage | null 
   }
 }
 
-/** A scheduled run that never started (full quota, paid ads): reported like a failed job. */
-export function skippedRunMessage(job: Job, reason: SkipReason): PushMessage {
-  let body: string;
-  switch (reason.kind) {
-    case 'quota': body = `Lauf startete nicht – Kontingent voll (${reason.used} von ${reason.limit} genutzt)`; break;
-    case 'fees': body = 'Lauf startete nicht – die Anzeige kostet Gebühren und braucht deine Bestätigung'; break;
-    case 'no-owner': body = 'Lauf startete nicht – der Systemplan hat bei mehreren Nutzern keinen Besitzer'; break;
-  }
+/** A scheduled run that never started because the user has to act (paid ads, no owner): reported like a failed job. */
+export function skippedRunMessage(job: Job, reason: Extract<SkipReason, { kind: 'fees' | 'no-owner' }>): PushMessage {
+  const body = reason.kind === 'fees'
+    ? 'Lauf startete nicht – die Anzeige kostet Gebühren und braucht deine Bestätigung'
+    : 'Lauf startete nicht – der Systemplan hat bei mehreren Nutzern keinen Besitzer';
   return {
     type: 'job_failed',
     title: 'Geplanter Lauf übersprungen',
@@ -102,7 +103,86 @@ export function notifyJobStatus(job: Job, status: JobStatus): void {
   notifyOwnerAndAdmins(job, msg);
 }
 
-/** Push for a scheduled run the scheduler skipped. Never goes through `notifyJobStatus` (the job never ran). */
+/**
+ * Push for a scheduled run the scheduler skipped. Never goes through `notifyJobStatus` (the job never ran).
+ * Quota and limit skips need no action from the user and send nothing.
+ */
 export function notifySkippedRun(job: Job, reason: SkipReason): void {
+  if (reason.kind === 'quota' || reason.kind === 'limit' || reason.kind === 'nothing') return;
   notifyOwnerAndAdmins(job, skippedRunMessage(job, reason));
+}
+
+/** Title and body of a stop push: short, because iOS truncates both. */
+interface StopText { title: string; body: string }
+
+const CAPTCHA_TITLE = 'Captcha erkannt';
+/** The captcha text while an automatic resume is pending (`resumeAt`, ISO): says when the queue goes on by itself. */
+const captchaText = (resumeAt?: string): StopText => (resumeAt
+  ? { title: CAPTCHA_TITLE, body: `Pause bis ${formatTimeBerlin(resumeAt)} – oder in Chrome lösen und fortsetzen.` }
+  : { title: CAPTCHA_TITLE, body: 'Veröffentlichen gestoppt – in Chrome lösen und fortsetzen.' });
+const STOPPED = 'Veröffentlichen gestoppt';
+const FAILED_STOP_TEXT: Record<'login' | 'repeated' | 'payment', StopText> = {
+  login: { title: STOPPED, body: 'Anmeldung nötig – prüfen und fortsetzen.' },
+  repeated: { title: STOPPED, body: '3 Läufe ohne Erfolg – Job-Log prüfen.' },
+  payment: { title: STOPPED, body: 'Kleinanzeigen verlangt eine Zahlung.' },
+};
+
+/**
+ * An action push to the owners of `workspaces` plus an alert copy for the admins among the others; best effort, never into the job flow.
+ * Stops that need the user at once bypass quiet hours; the quota pushes (`defer`) wait for the end of a device's quiet window instead (the latest per
+ * account wins, see `PushMessage.deferKey`). `text` may depend on the receiving owner (the captcha pause ends at its own time per account).
+ */
+function notifyStop(
+  workspace: string, workspaces: string[], text: StopText | ((owner: string) => StopText), tag: string,
+  extra: Pick<PushMessage, 'bypassQuiet' | 'deferKey' | 'deferCheck'> = { bypassQuiet: true },
+): void {
+  const textOf = typeof text === 'function' ? text : () => text;
+  const base: Omit<PushMessage, 'title' | 'body'> = { type: 'action_required', url: '/jobs', tag, actions: OPEN_JOB, ...extra };
+  try {
+    const owners = new Set([workspace, ...workspaces].map((w) => path.resolve(w)));
+    for (const owner of owners) {
+      notify(owner, { ...base, ...textOf(owner) });
+    }
+    for (const admin of adminWorkspaces()) {
+      if (!owners.has(admin)) {
+        const t = textOf(path.resolve(workspace));
+        notify(admin, { ...base, type: 'others_alerts', title: `${ownerLabel(workspace)}: ${t.title}`, body: t.body });
+      }
+    }
+  } catch (err) {
+    console.warn('[push] stop notification:', reasonOf(err));
+  }
+}
+
+/**
+ * Push for a publish queue stopped by a captcha: the account's owner (and, in shared scope, the owners of every account the stop holds) plus the
+ * admins, who get it as an alert copy of someone else's account. The caller sends it once per stop. `resumeAt` gives the time (ISO) the queue
+ * of an account goes on by itself, when a cooldown is pending.
+ */
+export function notifyCaptchaStop(workspace: string, affected: string[] = [], resumeAt?: (workspace: string) => string | undefined): void {
+  notifyStop(workspace, affected, (owner) => captchaText(resumeAt?.(owner)), 'publish-captcha-stop');
+}
+
+/** Push for one account's publish queue stopped because the bot needs the user (`login`) or several runs in a row failed (`repeated`); once per stop. */
+export function notifyPublishFailedStop(workspace: string, kind: keyof typeof FAILED_STOP_TEXT = 'login'): void {
+  notifyStop(workspace, [], FAILED_STOP_TEXT[kind], 'publish-failed-stop');
+}
+
+const quotaKey = (workspace: string): string => `publish-quota:${path.resolve(workspace)}`;
+
+/**
+ * Push for one account's publish queue stopped because the general quota is full; once per stop. Inside a device's quiet window it waits for the end
+ * and is dropped then if the stop no longer holds.
+ */
+export function notifyQuotaStop(workspace: string, used: number, limit: number): void {
+  notifyStop(workspace, [], { title: 'Kontingent voll', body: `${used} von ${limit} genutzt – Anzeigen warten.` }, 'publish-quota-stop', {
+    bypassQuiet: false, deferKey: quotaKey(workspace), deferCheck: { kind: 'quota-stop', workspace: path.resolve(workspace) },
+  });
+}
+
+/** Push for a quota stop that lifted because slots are free again; once per resume. Inside quiet hours it replaces a deferred stop of the account. */
+export function notifyQuotaResume(workspace: string, used: number, limit: number): void {
+  notifyStop(workspace, [], { title: 'Kontingent frei', body: `${used} von ${limit} – Veröffentlichen läuft weiter.` }, 'publish-quota-resume', {
+    bypassQuiet: false, deferKey: quotaKey(workspace),
+  });
 }

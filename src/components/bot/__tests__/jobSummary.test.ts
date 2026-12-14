@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { Job, JobStatus } from '@/types/bot';
-import { GROUP_STATUSES, formatRelativeTime, jobGroup, summarizeJobs } from '../jobSummary';
+import { GROUP_STATUSES, formatRelativeTime, jobGroup, pillSummary, summarizeJobs } from '../jobSummary';
 import { parseLogLine } from '../logLine';
 
 const job = (status: JobStatus, started_at: string): Job => ({ job_id: status + started_at, command: 'status', status, started_at, output: '', user_id: 'u', workspace: 'w' });
@@ -12,6 +12,7 @@ describe('jobGroup', () => {
     expect(jobGroup('completed_with_errors')).toBe('error');
     expect(jobGroup('running')).toBe('active');
     expect(jobGroup('queued')).toBe('active');
+    expect(jobGroup('skipped')).toBe('skipped');
     for (const s of ['mfa_required', 'login_required', 'waiting_for_user'] as const) {
       expect(jobGroup(s)).toBe('action');
     }
@@ -21,7 +22,7 @@ describe('jobGroup', () => {
     for (const [group, statuses] of Object.entries(GROUP_STATUSES)) {
       for (const s of statuses) expect(jobGroup(s)).toBe(group);
     }
-    const all: JobStatus[] = ['queued', 'running', 'completed', 'completed_with_errors', 'failed', 'mfa_required', 'login_required', 'waiting_for_user'];
+    const all: JobStatus[] = ['queued', 'running', 'completed', 'completed_with_errors', 'failed', 'mfa_required', 'login_required', 'waiting_for_user', 'skipped'];
     expect(Object.values(GROUP_STATUSES).flat().sort()).toEqual([...all].sort());
   });
 });
@@ -47,8 +48,25 @@ describe('summarizeJobs', () => {
     expect(s.lastStartedAt).toBe('2026-11-30T10:00:00Z');
   });
 
+  it('counts a skipped job in the total only: never active, action, error or success rate', () => {
+    const s = summarizeJobs([job('completed', '2026-11-30T08:00:00Z'), job('skipped', '2026-11-30T09:00:00Z')]);
+    expect(s).toMatchObject({ total: 2, active: 0, action: 0, errors: 0, successRate: 100 });
+  });
+
   it('has no rate while only active jobs exist', () => {
     expect(summarizeJobs([job('running', '2026-11-30T10:00:00Z')]).successRate).toBeNull();
+  });
+});
+
+describe('pillSummary', () => {
+  it('shows only skipped runs grey and named, not as 0 completed', () => {
+    expect(pillSummary([{ status: 'skipped' }, { status: 'skipped' }])).toEqual({ tone: 'muted', text: '2 übersprungen' });
+  });
+
+  it('lets completed, error and running states win over skipped', () => {
+    expect(pillSummary([{ status: 'skipped' }, { status: 'completed' }])).toEqual({ tone: 'success', text: '1 abgeschlossen' });
+    expect(pillSummary([{ status: 'skipped' }, { status: 'failed' }])).toMatchObject({ tone: 'danger' });
+    expect(pillSummary([{ status: 'skipped' }, { status: 'running' }])).toMatchObject({ tone: 'accent' });
   });
 });
 

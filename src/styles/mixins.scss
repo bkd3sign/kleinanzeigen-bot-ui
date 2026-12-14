@@ -107,6 +107,14 @@
   overflow: hidden;
 }
 
+// Card inside a box that frames it already (the live previews of the widget library): no fill, border, radius or shadow
+@mixin card-flush {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
 // File input kept in the DOM for a script click: invisible, 1px, not clickable
 @mixin hidden-input {
   position: absolute;
@@ -248,4 +256,104 @@
   text-decoration: line-through;
   color: var(--text-muted);
   opacity: var(--opacity-medium);
+}
+
+// A tappable segment of a ring chart: grows its stroke on hover and keyboard focus.
+@mixin chart-segment-interactive {
+  cursor: pointer;
+  outline: none;
+  transition: stroke-width var(--transition-fast);
+
+  &:hover,
+  &:focus-visible {
+    stroke-width: 15;
+  }
+}
+
+// Box of a dashboard chart: fills the card's free height (at least the chart's minimum); the svg is drawn at its size.
+@mixin chart-box {
+  position: relative;
+  height: 100%;
+  min-height: var(--chart-min-height);
+}
+
+// The chart svg itself: fills its box, pointer and keyboard pick a point (focus ring around the chart).
+@mixin chart-svg {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: crosshair;
+  touch-action: pan-y;
+
+  &:focus-visible {
+    outline: none;
+    box-shadow: var(--shadow-accent);
+    border-radius: var(--radius-md);
+  }
+}
+
+// Gridlines and axis labels of a dashboard chart.
+@mixin chart-grid {
+  stroke: var(--border-color);
+  stroke-width: 1;
+}
+
+@mixin chart-axis {
+  fill: var(--text-muted);
+  font-size: var(--font-size-xs);
+}
+
+// Tooltip of a chart point at `--tip-x`/`--tip-y`, `--tip-w` wide: right of the point, left with `data-side='left'`,
+// across the whole chart with `data-side='full'`.
+@mixin chart-tooltip {
+  @include popover-surface;
+  @include motion-enter(fade, var(--duration-fast));
+
+  position: absolute;
+  top: var(--tip-y);
+  left: var(--tip-x);
+  z-index: var(--z-local-2);
+  width: var(--tip-w);
+  padding: var(--space-3);
+  font-size: var(--font-size-xs);
+  transform: translateX(var(--space-3));
+
+  &[data-side='left'] {
+    transform: translateX(calc(-100% - var(--space-3)));
+  }
+
+  &[data-side='full'] {
+    left: 0;
+    right: 0;
+    width: auto;
+    transform: none;
+  }
+}
+
+// Dashboard cell under 320 px: a widget's tiles stand in one column (KPI card).
+@mixin tiles-in-one-column {
+  @include cell-narrow(320px) {
+    @content;
+  }
+}
+
+// Dashboard cell narrower than `$width` (the board cell is a size container): a widget rearranges the content of its
+// chosen size (one column, figures 2 × 2, side parts below), it never drops any.
+@mixin cell-narrow($width) {
+  @container (max-width: #{$width - 1px}) {
+    @content;
+  }
+}
+
+// Items in two columns in a wide dashboard cell, one column in a narrow one (bar lists, chart legends).
+@mixin two-columns-in-wide-cells {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3) var(--space-6);
+
+  @include cell-narrow(640px) {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }

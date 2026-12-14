@@ -3,7 +3,7 @@ import type { DailyTotal, StatsFile } from '@/types/stats';
 /**
  * Per-day totals over all ads from the per-ad history. Views and replies are cumulative counters on Kleinanzeigen,
  * so a day's value is the gain since the ad's previous recorded day (a counter that dropped, e.g. after a repost,
- * counts as 0). Favorites are a stock: the sum over the ads recorded that day. An ad's first recorded day has no
+ * counts as 0). Watchlist entries are a stock: the sum over the ads recorded that day. An ad's first recorded day has no
  * baseline and adds no gain; days where no ad has a baseline are left out.
  */
 export function dailyTotals(stats: StatsFile): DailyTotal[] {

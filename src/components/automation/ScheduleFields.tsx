@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { Input, Select } from '@/components/ui';
+import { BotSupportWarning, DRAFTS_DOWNLOAD_FEATURE } from '@/components/bot/BotSupportWarning/BotSupportWarning';
 import { buildCron, parseCron, minuteChoices, SCHEDULE_KINDS, WEEKDAY_NAMES, type ScheduleKind, type ScheduleSpec } from '@/lib/bot/cron-label';
 import styles from './AutomationPage.module.scss';
 
@@ -23,7 +24,10 @@ export const ALL_COMMAND_OPTIONS: CommandOption[] = [
   // Download
   { value: 'download --ads=new', label: 'Download: Neue Anzeigen', adminOnly: false },
   { value: 'download --ads=all', label: 'Download: Alle Anzeigen', adminOnly: false },
-  // Extend & Verify
+  { value: 'download --ads=drafts', label: 'Download: Online-Entwürfe', adminOnly: false },
+  // Draft & Sync (non-destructive cycle before publishing)
+  { value: 'draft --ads=new', label: 'Draft: Neue Anzeigen (KA-Entwurf)', adminOnly: false },
+  { value: 'sync-status --ads=all', label: 'Sync: Online-Status abgleichen', adminOnly: false },
   { value: 'extend --ads=all', label: 'Extend: Alle Anzeigen verlängern', adminOnly: false },
   { value: 'verify --verbose', label: 'Verify: Anzeigen prüfen', adminOnly: false },
   // Admin only
@@ -106,15 +110,23 @@ export function ScheduleFields({ commandOptions, command, onCommandChange, initi
   return (
     <>
       <div className={styles.editRow}>
-        <Select
-          label="Befehl"
-          value={knownCommand ? command : CUSTOM_COMMAND}
-          onChange={(e) => { if (e.target.value !== CUSTOM_COMMAND) onCommandChange(e.target.value); }}
-          options={[
-            ...commandOptions.map((opt) => ({ value: opt.value, label: opt.adminOnly ? `* ${opt.label}` : opt.label })),
-            ...(knownCommand ? [] : [{ value: CUSTOM_COMMAND, label: `${command} (benutzerdefiniert)` }]),
-          ]}
-        />
+        <BotSupportWarning
+          command={command}
+          feature={DRAFTS_DOWNLOAD_FEATURE}
+        >
+          {({ warning }) => (
+            <Select
+              label="Befehl"
+              value={knownCommand ? command : CUSTOM_COMMAND}
+              onChange={(e) => { if (e.target.value !== CUSTOM_COMMAND) onCommandChange(e.target.value); }}
+              warning={warning}
+              options={[
+                ...commandOptions.map((opt) => ({ value: opt.value, label: opt.adminOnly ? `* ${opt.label}` : opt.label })),
+                ...(knownCommand ? [] : [{ value: CUSTOM_COMMAND, label: `${command} (benutzerdefiniert)` }]),
+              ]}
+            />
+          )}
+        </BotSupportWarning>
         <Select
           label="Rhythmus"
           value={spec.kind}

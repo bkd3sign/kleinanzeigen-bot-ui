@@ -1,4 +1,4 @@
-// The quota step of every publish entry point (ad form, bulk bar, ⋮ menu, bot commands, „Wiederholen“): ask before the request when the
+// The quota step of every publish entry point (ad form, bulk bar, ⋮ menu, bot commands, repeat): ask before the request when the
 // last synced count says it matters, and again on a 409 `quota_full` (`ignore_quota` / `ignore_fees` are the way past it); the route is the
 // enforcement point. Pure flow over injected dependencies; `lib/ads/quota-deps.ts` wires the real ones.
 
@@ -7,13 +7,14 @@ import type { StatsResponse } from '@/types/stats';
 import type { Catalog } from '@/types/catalog';
 import type { FeeRequiredItem } from '@/types/fees';
 import { ApiError } from '@/lib/api/client';
+import type { QueueWaitReason } from '@/types/publish-queue';
 import type { RunAds } from '@/lib/ads/confirmations';
 import { feeRowsOf, withoutPaid, type FeeChoice, type FeeDialogPlan, type FeeRow } from '@/lib/ads/fee-dialog';
 import type { FeeNotice } from '@/lib/ads/fee-rules';
 import { runTargets } from '@/lib/ads/run-targets';
 import { adsSelectorOfCommand } from '@/lib/bot/ads-selector';
 import {
-  QUOTA_REFRESH_AFTER_MS, bucketLabel, buildQuotaView, consumerGoodsLimit, countsAgainstQuota, forecastPublish, partialFilesOf, sortByOrder,
+  QUOTA_REFRESH_AFTER_MS, buildQuotaView, consumerGoodsLimit, countsAgainstQuota, forecastPublish, generalUsage, partialFilesOf, partsText, sortByOrder,
   type QuotaDialogPlan,
 } from '@/lib/ads/quota-view';
 
@@ -23,17 +24,40 @@ export type QuotaChoice = 'publish' | 'partial' | 'all' | 'draft' | 'cancel';
 /** Numbers of the route's 409 answer. */
 export interface QuotaFullBody {
   bucket: string;
+  /** Name of the summed buckets, as the GUI shows it. */
+  label: string;
   used: number;
   limit: number;
   free: number;
   requested: number;
 }
 
+/** What the publish routes add to a response: how many ads wait in the publish queue and why some were not taken. */
+export interface QueueInfo {
+  queued: number;
+  next_start_at?: string;
+  rejected: { file: string; reason: 'orphaned' | 'outdated' | 'incomplete' }[];
+  already_queued: number;
+  /** Why the queued ads wait (the plan's reason): a stop of the account, the full quota, or the time limit. */
+  wait_reason?: QueueWaitReason;
+}
+
+/** Answer of `POST /api/bot/publish` and the repeat route: the job when one started, always the queue numbers. */
+export type PublishResponse = (Job & Partial<QueueInfo>) | (Partial<Record<keyof Job, never>> & QueueInfo);
+
 export type PublishOutcome =
-  | { status: 'started'; job: Job }
+  | { status: 'started'; job: Job; queue?: Partial<QueueInfo> }
+  /** Everything went into the publish queue; no job started yet. */
+  | { status: 'queued'; queue: QueueInfo }
   | { status: 'cancelled' }
   /** The ad stays saved as a draft; nothing was published (the form's „Als Entwurf speichern“). */
   | { status: 'draft' };
+
+/** The outcome of a publish or repeat answer: a started job (with the queue numbers when it carries them), or ads that only queued. */
+export const outcomeOf = (res: PublishResponse): PublishOutcome => {
+  if (!res.job_id) return { status: 'queued', queue: res as QueueInfo };
+  return res.queued === undefined ? { status: 'started', job: res as Job } : { status: 'started', job: res as Job, queue: res };
+};
 
 export interface QuotaPublishDeps {
   /** Current `GET /api/stats`; `fresh` skips the query cache. */
@@ -43,7 +67,7 @@ export interface QuotaPublishDeps {
   loadCatalog(): Promise<Catalog | null>;
   loadAds(): Promise<RunAds>;
   /** `POST /api/bot/publish` with this body. */
-  post(body: Record<string, unknown>): Promise<Job>;
+  post(body: Record<string, unknown>): Promise<PublishResponse>;
   /** `GET /api/ads/fees`: fee notice per ad file; a failure just means no fee dialog before the request. */
   loadFees(): Promise<Record<string, FeeNotice>>;
   /** Show the quota dialog. */
@@ -53,6 +77,8 @@ export interface QuotaPublishDeps {
   now(): number;
   /** The sync before the dialog starts (feedback for the wait). */
   onRefreshing?(): void;
+  /** Whether the admin's publish protection is on (the queue state's `enabled`); without it the protection counts as on. */
+  protectionOn?(): Promise<boolean>;
 }
 
 export interface PublishRequest {
@@ -71,7 +97,10 @@ export function quotaFullOf(err: unknown): QuotaFullBody | null {
   if (!(err instanceof ApiError) || err.status !== 409) return null;
   const body = err.body as Partial<QuotaFullBody> & { error?: string } | undefined;
   if (body?.error !== 'quota_full' || typeof body.used !== 'number' || typeof body.limit !== 'number') return null;
-  return { bucket: String(body.bucket ?? ''), used: body.used, limit: body.limit, free: body.free ?? 0, requested: body.requested ?? 0 };
+  return {
+    bucket: String(body.bucket ?? ''), label: typeof body.label === 'string' ? body.label : 'Waren',
+    used: body.used, limit: body.limit, free: body.free ?? 0, requested: body.requested ?? 0,
+  };
 }
 
 /** The paid ads of a 409 `fee_required`, null for every other error. */
@@ -95,7 +124,12 @@ interface Run {
   allowPartial: boolean;
 }
 
-type PreflightDeps = Pick<QuotaPublishDeps, 'loadCatalog' | 'getStats' | 'refresh' | 'loadAds' | 'now' | 'onRefreshing'>;
+type PreflightDeps = Pick<QuotaPublishDeps, 'loadCatalog' | 'getStats' | 'refresh' | 'loadAds' | 'now' | 'onRefreshing' | 'protectionOn'>;
+
+/** `{ queueRest: false }` while the publish protection is off (the dialog then offers „Trotzdem versuchen“ instead of queueing the rest); nothing otherwise, also when the switch is unknown. */
+async function queueRestOf(deps: Pick<QuotaPublishDeps, 'protectionOn'>): Promise<{ queueRest?: false }> {
+  return (await deps.protectionOn?.().catch(() => true)) === false ? { queueRest: false } : {};
+}
 
 /** The dialog before the request, from the last synced count; null = nothing to ask (or no data to ask with). */
 async function preflight(run: Run, deps: PreflightDeps): Promise<QuotaDialogPlan | null> {
@@ -127,16 +161,20 @@ async function preflight(run: Run, deps: PreflightDeps): Promise<QuotaDialogPlan
     free: forecast.free,
     price: forecast.price,
     fetchedAt: view.fetchedAt,
+    parts: partsText(view.limited.parts),
     partialFiles: run.allowPartial && run.selector === 'new' ? partialFilesOf(targets, forecast.counted, forecast.free) : null,
     offerDraft: run.offerDraft,
     startsAll: run.selector === 'new' && !chosen ? all.length : null,
+    ...(await queueRestOf(deps)),
   };
 }
 
 /** The dialog after a 409: the server's numbers (they include queued jobs), the list only for the order of a partial publish. */
-async function planFromServer(full: QuotaFullBody, req: PublishRequest | null, deps: Pick<QuotaPublishDeps, 'loadCatalog' | 'getStats' | 'loadAds'>, only?: string[]): Promise<QuotaDialogPlan> {
+async function planFromServer(full: QuotaFullBody, req: PublishRequest | null, deps: Pick<QuotaPublishDeps, 'loadCatalog' | 'getStats' | 'loadAds' | 'protectionOn'>, only?: string[]): Promise<QuotaDialogPlan> {
   const catalog = await deps.loadCatalog().catch(() => null);
-  const fetchedAt = await deps.getStats(false).then((s) => s.quota?.fetched_at ?? null).catch(() => null);
+  const quota = await deps.getStats(false).then((s) => s.quota).catch(() => undefined);
+  // The split of the synced count; left out when the server's number also holds queued jobs (the parts would not add up).
+  const usage = generalUsage(quota);
   let partialFiles: string[] | null = null;
   let startsAll: number | null = null;
   if (req && selectorOf(req) === 'new' && catalog) {
@@ -154,16 +192,18 @@ async function planFromServer(full: QuotaFullBody, req: PublishRequest | null, d
     }
   }
   return {
-    label: bucketLabel(full.bucket),
+    label: full.label,
     used: full.used,
     limit: full.limit,
     requested: full.requested,
     free: full.free,
     price: catalog ? consumerGoodsLimit(catalog)?.price ?? null : null,
-    fetchedAt,
+    fetchedAt: quota?.fetched_at ?? null,
+    parts: usage && usage.used === full.used ? partsText(usage.parts) : null,
     partialFiles,
     offerDraft: !!req?.offerDraft,
     startsAll,
+    ...(await queueRestOf(deps)),
   };
 }
 
@@ -265,7 +305,7 @@ export async function publishWithQuota(req: PublishRequest, deps: QuotaPublishDe
 
   for (;;) {
     try {
-      return { status: 'started', job: await deps.post({ ...req.body, ...extras }) };
+      return outcomeOf(await deps.post({ ...req.body, ...extras }));
     } catch (err) {
       const fees = feeRequiredOf(err);
       if (fees) {
@@ -280,7 +320,7 @@ export async function publishWithQuota(req: PublishRequest, deps: QuotaPublishDe
       if (!full) throw err;
       const serverPlan = await planFromServer(full, req, deps, filesOf(extras));
       const choice = await deps.ask(serverPlan);
-      // „Veröffentlichen“ makes no sense after a 409: the server counted more than the forecast did.
+      // publish makes no sense after a 409: the server counted more than the forecast did.
       const chosen = choice === 'publish' ? { ignore_quota: true } : extrasOf(choice, serverPlan);
       if (!chosen) return endOf(choice);
       extras = { ...extras, ...chosen };
@@ -290,17 +330,17 @@ export async function publishWithQuota(req: PublishRequest, deps: QuotaPublishDe
 
 export interface QuotaRepeatDeps extends Omit<QuotaPublishDeps, 'post' | 'loadFees'> {
   /** `POST /api/jobs/:id/repeat` with this body. */
-  postRepeat(jobId: string, body: Record<string, unknown>): Promise<Job>;
+  postRepeat(jobId: string, body: Record<string, unknown>): Promise<PublishResponse>;
   /** The job to repeat (its command, files and earlier override decide whether and what to ask). */
   getJob(jobId: string): Promise<Pick<Job, 'command' | 'files' | 'ignore_quota'>>;
 }
 
 /**
- * „Wiederholen“ of a job (also the automatic repeat after a VNC login): a publish gets the same pre-check as a new one
+ * repeat of a job (also the automatic repeat after a VNC login): a publish gets the same pre-check as a new one
  * (meter from 80 %, sync when the numbers are old) and the same dialog on a 409. A repeat has no list to narrow, so only
- * „Veröffentlichen“ / „Trotzdem versuchen“ continue; null = the user declined.
+ * publish / queue-the-rest continue; null = the user declined.
  */
-export async function repeatWithQuota(jobId: string, deps: QuotaRepeatDeps): Promise<Job | null> {
+export async function repeatWithQuota(jobId: string, deps: QuotaRepeatDeps): Promise<PublishResponse | null> {
   let extras: Record<string, unknown> = {};
   const job = await Promise.resolve().then(() => deps.getJob(jobId)).catch(() => null);
   if (job && job.command.split(/\s+/)[0] === 'publish' && !job.ignore_quota) {

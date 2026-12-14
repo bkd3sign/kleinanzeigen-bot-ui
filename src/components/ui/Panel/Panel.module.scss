@@ -12,6 +12,11 @@
   min-width: 0;
 }
 
+/* Inside a surface that frames it already (the live previews of the widget library) */
+.flush {
+  @include card-flush;
+}
+
 /* Headline block keeps extra room above the statistics; the aside (badge, switch) stays top right, the text wraps */
 .head {
   display: flex;

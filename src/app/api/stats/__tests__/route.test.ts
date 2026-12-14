@@ -5,9 +5,10 @@ import path from 'path';
 import { NextRequest } from 'next/server';
 import { ApiError } from '@/lib/security/validation';
 
-const { currentUser, syncLiveStatus, getSyncState } = vi.hoisted(() => ({
+const { currentUser, syncLiveStatus, getSyncState, reevaluateQuota } = vi.hoisted(() => ({
   currentUser: { id: 'u1', workspace: '', unauthenticated: false },
   syncLiveStatus: vi.fn(),
+  reevaluateQuota: vi.fn(),
   getSyncState: vi.fn(),
 }));
 vi.mock('@/lib/auth/middleware', () => ({
@@ -17,6 +18,7 @@ vi.mock('@/lib/auth/middleware', () => ({
   },
 }));
 vi.mock('@/lib/stats/live-sync', () => ({ syncLiveStatus, getSyncState }));
+vi.mock('@/lib/publish-throttle/runtime', () => ({ reevaluateQuota }));
 
 import { GET } from '../route';
 import { POST } from '../refresh/route';
@@ -39,6 +41,7 @@ beforeEach(() => {
   currentUser.workspace = ws;
   currentUser.unauthenticated = false;
   syncLiveStatus.mockReset().mockResolvedValue({ status: 'ok', ads: 1 });
+  reevaluateQuota.mockReset();
   getSyncState.mockReset().mockReturnValue({ syncing: false, sync_status: null });
 });
 afterEach(() => fs.rmSync(ws, { recursive: true, force: true }));
@@ -79,6 +82,36 @@ describe('GET /api/stats', () => {
     expect(body.ads[101]).not.toHaveProperty('history');
   });
 
+  it('adds the server-computed one-day views delta, never the per-ad history', async () => {
+    fs.writeFileSync(path.join(ws, '.ad-stats.json'), JSON.stringify({
+      last_updated: '2026-11-27T11:00:00.000Z',
+      ads: {
+        101: { current: entry(9), history: { '2026-11-26': entry(8), '2026-11-27': entry(9) } },
+        102: { current: entry(3), history: { '2026-11-27': entry(3) } },
+      },
+    }));
+    const body = await (await get()).json();
+    expect(body.ads[101].views_delta_1d).toBe(1); // 9 - 8
+    expect(body.ads[102]).not.toHaveProperty('views_delta_1d'); // single recorded day
+    expect(body.ads[101]).not.toHaveProperty('history');
+    expect(body.ads[102]).not.toHaveProperty('history');
+  });
+
+  it('adds the server-computed weekly activity flag, false when nothing moved', async () => {
+    fs.writeFileSync(path.join(ws, '.ad-stats.json'), JSON.stringify({
+      last_updated: '2026-11-27T11:00:00.000Z',
+      ads: {
+        101: { current: entry(9), history: { '2026-11-20': entry(5), '2026-11-27': entry(9) } }, // views grew
+        102: { current: entry(3), history: { '2026-11-20': entry(3), '2026-11-27': entry(3) } }, // nothing moved
+        103: { current: entry(3), history: { '2026-11-27': entry(3) } }, // single recorded day: unknown
+      },
+    }));
+    const body = await (await get()).json();
+    expect(body.ads[101].activity_last_7d).toBe(true);
+    expect(body.ads[102].activity_last_7d).toBe(false);
+    expect(body.ads[103]).not.toHaveProperty('activity_last_7d');
+  });
+
   it('starts the background sync for the workspace without waiting for it', async () => {
     writeStats('2026-11-01T00:00:00.000Z');
     const pending = new Promise(() => {});
@@ -98,6 +131,11 @@ describe('GET /api/stats', () => {
   it('survives a sync that rejects', async () => {
     syncLiveStatus.mockRejectedValue(new Error('boom'));
     expect((await get()).status).toBe(200);
+  });
+
+  it('re-evaluates a quota stop once the background sync is in', async () => {
+    await get();
+    await vi.waitFor(() => expect(reevaluateQuota).toHaveBeenCalledWith(ws));
   });
 
   it('returns the quota of the last sync, and leaves it out of an old file without one', async () => {
@@ -131,6 +169,11 @@ describe('POST /api/stats/refresh', () => {
       syncing: false,
       sync_status: 'ok',
     });
+  });
+
+  it('re-evaluates a quota stop after the forced sync, before it answers', async () => {
+    await post();
+    expect(reevaluateQuota).toHaveBeenCalledWith(ws);
   });
 
   it('passes a failed outcome on so the page can say why', async () => {

@@ -30,6 +30,7 @@ function pushApi(overrides: Partial<PushSubscriptionApi> = {}): PushSubscription
     prefs: { ...DEFAULT_PUSH_PREFS },
     quiet: { enabled: false, from: '22:00', to: '07:00', tz: 'UTC' },
     badge: { messages: true, reviews: true, actions: true },
+    quotaWarn: { enabled: false, percent: 80 },
     devices: [
       { endpoint: 'e1', label: 'Mac · Chrome', created_at: '2026-11-28T08:00:00Z', current: true },
       { endpoint: 'e2', label: 'iPhone · Safari', created_at: '2026-11-20T08:00:00Z', current: false },
@@ -39,6 +40,7 @@ function pushApi(overrides: Partial<PushSubscriptionApi> = {}): PushSubscription
     setPref: vi.fn(async () => {}),
     setQuiet: vi.fn(async () => {}),
     setBadge: vi.fn(async () => {}),
+    setQuotaWarn: vi.fn(async () => {}),
     sendTest: vi.fn(async () => {}),
     removeDevice: vi.fn(async () => {}),
     ...overrides,
@@ -139,12 +141,48 @@ describe('NotificationsSection', () => {
     mocks.role = 'user';
     await render();
     const labels = [...document.querySelectorAll('label')].map((l) => l.textContent ?? '');
-    const order = ['Bot braucht mich (MFA, Login)', 'KI-Antwort wartet auf Freigabe', 'Job fehlgeschlagen', 'Job abgeschlossen', 'Anzeige läuft bald ab', 'Neue Nachricht', 'Nachrichten-Verbindung getrennt'];
+    const order = ['Bot braucht mich (MFA, Login, Veröffentlichen angehalten)', 'KI-Antwort wartet auf Freigabe', 'Job fehlgeschlagen', 'Job abgeschlossen', 'Anzeige läuft bald ab', 'Neue Nachricht', 'Nachrichten-Verbindung getrennt'];
     const positions = order.map((o) => labels.findIndex((l) => l.includes(o)));
     expect(positions.every((p) => p >= 0)).toBe(true);
     expect([...positions].sort((a, b) => a - b)).toEqual(positions);
     await click(switchFor('Job abgeschlossen'));
     expect(mocks.push.setPref).toHaveBeenCalledWith('job_completed', true);
+  });
+
+  describe('Kontingent-Warnung', () => {
+    const dropdown = () => [...document.querySelectorAll('select')].find((s) => s.closest('div')?.textContent?.includes('Warnen ab'));
+    const choose = async (value: string) => {
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')?.set?.call(dropdown(), value);
+        dropdown()!.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+    };
+
+    it('is a toggle, off by default, that switches on keeping the 80 % default and shows no dropdown while off', async () => {
+      await render();
+      expect(switchFor('Kontingent-Warnung')?.checked).toBe(false);
+      expect(dropdown()).toBeUndefined();
+      await click(switchFor('Kontingent-Warnung'));
+      expect(mocks.push.setQuotaWarn).toHaveBeenCalledWith({ enabled: true, percent: 80 });
+    });
+
+    it('shows 80 / 90 / 95 / 100 % while on, saves a change and switches off through the toggle', async () => {
+      mocks.push = pushApi({ quotaWarn: { enabled: true, percent: 80 } });
+      await render();
+      expect(switchFor('Kontingent-Warnung')?.checked).toBe(true);
+      expect([...dropdown()!.options].map((o) => o.textContent)).toEqual(['80 %', '90 %', '95 %', '100 %']);
+      expect(dropdown()!.value).toBe('80');
+      await choose('95');
+      expect(mocks.push.setQuotaWarn).toHaveBeenCalledWith({ enabled: true, percent: 95 });
+      await click(switchFor('Kontingent-Warnung'));
+      expect(mocks.push.setQuotaWarn).toHaveBeenCalledWith({ enabled: false, percent: 80 });
+    });
+
+    it('has no row while push is off on this device', async () => {
+      mocks.push = pushApi({ state: 'off', quotaWarn: { enabled: true, percent: 80 } });
+      await render();
+      expect(text()).not.toContain('Kontingent-Warnung');
+    });
   });
 
   it('others toggle only visible for admins in multi-user mode', async () => {

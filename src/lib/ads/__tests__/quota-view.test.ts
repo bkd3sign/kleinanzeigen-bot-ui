@@ -4,12 +4,14 @@ import type { Catalog } from '@/types/catalog';
 import type { StatsQuota } from '@/types/stats';
 import { getInsertionFee } from '../insertion-fee';
 import {
-  bucketLabel, bucketRowText, buildQuotaView, consumerGoodsLimit, dialogKind, forecastPublish, partialFilesOf, quotaForCategory, quotaPercent, quotaStage, selectedFirstOrder, sortByOrder, VEHICLES_NOTE,
+  bucketLabel, bucketRowText, buildQuotaView, consumerGoodsLimit, countsAgainstQuota, dialogKind, forecastPublish, generalUsage, partialFilesOf, partsText,
+  bucketFigureText, quotaForCategory, quotaPercent, quotaStage, selectedFirstOrder, sortByOrder, VEHICLES_NOTE,
 } from '../quota-view';
 
 const catalog = JSON.parse(readFileSync('public/data/category_attributes.json', 'utf8')) as Catalog;
 const GENERAL = '161/173';
 const CARS = Object.keys(catalog.categories).find((k) => getInsertionFee(catalog, k)?.clusterName === 'Autos')!;
+const PARTS = '210/223/reifen_felgen';
 
 const quota = (consumer: number, extra: Array<{ bucket: string; newAds: number }> = []): StatsQuota => ({
   fetched_at: '2026-11-26T10:00:00.000Z',
@@ -73,13 +75,22 @@ describe('buildQuotaView', () => {
     expect(buildQuotaView({ buckets: [], fetched_at: '2026-11-26T10:00:00.000Z' }, catalog)).toBeNull();
   });
 
-  it('limits CONSUMER_GOODS to 100 and keeps every other bucket a plain count that never stops', () => {
+  // Kleinanzeigen asked for payment at CONSUMER_GOODS 96 + VEHICLE_PARTS 4: the general buckets fill one limit.
+  it('sums the general buckets against 100 and keeps every other bucket a plain count that never stops', () => {
     const view = buildQuotaView(quota(48, [{ bucket: 'VEHICLE_PARTS', newAds: 3 }, { bucket: 'AUTOS_X', newAds: 150 }]), catalog)!;
-    expect(view.limited).toMatchObject({ bucket: 'CONSUMER_GOODS', used: 48, limit: 100, free: 52, stage: 'ok', approximate: true, price: '1,99 €' });
-    const parts = view.buckets.find((b) => b.bucket === 'VEHICLE_PARTS')!;
-    expect(parts).toMatchObject({ used: 3, limit: null, free: null, stage: 'ok', approximate: false });
+    expect(view.limited).toMatchObject({
+      bucket: 'GENERAL', label: 'Waren & Fahrzeugzubehör', used: 51, limit: 100, free: 49, stage: 'ok', approximate: true, price: '1,99 €',
+      parts: [{ bucket: 'CONSUMER_GOODS', label: 'Waren', used: 48 }, { bucket: 'VEHICLE_PARTS', label: 'Fahrzeugzubehör', used: 3 }],
+    });
+    expect(view.buckets.find((b) => b.bucket === 'VEHICLE_PARTS')).toBeUndefined();
     expect(view.buckets.find((b) => b.bucket === 'AUTOS_X')).toMatchObject({ used: 150, limit: null, stage: 'ok' });
-    expect(view.buckets[0].bucket).toBe('CONSUMER_GOODS');
+    expect(view.buckets[0].bucket).toBe('GENERAL');
+  });
+
+  it('is full at 96 goods + 4 vehicle parts', () => {
+    const view = buildQuotaView(quota(96, [{ bucket: 'VEHICLE_PARTS', newAds: 4 }]), catalog)!;
+    expect(view.limited).toMatchObject({ used: 100, free: 0, stage: 'full' });
+    expect(partsText(view.limited!.parts)).toBe('Waren 96 + Fahrzeugzubehör 4');
   });
 
   it('falls back to plain counts while the catalog is not loaded or has no fee', () => {
@@ -100,17 +111,19 @@ describe('buildQuotaView', () => {
 });
 
 describe('buildQuotaView: rows', () => {
-  it('puts Waren first and keeps Kleinanzeigen\'s order for the rest', () => {
+  it('puts the summed general view first and keeps Kleinanzeigen\'s order for the rest', () => {
     const q: StatsQuota = {
       fetched_at: '2026-11-26T10:00:00.000Z',
       buckets: [
         { bucket: 'REAL_ESTATE', newAds: 1, liveAds: null },
         { bucket: 'VEHICLE_PARTS', newAds: 3, liveAds: null },
         { bucket: 'CONSUMER_GOODS', newAds: 51, liveAds: null },
-        { bucket: 'JOBS', newAds: 2, liveAds: null },
+        { bucket: 'CARS', newAds: 2, liveAds: null },
       ],
     };
-    expect(buildQuotaView(q, catalog)!.buckets.map((b) => b.bucket)).toEqual(['CONSUMER_GOODS', 'REAL_ESTATE', 'VEHICLE_PARTS', 'JOBS']);
+    const view = buildQuotaView(q, catalog)!;
+    expect(view.buckets.map((b) => b.bucket)).toEqual(['GENERAL', 'REAL_ESTATE', 'CARS']);
+    expect(view.buckets[0]).toMatchObject({ label: 'Waren & Fahrzeugzubehör', used: 54 });
   });
 
   it('shows cars as „1 von 2 kostenlos“ without a limit, stage or note', () => {
@@ -118,6 +131,13 @@ describe('buildQuotaView: rows', () => {
     expect(cars).toMatchObject({ label: 'Autos', limit: null, stage: 'ok', freeOf: 2, note: null });
     expect(bucketRowText(cars)).toBe('Autos 1 von 2 kostenlos');
     expect(bucketRowText({ ...cars, used: 3 })).toBe('Autos 3 (2 kostenlos)');
+  });
+
+  it('gives the figure of a bucket row without its label', () => {
+    const cars = buildQuotaView(quota(10, [{ bucket: 'CARS', newAds: 1 }]), catalog)!.buckets.find((b) => b.bucket === 'CARS')!;
+    expect(bucketFigureText(cars)).toBe('1 von 2 kostenlos');
+    expect(bucketFigureText({ ...cars, used: 3 })).toBe('3 (2 kostenlos)');
+    expect(bucketFigureText({ ...cars, freeOf: null })).toBe('1');
   });
 
   it('shows a combined vehicle bucket as a plain count with the note, unless cars are reported separately', () => {
@@ -130,21 +150,16 @@ describe('buildQuotaView: rows', () => {
     expect(withCars.buckets.find((b) => b.bucket === 'MOTORS')!.note).toBeNull();
   });
 
-  it('shows a plain count for every other bucket', () => {
-    const row = buildQuotaView(quota(10, [{ bucket: 'VEHICLE_PARTS', newAds: 3 }]), catalog)!.buckets.find((b) => b.bucket === 'VEHICLE_PARTS')!;
-    expect(bucketRowText(row)).toBe('Fahrzeugzubehör 3');
-  });
-
-  it('hides buckets without usage (plan T6), but always shows Waren, which carries the limit', () => {
+  it('hides buckets without usage (plan T6), but always shows the general view, which carries the limit', () => {
     const q: StatsQuota = {
       fetched_at: '2026-11-26T10:00:00.000Z',
       buckets: [
         { bucket: 'REAL_ESTATE', newAds: 0, liveAds: null },
         { bucket: 'CONSUMER_GOODS', newAds: 0, liveAds: null },
-        { bucket: 'JOBS', newAds: 2, liveAds: null },
+        { bucket: 'CARS', newAds: 2, liveAds: null },
       ],
     };
-    expect(buildQuotaView(q, catalog)!.buckets.map((b) => b.bucket)).toEqual(['CONSUMER_GOODS', 'JOBS']);
+    expect(buildQuotaView(q, catalog)!.buckets.map((b) => b.bucket)).toEqual(['GENERAL', 'CARS']);
   });
 
   it('shows nothing when no bucket has usage and Waren is not reported', () => {
@@ -155,12 +170,44 @@ describe('buildQuotaView: rows', () => {
 describe('quotaForCategory', () => {
   const view = buildQuotaView(quota(94), catalog);
 
-  it('is the limited bucket for a general category and null for vehicles, unknown and empty categories', () => {
+  it('is the limited view for a general or vehicle-parts category and null for vehicles, unknown and empty categories', () => {
     expect(quotaForCategory(view, catalog, GENERAL)?.used).toBe(94);
+    expect(quotaForCategory(view, catalog, PARTS)?.used).toBe(94);
     expect(quotaForCategory(view, catalog, CARS)).toBeNull();
     expect(quotaForCategory(view, catalog, 'nope/1')).toBeNull();
     expect(quotaForCategory(view, catalog, '')).toBeNull();
     expect(quotaForCategory(null, catalog, GENERAL)).toBeNull();
+  });
+});
+
+describe('generalUsage', () => {
+  it('sums every general bucket and names the ones with new ads, goods first', () => {
+    const usage = generalUsage(quota(10, [{ bucket: 'JOBS', newAds: 2 }, { bucket: 'VEHICLE_PARTS', newAds: 0 }, { bucket: 'CARS', newAds: 7 }]));
+    expect(usage).toEqual({ used: 12, label: 'Waren & Jobs', parts: [{ bucket: 'CONSUMER_GOODS', label: 'Waren', used: 10 }, { bucket: 'JOBS', label: 'Jobs', used: 2 }] });
+  });
+
+  it('joins three names with a comma and „&“', () => {
+    expect(generalUsage(quota(1, [{ bucket: 'VEHICLE_PARTS', newAds: 1 }, { bucket: 'JOBS', newAds: 1 }]))?.label).toBe('Waren, Fahrzeugzubehör & Jobs');
+  });
+
+  it('is named after the first bucket when none has new ads, and null without a general bucket', () => {
+    expect(generalUsage({ fetched_at: '', buckets: [{ bucket: 'VEHICLE_PARTS', newAds: 0, liveAds: null }] })).toMatchObject({ used: 0, label: 'Fahrzeugzubehör' });
+    expect(generalUsage({ fetched_at: '', buckets: [{ bucket: 'CARS', newAds: 3, liveAds: null }] })).toBeNull();
+    expect(generalUsage(undefined)).toBeNull();
+  });
+
+  it('has no split text for a single bucket', () => {
+    expect(partsText(generalUsage(quota(5))?.parts)).toBeNull();
+  });
+});
+
+describe('countsAgainstQuota', () => {
+  it('counts goods and vehicle parts, never cars or unknown categories', () => {
+    expect(countsAgainstQuota(catalog, GENERAL)).toBe(true);
+    expect(countsAgainstQuota(catalog, PARTS)).toBe(true);
+    expect(countsAgainstQuota(catalog, CARS)).toBe(false);
+    expect(countsAgainstQuota(catalog, 'nope/1')).toBe(false);
+    expect(countsAgainstQuota(catalog, null)).toBe(false);
   });
 });
 

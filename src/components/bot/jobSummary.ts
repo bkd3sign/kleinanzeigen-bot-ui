@@ -1,7 +1,9 @@
 import type { Job, JobStatus } from '@/types/bot';
+import type { IconTileTone } from '@/components/ui/IconTile/IconTile';
+import { waitingTitle } from '@/lib/bot/job-status';
 
-/** Buckets of the history filter: finished fine, still running/queued, paused until the user acts, failed. */
-export type JobGroup = 'success' | 'active' | 'action' | 'error';
+/** Buckets of the history filter: finished fine, still running/queued, paused until the user acts, failed, left out by the scheduler. */
+export type JobGroup = 'success' | 'active' | 'action' | 'error' | 'skipped';
 
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
@@ -13,13 +15,39 @@ export const GROUP_STATUSES: Record<JobGroup, readonly JobStatus[]> = {
   active: ['running', 'queued'],
   action: ['mfa_required', 'login_required', 'waiting_for_user'],
   error: ['failed', 'completed_with_errors'],
+  skipped: ['skipped'],
 };
 
 export function jobGroup(status: JobStatus): JobGroup {
   if (status === 'completed') return 'success';
   if (status === 'failed' || status === 'completed_with_errors') return 'error';
   if (status === 'mfa_required' || status === 'login_required' || status === 'waiting_for_user') return 'action';
+  if (status === 'skipped') return 'skipped';
   return 'active';
+}
+
+/**
+ * Tile colour and title of the job pill for its recent jobs: running orange, user action or partial errors yellow,
+ * failed red, only skipped runs grey, otherwise done green.
+ */
+export function pillSummary(jobs: Pick<Job, 'status' | 'pause_reason'>[]): { tone: IconTileTone; text: string } {
+  const count = (status: JobStatus) => jobs.filter((j) => j.status === status).length;
+  const running = count('running');
+  const failed = count('failed');
+  const withErrors = count('completed_with_errors');
+  const mfaRequired = count('mfa_required');
+  const loginRequired = count('login_required');
+  const waitingForUser = count('waiting_for_user');
+  const completed = count('completed');
+  const skipped = count('skipped');
+  if (running > 0) return { tone: 'accent', text: `${running} Job${running > 1 ? 's' : ''} ${running > 1 ? 'laufen' : 'läuft'}` };
+  if (waitingForUser > 0) return { tone: 'warning', text: waitingTitle(jobs) };
+  if (mfaRequired > 0) return { tone: 'warning', text: 'MFA erforderlich' };
+  if (loginRequired > 0) return { tone: 'warning', text: 'Login erforderlich' };
+  if (failed > 0) return { tone: 'danger', text: `${failed} fehlgeschlagen` };
+  if (withErrors > 0) return { tone: 'warning', text: `${withErrors} mit Fehlern` };
+  if (completed === 0 && skipped > 0) return { tone: 'muted', text: `${skipped} übersprungen` };
+  return { tone: 'success', text: `${completed} abgeschlossen` };
 }
 
 export interface JobSummaryData {
@@ -46,7 +74,7 @@ export function summarizeJobs(jobs: readonly Job[]): JobSummaryData {
     if (group === 'active') active += 1;
     else if (group === 'action') action += 1;
     else if (group === 'error') errors += 1;
-    else success += 1;
+    else if (group === 'success') success += 1;
     const t = new Date(job.started_at).getTime();
     if (t > lastTime) {
       lastTime = t;

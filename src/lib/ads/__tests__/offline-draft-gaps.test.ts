@@ -48,4 +48,12 @@ describe('publishGaps', () => {
   it('works without the catalog: only the schema counts, never a crash', () => {
     expect(publishGaps({ ...ok, special_attributes: {} }, null)).toEqual([]);
   });
+
+  it('names the empty step and floor of an active price reduction by their field names', () => {
+    const gaps = publishGaps({ ...ok, auto_price_reduction: { enabled: true, strategy: 'FIXED', amount: null, min_price: null } }, catalog);
+    expect(gaps).toEqual([
+      'Betrag ist erforderlich, wenn die Preisreduktion aktiv ist',
+      'Mindestpreis ist erforderlich, wenn die Preisreduktion aktiv ist',
+    ]);
+  });
 });

@@ -4,6 +4,10 @@ import { configUpdateSchema } from '@/validation/schemas';
 import { getCurrentUser } from '@/lib/auth/middleware';
 import { readMergedConfig, writeUserConfig, isEnvPlaceholder, USER_CONFIG_KEYS } from '@/lib/yaml/config';
 import { getUserWorkspace, loadUsers, saveUsers, isEmailTaken, ensureJwtSecret } from '@/lib/yaml/users';
+import { readPublishLimit, autoRestartOn, autoRestartDelay, type PublishLimitSettings } from '@/lib/publish-throttle/settings';
+import { releaseNow, resumeAccount, freeWaitingMfaReservations } from '@/lib/publish-throttle/runtime';
+import { queueWorkspaces } from '@/lib/publish-throttle/accounts';
+import { initScheduler } from '@/lib/bot/scheduler';
 import { resolveBrowserMode } from '@/lib/bot/browser-mode';
 import { clearAutoVisible } from '@/lib/bot/auto-visible';
 import { hashPassword } from '@/lib/auth/password';
@@ -17,6 +21,14 @@ const emailSchema = z.string().email();
 // Placeholder the GET handler returns instead of the real password, so the
 // stored credential never leaves the server. PUT treats it as "unchanged".
 const MASKED_PASSWORD = '••••••••';
+
+/** Settings back to the stored snake_case block the PUT accepts. */
+function toStoredPublishLimit(s: PublishLimitSettings) {
+  return {
+    enabled: s.enabled, per_window: s.perWindow, window_hours: s.windowHours, scope: s.scope,
+    resume_at_percent: s.resumeAtPercent, captcha_resume_hours: s.captchaResumeHours,
+  };
+}
 
 export async function GET(request: NextRequest) {
   try {
@@ -64,6 +76,13 @@ export async function GET(request: NextRequest) {
       // object is round-tripped so sibling keys (arguments, binary_location, …)
       // are never lost on save.
       browser: config.browser ?? {},
+      // Publish limit plus read-only facts the settings UI needs (the client cannot read config or users files).
+      publish_limit: toStoredPublishLimit(readPublishLimit()),
+      publish_limit_meta: {
+        accounts: Math.max(1, loadUsers()?.users.length ?? 1),
+        auto_restart: autoRestartOn(),
+        restart_delay: autoRestartDelay(),
+      },
     });
   } catch (error) {
     return handleApiError(error);
@@ -173,7 +192,21 @@ export async function PUT(request: NextRequest) {
 
     // Write config (auto-splits user vs server keys in multi-user mode)
     const previousMode = resolveBrowserMode(readMergedConfig(user.workspace));
+    const previousSettings = updates.publish_limit === undefined ? null : readPublishLimit();
+    const previousLimit = previousSettings && JSON.stringify(previousSettings);
     writeUserConfig(user.workspace, updates);
+
+    // New limits apply at once to the ads that wait: what the settings allow now starts without waiting for the old timer.
+    let started = 0;
+    const flipped = previousSettings !== null && readPublishLimit().enabled !== previousSettings.enabled;
+    // Stops, holds, marks and failure counts of the other period are history: either way the queues start clean (admin pause and quota stops stay).
+    if (flipped) for (const ws of queueWorkspaces()) resumeAccount(ws);
+    if (flipped && !readPublishLimit().enabled) freeWaitingMfaReservations();
+    if (previousLimit !== null && JSON.stringify(readPublishLimit()) !== previousLimit) {
+      for (const released of releaseNow('settings').values()) if (released.jobs.length > 0) started += released.release.files.length;
+    }
+    // The cron expressions are read in another time zone with the switch on than off: the schedules are registered again.
+    if (flipped) initScheduler();
 
     // The learned AUTO preference ("visible for 7 days") belongs to the old browser mode, which is
     // server-wide: after a change every workspace starts fresh.
@@ -203,7 +236,7 @@ export async function PUT(request: NextRequest) {
       }
     }
 
-    const response = NextResponse.json({ status: 'ok' });
+    const response = NextResponse.json({ status: 'ok', started });
     if (reissue) {
       response.cookies.set(REFRESH_COOKIE, reissue.refreshToken, REFRESH_COOKIE_OPTIONS);
       response.cookies.set(ACCESS_COOKIE, reissue.token, ACCESS_COOKIE_OPTIONS);

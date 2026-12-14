@@ -33,8 +33,14 @@ interface Rule {
 const SLOWER_HOST = 'Auf langsamen Rechnern hilft ein größerer Zeitfaktor unter Einstellungen → Browser → Zeitfaktor (z. B. 2× oder 3×).';
 
 /** Kleinanzeigen asked for payment; the job dialog links this hint to the quota card on the dashboard (by identity). */
-export const ORDER_FORM_HINT = 'Kleinanzeigen verlangt für diese Anzeige eine Bezahlung, z. B. weil das Kontingent kostenloser Anzeigen in der Kategorie '
-  + 'erschöpft ist. Der Bot bezahlt nie: im Browser selbst entscheiden oder die Anzeige später einstellen.';
+export const ORDER_FORM_HINT = 'Kleinanzeigen verlangt für diese Anzeige eine Bezahlung, meist weil das Kontingent kostenloser Anzeigen '
+  + 'erschöpft ist. Der Bot bezahlt nie: die Anzeige später einstellen, wenn wieder Plätze frei sind, oder selbst bei Kleinanzeigen einstellen und bezahlen.';
+
+/** The bot's banner when Kleinanzeigen shows its order form (German and English log). */
+export const PAYMENT_FORM_LINE = /Bestellformular gefunden|Payment form detected/;
+
+/** Job log line of a run the runner ended at the order form (the bot would wait on stdin for a payment it never makes). */
+export const PAYMENT_STOP_LINE = '[Kontingent] Kleinanzeigen verlangt eine Bezahlung – Lauf beendet, der Bot bezahlt nie.';
 
 /** Kleinanzeigen turned the invisible browser away (headless detection); a visible run usually passes. */
 export const HEADLESS_REJECTION = /IP_RANGE_BLOCKED|Captcha (?:vorhanden|erkannt)/;
@@ -119,7 +125,7 @@ const RULES: Rule[] = [
       + '„Kostenloses Basis-Paket automatisch“ wählen oder sichtbar veröffentlichen und das Paket selbst wählen.',
   },
   {
-    test: /Bestellformular gefunden/,
+    test: PAYMENT_FORM_LINE,
     hint: () => ORDER_FORM_HINT,
   },
   {

@@ -1,5 +1,6 @@
 import fs from 'fs';
 import path from 'path';
+import { removeFolderFromQueue } from '@/lib/publish-throttle/store';
 
 export const ARCHIVE_SUBDIR_ADS = 'ads' as const;
 export const ARCHIVE_SUBDIR_DOWNLOADS = 'downloads' as const;
@@ -21,6 +22,7 @@ export function archiveAdFolder(adFolderPath: string, workspace: string, origin:
   if (fs.existsSync(dest)) return;
   fs.mkdirSync(archiveSubDir, { recursive: true });
   fs.renameSync(adFolderPath, dest);
+  removeFolderFromQueue(workspace, adFolderPath);
 }
 
 // Move an archived folder back to its origin directory.

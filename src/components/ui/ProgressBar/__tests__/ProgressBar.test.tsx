@@ -48,4 +48,15 @@ describe('ProgressBar', () => {
     expect(track().getAttribute('aria-label')).toBe('Kontingent');
     expect(track().hasAttribute('aria-hidden')).toBe(false);
   });
+
+  it('segments: one toned fill per segment on the track, clamped, with progressbar semantics', async () => {
+    await show(<ProgressBar size="md" segments={[{ percent: 48, tone: 'accent' }, { percent: 3, tone: 'blue' }, { percent: 200, tone: 'red' }]} meter={{ label: 'Kontingent', now: 51, max: 100 }} />);
+    expect(track().className).toContain('segmented');
+    expect(track().getAttribute('role')).toBe('progressbar');
+    const segments = [...track().children] as HTMLElement[];
+    expect(segments).toHaveLength(3);
+    expect(segments.map((s) => s.style.getPropertyValue('--fill'))).toEqual(['48%', '3%', '100%']);
+    expect(segments[0].className).toContain('accent');
+    expect(segments[1].className).toContain('blue');
+  });
 });

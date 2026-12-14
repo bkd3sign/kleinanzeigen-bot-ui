@@ -78,9 +78,12 @@ export function TableCard({ children, className, bare }: TableCardProps) {
   );
 }
 
-/** The table element; `className` may only set layout (table-layout, min-width, column widths). */
-export function Table({ className, ...rest }: TableHTMLAttributes<HTMLTableElement>) {
-  return <table className={cx(styles.table, className)} {...rest} />;
+/**
+ * The table element; `className` may only set layout (table-layout, min-width, column widths).
+ * `compact` tightens the cell padding from 768px up, for tables with many columns in a narrow card.
+ */
+export function Table({ className, compact, ...rest }: TableHTMLAttributes<HTMLTableElement> & { compact?: boolean }) {
+  return <table className={cx(styles.table, compact && styles.compact, className)} {...rest} />;
 }
 
 interface ThProps extends Omit<ThHTMLAttributes<HTMLTableCellElement>, 'align' | 'onClick'> {
@@ -91,11 +94,13 @@ interface ThProps extends Omit<ThHTMLAttributes<HTMLTableCellElement>, 'align' |
   actions?: boolean;
   align?: Align;
   hideNarrow?: boolean;
+  /** Hidden below 1100px: a column that only fits wide cards. */
+  hideMedium?: boolean;
   sticky?: Sticky;
 }
 
 // The action column always sticks to the right edge, so scrolled tables keep their ⋮ reachable.
-export function Th({ onSort, sortIcon, actions, align = 'start', hideNarrow, sticky = actions ? 'end' : undefined, className, children, ...rest }: ThProps) {
+export function Th({ onSort, sortIcon, actions, align = 'start', hideNarrow, hideMedium, sticky = actions ? 'end' : undefined, className, children, ...rest }: ThProps) {
   return (
     <th
       className={cx(
@@ -103,6 +108,7 @@ export function Th({ onSort, sortIcon, actions, align = 'start', hideNarrow, sti
         actions && styles.thActions,
         ALIGN_CLASS[align],
         hideNarrow && styles.hideNarrow,
+        hideMedium && styles.hideMedium,
         sticky && styles.sticky,
         sticky === 'start' && styles.stickyStart,
         sticky === 'end' && styles.stickyEnd,
@@ -149,6 +155,8 @@ interface TdProps extends Omit<TdHTMLAttributes<HTMLTableCellElement>, 'align'> 
   actions?: boolean;
   align?: Align;
   hideNarrow?: boolean;
+  /** Hidden below 1100px (the head's `hideMedium` must match). */
+  hideMedium?: boolean;
   /** Single line with ellipsis (needs a fixed table layout or max-width to bite). */
   truncate?: boolean;
   nowrap?: boolean;
@@ -157,7 +165,7 @@ interface TdProps extends Omit<TdHTMLAttributes<HTMLTableCellElement>, 'align'> 
   sticky?: Sticky;
 }
 
-export function Td({ strong, mono, actions, align = 'start', hideNarrow, truncate, nowrap, flush, sticky = actions ? 'end' : undefined, className, ...rest }: TdProps) {
+export function Td({ strong, mono, actions, align = 'start', hideNarrow, hideMedium, truncate, nowrap, flush, sticky = actions ? 'end' : undefined, className, ...rest }: TdProps) {
   return (
     <td
       className={cx(
@@ -167,6 +175,7 @@ export function Td({ strong, mono, actions, align = 'start', hideNarrow, truncat
         actions && styles.tdActions,
         ALIGN_CLASS[align],
         hideNarrow && styles.hideNarrow,
+        hideMedium && styles.hideMedium,
         truncate && styles.truncate,
         nowrap && styles.nowrap,
         flush && styles.tdFlush,

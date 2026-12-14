@@ -127,4 +127,9 @@ describe('isRepeatable', () => {
     expect(isRepeatable({ command: 'delete --ads=online-all --verbose', status: 'completed_with_errors' })).toBe(false);
     expect(isRepeatable({ command: 'delete --ads=online-all', status: 'login_required' })).toBe(true);
   });
+
+  it('never repeats a note the publish queue wrote about skipped ads', () => {
+    expect(isRepeatable({ command: 'publish --ads=all', status: 'skipped', scheduled_by: 'publish-queue' })).toBe(false);
+    expect(isRepeatable({ command: 'publish --ads=all', status: 'failed', scheduled_by: 'publish-new' })).toBe(true);
+  });
 });

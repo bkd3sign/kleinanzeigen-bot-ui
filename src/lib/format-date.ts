@@ -1,3 +1,5 @@
+import { APP_TIMEZONE } from '@/lib/time-zone';
+
 // Convert UTC ISO string to local-timezone ISO string
 // e.g. "2026-04-14T16:00:00.120Z" → "2026-04-14T18:00:00+02:00" (MESZ)
 export function toLocalISO(iso: string): string {
@@ -41,6 +43,8 @@ export const formatDayMonth = makeDe({ day: '2-digit', month: '2-digit' });
 export const formatDayMonthYear = makeDe({ day: '2-digit', month: '2-digit', year: 'numeric' });
 /** 03.12., 14:05 */
 export const formatDayMonthTime = makeDe({ day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+/** 3. Dezember um 14:05 */
+export const formatDayMonthLongTime = makeDe({ day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
 /** Do., 03.12. */
 export const formatWeekdayDayMonth = makeDe({ weekday: 'short', day: '2-digit', month: '2-digit' });
 /** Donnerstag, 03.12. */
@@ -51,3 +55,5 @@ export const formatWeekdayDayMonthTime = makeDe({ weekday: 'short', day: '2-digi
 export const formatWeekdayShort = makeDe({ weekday: 'short' });
 /** 14:05 */
 export const formatTimeDe = makeDe({ hour: '2-digit', minute: '2-digit' });
+/** 14:05 in Europe/Berlin, whatever the server's time zone is */
+export const formatTimeBerlin = makeDe({ hour: '2-digit', minute: '2-digit', timeZone: APP_TIMEZONE });

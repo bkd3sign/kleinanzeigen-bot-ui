@@ -1,0 +1,11 @@
+// Clips the scaled canvas; its height follows the scaled height once measured.
+.viewport {
+  overflow: hidden;
+}
+
+// Laid out at the reference width: centred when it fits, else shrunk from the top left corner by an inline transform.
+.canvas {
+  display: grid;
+  transform-origin: top left;
+  pointer-events: none;
+}

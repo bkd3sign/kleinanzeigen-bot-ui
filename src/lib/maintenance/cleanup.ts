@@ -6,14 +6,16 @@ import { pruneThumbnails } from '@/lib/images/thumbnails';
 import { reasonOf } from '@/lib/log/reason';
 import { prunePushState } from '@/lib/push/state';
 import { allWorkspaces } from '@/lib/push/workspaces';
+import { prunePublishLog } from '@/lib/publish-throttle/store';
+import { APP_TIMEZONE } from '@/lib/time-zone';
 
-const TIMEZONE = 'Europe/Berlin';
 const INCOMPLETE_DRAFT_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 
 export interface CleanupReport {
   drafts: number;
   thumbs: number;
   pushState: number;
+  orphans: number;
   errors: number;
 }
 
@@ -58,21 +60,53 @@ export function purgeOfflineDrafts(ws: string, now: Date, onError: (err: Error) 
 }
 
 /**
+ * Publish-throttle leftovers of deleted users: log records of workspaces that no longer exist or have no user, and the queue file
+ * of a `users/<id>` folder that outlived its user. Never creates a folder; returns how many records and files went.
+ */
+export function purgeDeletedUserThrottleData(workspaces: string[]): number {
+  const live = new Set(workspaces.filter((ws) => fs.existsSync(ws)).map((ws) => path.resolve(ws)));
+  let removed = prunePublishLog((ws) => live.has(path.resolve(ws)));
+  const usersRoot = path.join(process.env.BOT_DIR || process.cwd(), 'users');
+  let folders: string[] = [];
+  try {
+    folders = fs.readdirSync(usersRoot);
+  } catch {
+    return removed;
+  }
+  const known = new Set(workspaces.map((ws) => path.resolve(ws)));
+  for (const name of folders) {
+    const folder = path.resolve(usersRoot, name);
+    if (known.has(folder)) continue;
+    const queue = path.join(folder, '.temp', 'publish-queue.json');
+    if (!fs.existsSync(queue)) continue;
+    fs.rmSync(queue, { force: true });
+    removed++;
+  }
+  return removed;
+}
+
+/**
  * Daily housekeeping over every existing workspace: incomplete offline drafts, unused thumbnails, stale push
  * dedup entries. Each step runs in its own try/catch, so one broken workspace or step never stops the rest.
  */
 export async function runDailyCleanup(now: Date = new Date()): Promise<CleanupReport> {
-  const report: CleanupReport = { drafts: 0, thumbs: 0, pushState: 0, errors: 0 };
+  const report: CleanupReport = { drafts: 0, thumbs: 0, pushState: 0, orphans: 0, errors: 0 };
   const fail = (key: string) => (err: Error) => {
     report.errors++;
     console.warn(`[cleanup] ${key} failed: ${reasonOf(err)}`);
   };
-  const steps: [keyof Omit<CleanupReport, 'errors'>, (ws: string) => number][] = [
+  const steps: [keyof Omit<CleanupReport, 'errors' | 'orphans'>, (ws: string) => number][] = [
     ['drafts', (ws) => purgeOfflineDrafts(ws, now, fail('drafts'))],
     ['thumbs', (ws) => pruneThumbnails(ws, now)],
     ['pushState', (ws) => prunePushState(ws, now)],
   ];
-  for (const ws of allWorkspaces()) {
+  const workspaces = allWorkspaces();
+  try {
+    report.orphans += purgeDeletedUserThrottleData(workspaces);
+  } catch (err) {
+    fail('orphans')(err as Error);
+  }
+  for (const ws of workspaces) {
     if (!fs.existsSync(ws)) continue;
     for (const [key, step] of steps) {
       try {
@@ -82,7 +116,7 @@ export async function runDailyCleanup(now: Date = new Date()): Promise<CleanupRe
       }
     }
   }
-  console.log(`[cleanup] drafts=${report.drafts} thumbs=${report.thumbs} pushState=${report.pushState}`);
+  console.log(`[cleanup] drafts=${report.drafts} thumbs=${report.thumbs} pushState=${report.pushState} orphans=${report.orphans}`);
   return report;
 }
 
@@ -94,5 +128,5 @@ export function startDailyCleanup(): void {
   g.__cleanupCronStarted = true;
   cron.schedule('30 3 * * *', () => {
     runDailyCleanup().catch((err) => console.warn(`[cleanup] run failed: ${reasonOf(err)}`));
-  }, { timezone: TIMEZONE });
+  }, { timezone: APP_TIMEZONE });
 }

@@ -81,12 +81,22 @@
   display: flex;
 }
 
-/* Starts under the title: header padding + md IconTile (40px) + header gap */
-.scheduleDetails {
+/* Rendered twice per card: the copy inside .scheduleInfo shows on mobile, the copy
+   directly under the header shows on desktop (indented like the original row). */
+.scheduleCard > .scheduleDetails {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
   padding: var(--space-2) var(--space-6) var(--space-6) calc(var(--space-6) + var(--space-10) + var(--space-4));
+  font-size: var(--font-size-sm-minus);
+  color: var(--text-secondary);
+}
+
+.scheduleInfo .scheduleDetails {
+  display: none;
+  flex-wrap: wrap;
+  padding: 0;
+  gap: var(--space-2);
   font-size: var(--font-size-sm-minus);
   color: var(--text-secondary);
 }
@@ -96,6 +106,11 @@
   display: flex;
   align-items: center;
   gap: var(--space-1);
+
+  > svg {
+    flex-shrink: 0;
+    color: var(--text-muted);
+  }
 }
 
 .detailItem + .detailItem::before {
@@ -105,14 +120,6 @@
   color: var(--text-muted);
 }
 
-.detailLabel {
-  color: var(--text-secondary);
-}
-
-.detailValue {
-  color: var(--text-primary);
-  font-weight: var(--font-medium);
-}
 
 /* Dates and times in the mono metric face */
 .detailValueMono {
@@ -121,6 +128,22 @@
   font-size: var(--font-size-xs);
 }
 
+/* Last-run time coloured by the job's status, mirroring the icon tile tone */
+.detailValueSuccess {
+  color: var(--text-success);
+}
+
+.detailValueDanger {
+  color: var(--text-danger);
+}
+
+.detailValueWarning {
+  color: var(--text-warning);
+}
+
+.detailValueMuted {
+  color: var(--text-muted);
+}
 /* Phones: items wrap onto their own lines, so the separator goes */
 @media (max-width: 560px) {
   .detailItem + .detailItem::before {
@@ -241,7 +264,7 @@
 @media (max-width: 560px) {
   .scheduleHeader {
     align-items: flex-start;
-    padding: var(--space-4) var(--space-4) var(--space-2);
+    padding: var(--space-4);
   }
   .scheduleActions {
     flex-direction: column;
@@ -252,8 +275,13 @@
     order: -1;
     margin-left: 0;
   }
-  .scheduleDetails {
-    padding: var(--space-2) var(--space-4) var(--space-4) calc(var(--space-4) + var(--space-10) + var(--space-4));
+  .scheduleInfo .scheduleDetails {
+    display: flex;
+    margin-top: var(--space-4);
+  }
+
+  .scheduleCard > .scheduleDetails {
+    display: none;
   }
   .newScheduleForm,
   .scheduleEdit {

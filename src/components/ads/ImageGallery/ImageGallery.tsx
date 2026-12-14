@@ -13,6 +13,7 @@ import { thumbUrl } from '@/lib/images/thumb-url';
 import { GALLERY_TILE_DRAG_TYPE, getDropIntent } from './dropIntent';
 import { ImageGalleryTile, type TileDragHandlers } from './ImageGalleryTile';
 import { useTouchReorder } from '@/hooks/useTouchReorder';
+import { moveItem } from '@/lib/array-move';
 
 interface ImageGalleryProps {
   images: string[];
@@ -331,10 +332,7 @@ export function ImageGallery({ images, adFile, isEdit = false, initialFiles, pen
   const moveImage = useCallback((from: number, to: number) => {
     const current = imagesRef.current;
     if (from === to || from < 0 || to < 0 || from >= current.length || to >= current.length) return;
-    const next = [...current];
-    const [moved] = next.splice(from, 1);
-    next.splice(to, 0, moved);
-    updateImages(next);
+    updateImages(moveItem(current, from, to));
     setAnnouncement(`Bild ${from + 1} ist jetzt an Position ${to + 1}`);
   }, [updateImages]);
 

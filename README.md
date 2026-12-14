@@ -66,10 +66,11 @@ A new design built for the phone, and the GUI installs from the browser as a web
 ### Ad Management
 
 - **Create & edit** — Create, edit, duplicate and delete ads (YAML files)
-- **Grid & table** — Cards or a sortable table with price reduction, visitors, watchlist and end date
+- **Grid & table** — Cards or a sortable table; every data column toggles via „…" in the action head (grouped menu: Preis, Zeit, Versand, Aufrufe) and is reordered by dragging its head — the choice is remembered per browser; columns include price reduction room, reposts, price reductions, next due date, views trend and Kleinanzeigen's own listing order, plus days online, views per day, replies, watch rate, reply rate, KA price suggestion and price gap
 - **Bulk actions** — Publish, update, delete, activate or deactivate several ads at once
 - **Images** — Drag-drop upload, reorder, previews, automatic compression
-- **Search, filter & sort** — Filter by status, category, shipping, price, price reduction or interval; sort by price, date, views, watchlist, distance to the minimum price or due date, tap again to flip the direction
+- **Search, filter & sort** — Filter by status, category, shipping, price, price reduction or interval; sort by price, date, views, watchlist, distance to the minimum price, due date, last update, end date or Kleinanzeigen's own listing order, tap again to flip the direction
+- **Remembered view** — The chosen filter, sort and table columns stay saved across visits; dashboard links always win
 - **Category picker** — 582 categories with search and breadcrumbs
 - **Ad status** — One status per ad, from "Entwurf" to "Aktiv" ([details](guide/features.md#ad-status-system))
 - **Live stats & sync** — Views, watchlist, state and end date from Kleinanzeigen, refreshed in the background; "Aktualisieren" forces a sync ([details](guide/features.md#ad-management))
@@ -80,7 +81,10 @@ A new design built for the phone, and the GUI installs from the browser as a web
 - **Drafts on Kleinanzeigen** — Save a new ad as a draft on kleinanzeigen.de without publishing; the list marks it "KA-Entwurf" ([details](guide/features.md#ad-management))
 - **Category fields from Kleinanzeigen** — For a category missing from the catalog, read its fields live and fill the choice fields ([details](guide/features.md#ad-management))
 - **Old copy reminder** — After a republish that kept the old ad online, a reminder to delete it once the new one is active ([details](guide/features.md#ad-management))
-- **Free-listing quota** — Shown on the dashboard and before every publish; the bot never pays ([details](guide/features.md#ad-quota-free-listings))
+- **Free-listing quota** — Goods and vehicle parts count against one limit, like on Kleinanzeigen; shown on the dashboard and before every publish, the bot never pays ([details](guide/features.md#ad-quota-free-listings))
+- **Publish limit** — Optional publish protection (off by default): ads go out in blocks per time window, per account or shared, with a quota brake and a captcha stop that resumes once by itself; waiting ads start by themselves ([details](guide/features.md#publish-limit))
+- **Status bar** — One bar under the navigation shows the most important publish message (pause, captcha, full quota, waiting ads) with its buttons ([details](guide/features.md#publish-limit))
+- **Queue overview for admins** — Every account's waiting ads, window use, quota, next start and stops in the settings; pause or resume all ([details](guide/features.md#publish-limit))
 - **AI ad generation** — From a one-line prompt or photos: title, description, category, attributes, shipping and price; Kleinanzeigen suggestions as fallback ([details](guide/features.md#ai-powered-ad-generation))
 - **APR price-jump warning** — Changing the minimum price warns when the price would jump on the next repost; the bulk editor lists the affected ads
 - **Counter reset** — Reset a published ad's repost and reduction counters from the Bot-Informationen card
@@ -93,6 +97,7 @@ A new design built for the phone, and the GUI installs from the browser as a web
 - **Job queue** — One job at a time, the rest wait in line; cancel, repeat, live logs ([details](guide/features.md#job-queue))
 - **Browser mode** — Headless, visible with live view (VNC), or Auto with a login window when needed ([details](guide/features.md#browser-mode--live-view))
 - **MFA** — Enter SMS or e-mail codes in the GUI, the job resumes ([details](guide/features.md#mfa--two-factor-authentication))
+- **Order form stop** — A run that reaches Kleinanzeigen's payment form ends at once; with the live view it waits for you instead ([details](guide/features.md#ad-quota-free-listings))
 - **Schedules** — Recurring bot jobs from hourly to monthly or by cron, aware of the free-listing quota ([details](guide/features.md#scheduling--automation))
 - **Auto price reduction** — Percentage or fixed amount per repost, with a minimum price and a delay ([details](guide/features.md#auto-price-reduction))
 - **Bot updates** — Update the bot from the GUI (admin); a new build is test-run first, crash hints explain failed starts
@@ -100,11 +105,13 @@ A new design built for the phone, and the GUI installs from the browser as a web
 
 ### Dashboard & Analytics
 
-- **Sales value** — Sum of the current prices of active and reserved ads, the listed sum struck through, with online ads, favorites, unread messages and price reductions
+- **Widget board** — „Anpassen“: a library of widgets (some in two looks) to add, size S/M/L, drag & drop and stack per user; the arrangement is saved on the server and follows you across devices ([details](guide/features.md#dashboard--analytics))
+- **Sales value** — Sum of the current prices of active and reserved ads, the listed sum struck through, with online ads, watchlist, unread messages and price reductions
 - **KPI tiles** — Running jobs, ads expiring soon, active price reductions, views with the change against last week
 - **Work list & week plan** — "Heute bearbeiten" and "Nächste 7 Tage" with republications, price drops and end dates
 - **Price projection** — Projected sales value with auto price reduction; a day opens the ads reduced on it
-- **Charts & table** — Category treemap, views per weekday, conversion, job durations, top ads, status donut, per-ad table ([details](guide/features.md#dashboard--analytics))
+- **Charts & table** — Category treemap, views per weekday, conversion, job durations, top ads, status donut, per-ad table, daily totals, age vs. interest (ads gone cold), price against views, price vs. KA suggestion ([details](guide/features.md#dashboard--analytics))
+- **Account & buyer times** — Your Kleinanzeigen reputation, badges and stats, plus a heatmap of when buyers write
 
 ### Messaging
 

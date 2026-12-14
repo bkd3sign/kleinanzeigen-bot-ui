@@ -152,6 +152,7 @@ export function DeviceAppSection({ open: openProp, onToggle }: { open?: boolean;
         icon="device"
         title="App auf diesem Gerät"
         desc="Installation, Verbindung, Offline-Entwürfe und Speicher dieses Geräts."
+        meta={device.installed ? 'Installiert' : 'Nicht installiert'}
         open={open}
         onToggle={onToggle ?? (() => setOwnOpen((v) => !v))}
       >

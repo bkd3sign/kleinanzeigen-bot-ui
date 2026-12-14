@@ -23,6 +23,8 @@ worktrees/
 push-vapid.json
 .push-subscriptions.json
 .push-state.json
+.push-deferred.json
+.push-quota-warn.json
 # Per-workspace thumbnail cache
 .cache/
 

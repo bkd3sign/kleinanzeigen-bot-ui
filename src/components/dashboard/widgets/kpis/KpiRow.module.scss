@@ -1,0 +1,26 @@
+@use '../../../../styles/mixins' as *;
+
+// Four KPI tiles: 2 × 2 at S and M, side by side in one row at L (2 × 2 again in a narrow cell, one column in a very
+// narrow one, e.g. an S beside an M; there each tile keeps to two lines).
+
+.kpis {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--board-gap);
+  height: 100%;
+  align-content: stretch;
+
+  @include tiles-in-one-column {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+// Large: four tiles side by side with more space between them.
+.sizeL {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-5);
+
+  @include cell-narrow(640px) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

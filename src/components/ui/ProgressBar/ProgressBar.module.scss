@@ -29,6 +29,17 @@
   }
 }
 
+// Segments sit side by side with a hairline gap and no rounding of their own; the track's rounding shapes the ends.
+.segmented {
+  display: flex;
+  gap: var(--space-px);
+
+  .fill {
+    flex: none;
+    border-radius: 0;
+  }
+}
+
 .accent { background: var(--accent); }
 .green { background: var(--green); }
 .blue { background: var(--blue); }

@@ -22,8 +22,8 @@ export interface FeeNotice {
 /** Ads of the same fee set, the checked ad left out: online now, and posted within the last 30 days. */
 export interface FeeCounts { live: number; recent: number }
 
-/** The synced goods quota (`CONSUMER_GOODS`). */
-export interface GoodsQuota { used: number; limit: number; price: string }
+/** The synced shared general quota (goods and vehicle parts count together); `label` names the summed buckets. */
+export interface GoodsQuota { used: number; limit: number; price: string; label: string }
 
 /** P: „Autos ab einem Preis von 30.000 €“ are never free (also KA's live `getMotorsFee` answer). */
 export const CAR_PRICE_LIMIT = 30_000;
@@ -44,11 +44,11 @@ export function ruleFeeNotice(
   const fee = getInsertionFee(catalog, category);
   const price = typeof ad.price === 'number' ? ad.price : 0;
 
-  if (group === 'goods') {
+  if (group === 'goods' || group === 'vehicle-parts') {
     if (!goods || goods.used < goods.limit) return null;
     return {
       reason: 'quota-full', price: goods.price, source: 'catalog', approximate: false,
-      text: `Dein kostenloses Kontingent ist voll (${goods.used} von ${goods.limit} Waren in 30 Tagen): Diese Anzeige kostet ${goods.price}.`,
+      text: `Dein kostenloses Kontingent ist voll (${goods.used} von ${goods.limit} neuen Anzeigen in 30 Tagen, ${goods.label}): Diese Anzeige kostet ${goods.price}.`,
     };
   }
   if (!fee || (group !== 'cars' && group !== 'vehicles' && group !== 'real-estate')) return null;

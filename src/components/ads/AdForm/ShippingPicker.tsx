@@ -6,8 +6,7 @@ import { CarrierCard } from '@/components/shared/CarrierCard';
 import { ShippingSizeCards } from '@/components/shared/ShippingSizeCards';
 import { InfoTip } from './InfoTip';
 import { CatalogNotice } from './CatalogNotice';
-import { SHIPPING_SIZES, allCarriersOf, unknownShippingOptions, type ShippingSizeId } from '@/lib/shipping';
-import { unknownShippingReason } from '@/lib/ads/status';
+import { SHIPPING_SIZES, allCarriersOf, unknownShippingOptions, unknownShippingReason, type ShippingSizeId } from '@/lib/shipping';
 import styles from './AdForm.module.scss';
 
 export type ShippingMode = ShippingSizeId | null;

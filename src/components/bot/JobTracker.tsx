@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useJobs, useCancelJob, useRepeatJob, useResumeJob, JOBS_MAX, JOBS_PAGE } from '@/hooks/useJobs';
 import { useAuth } from '@/hooks/useAuth';
 import { useSort } from '@/hooks/useSort';
@@ -12,9 +12,10 @@ import { Badge, Button, CountBadge, DropdownMenu, MetricGrid, MetricTile, PageLo
 import type { DropdownMenuItem } from '@/components/ui';
 import { isRepeatable } from '@/lib/bot/ads-selector';
 import { repeatErrorMessage } from '@/lib/bot/repeat-error';
+import { repeatToasts } from '@/lib/publish-toast';
 import { JobOutputModal } from './JobOutputModal';
 import { VncLoginModal } from './VncLoginModal';
-import { jobStatusShortLabel } from '@/lib/bot/job-status';
+import { jobStatusShortLabel, SKIPPED_LABEL_DE } from '@/lib/bot/job-status';
 import { jobStatusVariant, type JobStatusVariant } from '@/lib/bot/job-status-variant';
 import { formatDateTime, formatDayMonthTime } from '@/lib/format-date';
 import { formatPercent1 } from '@/lib/format-number';
@@ -44,7 +45,8 @@ const STATUS_FILTER_LABEL: Record<JobStatus, string> = {
   failed: 'Fehlgeschlagen',
   mfa_required: 'MFA ausstehend',
   login_required: 'Login erforderlich',
-  waiting_for_user: 'Wartet auf Anmeldung',
+  waiting_for_user: 'Wartet auf dich',
+  skipped: SKIPPED_LABEL_DE,
 };
 
 function formatDuration(startIso: string, endIso?: string): string {
@@ -68,7 +70,7 @@ function durationMs(job: Job): number {
   return end - start;
 }
 
-const STATUS_ORDER: Record<JobStatus, number> = { running: 0, waiting_for_user: 1, mfa_required: 2, login_required: 3, queued: 4, completed: 5, completed_with_errors: 6, failed: 7 };
+const STATUS_ORDER: Record<JobStatus, number> = { running: 0, waiting_for_user: 1, mfa_required: 2, login_required: 3, queued: 4, completed: 5, skipped: 6, completed_with_errors: 7, failed: 8 };
 
 function compareJobs(a: Job, b: Job, key: JobSortKey): number {
   if (key === 'job_id') return a.job_id.localeCompare(b.job_id);
@@ -84,6 +86,7 @@ const STATUS_DOT: Record<JobStatusVariant, string> = {
   danger: styles.statusDotDanger,
   warning: styles.statusDotWarning,
   running: styles.statusDotRunning,
+  muted: styles.statusDotMuted,
 };
 
 /** Overview tiles above the job history (same tiles as the automation page). */
@@ -134,6 +137,7 @@ export function JobTracker() {
     { value: 'active', label: 'In Arbeit', count: counts.active },
     { value: 'action', label: 'Aktion nötig', count: counts.action, tone: 'warning' },
     { value: 'error', label: 'Fehler', count: counts.errors, tone: 'danger' },
+    { value: 'skipped', label: SKIPPED_LABEL_DE },
   ];
   const subStatuses = group === 'all' ? [] : GROUP_STATUSES[group];
 
@@ -178,7 +182,8 @@ export function JobTracker() {
   const handleRepeat = useCallback(async (jobId: string, command: string) => {
     try {
       // null: the quota dialog was declined — nothing started, nothing to report.
-      if (await repeatJob.mutateAsync(jobId)) toast('success', `„${command}" erneut gestartet`);
+      const response = await repeatJob.mutateAsync(jobId);
+      if (response) for (const t of repeatToasts(response, `„${command}" erneut gestartet`)) toast(t.type, t.message);
     } catch (err) {
       toast('error', repeatErrorMessage(err));
     }
@@ -188,10 +193,14 @@ export function JobTracker() {
 
   // Once the manual login succeeds: a paused job (waiting_for_user) just needs to resume
   // (the bot is still running in its own browser on the VNC display); a finished login_required job
-  // needs a fresh retry. Resume wins — repeating a paused job would orphan it.
+  // needs a fresh retry. Resume wins — repeating a paused job would orphan it. A job paused at the
+  // order form waits for the user's own resume: being signed in says nothing about the payment.
   const handleVncSuccess = useCallback(() => {
     const waitingJob = jobs.find((j) => j.status === 'waiting_for_user');
-    if (waitingJob) { resumeJob.mutate(waitingJob.job_id); return; }
+    if (waitingJob) {
+      if (waitingJob.pause_reason !== 'payment') resumeJob.mutate(waitingJob.job_id);
+      return;
+    }
     const loginJob = jobs.find((j) => j.status === 'login_required');
     if (loginJob) repeatJob.mutate(loginJob.job_id, { onError: (err) => toast('error', repeatErrorMessage(err)) });
   }, [jobs, repeatJob, resumeJob, toast]);
@@ -406,6 +415,7 @@ function JobActionMenu({
   onOpenChrome: () => void;
 }) {
   const [menuPos, setMenuPos] = useState<{ top: number; right: number } | null>(null);
+  const menuBtnRef = useRef<HTMLButtonElement>(null);
 
   const items: DropdownMenuItem[] = [
     {
@@ -435,6 +445,7 @@ function JobActionMenu({
   return (
     <TableActions>
       <Button
+        ref={menuBtnRef}
         variant="ghost"
         size="iconSm"
         aria-label="Aktionen"
@@ -445,7 +456,7 @@ function JobActionMenu({
         }}
       ><UiIcon name="more" size={16} /></Button>
       {menuPos && (
-        <DropdownMenu items={items} pos={menuPos} onClose={() => setMenuPos(null)} />
+        <DropdownMenu items={items} pos={menuPos} anchorRef={menuBtnRef} onClose={() => setMenuPos(null)} />
       )}
     </TableActions>
   );

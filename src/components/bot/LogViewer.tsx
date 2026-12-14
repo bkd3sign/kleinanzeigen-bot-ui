@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom';
 import { api } from '@/lib/api/client';
 import { UiIcon, Button, SearchField, SectionHeading, Segmented, SegmentButton, useToast } from '@/components/ui';
 import { LogTerminal } from './LogTerminal';
+import { TerminalCopyButton } from './TerminalCopyButton';
 import { useAdminUsers } from '@/hooks/useAdminUsers';
 import styles from './LogViewer.module.scss';
 
@@ -107,15 +108,6 @@ export function LogViewer() {
     if (next && ref.current) ref.current.scrollTop = ref.current.scrollHeight;
   }, [autoScroll]);
 
-  const handleCopy = useCallback(async () => {
-    try {
-      await navigator.clipboard.writeText(filteredLines.join('\n'));
-      toast('success', 'Logs kopiert');
-    } catch {
-      toast('error', 'Logs konnten nicht kopiert werden');
-    }
-  }, [filteredLines, toast]);
-
   // Terminal window: traffic-light bar with „Kopieren“, then the numbered lines
   const terminalWindow = (ref: React.RefObject<HTMLDivElement | null>, fullscreen: boolean) => (
     <LogTerminal
@@ -127,12 +119,7 @@ export function LogViewer() {
       size={fullscreen ? 'fill' : 'page'}
       bodyRef={ref}
       onScroll={() => handleScroll(ref)}
-      actions={(
-        <Button variant="darkSecondary" size="sm" onClick={handleCopy} title="Angezeigte Zeilen kopieren">
-          <UiIcon name="clipboard" size={12} strokeWidth={2} />
-          Kopieren
-        </Button>
-      )}
+      actions={<TerminalCopyButton lines={filteredLines} doneText="Logs kopiert" title="Angezeigte Zeilen kopieren" />}
     />
   );
 

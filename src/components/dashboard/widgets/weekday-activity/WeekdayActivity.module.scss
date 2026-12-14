@@ -1,0 +1,214 @@
+@use '../../../../styles/mixins' as *;
+
+.days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+// Busier weekdays get a darker, stronger orange (tokens --heat-1…5); text switches to light on the two dark steps.
+// No data (level 0) stays on the field colour. Every pair is AAA (≥ 7:1).
+.day {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-0-5);
+  min-width: 0;
+  padding: var(--space-3) var(--space-1);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-xl);
+  background: var(--bg-field);
+  color: var(--text-primary);
+
+  &[data-level='1'] { border-color: transparent; background: var(--heat-1); color: var(--heat-ink); }
+  &[data-level='2'] { border-color: transparent; background: var(--heat-2); color: var(--heat-ink); }
+  &[data-level='3'] { border-color: transparent; background: var(--heat-3); color: var(--heat-ink); }
+  &[data-level='4'] { border-color: transparent; background: var(--heat-4); color: var(--on-overlay); }
+  &[data-level='5'] { border-color: transparent; background: var(--heat-5); color: var(--on-overlay); }
+}
+
+// Size s: the cells are buttons; the tapped one is named in the caption below.
+.dayButton {
+  @include phone-hit-area;
+
+  width: 100%;
+  font: inherit;
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: none;
+    box-shadow: var(--shadow-accent);
+  }
+}
+
+// The basis always closes the footer line on the right, also when it stands alone (size l).
+.basis {
+  margin-left: auto;
+}
+
+.name {
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-semibold);
+}
+
+// Size s: the list item around a cell button.
+.column {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+// Sizes m and l: the average in the cell above the weekday, in the cell's text colour.
+.average {
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-bold);
+  font-variant-numeric: tabular-nums;
+}
+
+// Selected weekday (size s), busiest weekday (size m): accent outline; at size m the busiest name carries it too.
+.dayButton[aria-pressed='true'],
+.pick[aria-pressed='true'],
+.day[data-best='true'],
+.name[data-best='true'] {
+  outline: var(--ring-width-md) solid var(--accent);
+}
+
+.dayButton[aria-pressed='true'],
+.pick[aria-pressed='true'],
+.day[data-best='true'] {
+  outline-offset: var(--ring-width-md);
+}
+
+// Size l, cells: one labelled row of weekday cells per series.
+.rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.row {
+  display: grid;
+  grid-template-columns: var(--size-72) minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-3);
+}
+
+.rowLabel {
+  padding-top: var(--space-3);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-semibold);
+  color: var(--text-secondary);
+}
+
+// Columns: per weekday a column of bars (one at s and m, three at l), each series scaled to its own peak.
+.columns {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.weekColumn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.bars {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: var(--space-1);
+  width: 100%;
+  height: var(--size-88);
+}
+
+.barsS { height: var(--size-56); }
+.barsL { height: var(--size-120); }
+.columnsWide { gap: var(--space-3); }
+
+// Size s: the column is a button; the tapped one is named in the caption below.
+.pick {
+  @include phone-hit-area;
+
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-primary);
+  font: inherit;
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: none;
+    box-shadow: var(--shadow-accent);
+  }
+}
+
+// Size m: the busiest weekday's name gets an accent outline.
+.name[data-best='true'] {
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-sm);
+}
+
+.bar {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+  height: 100%;
+  gap: var(--space-1);
+}
+
+.barValue {
+  font-size: var(--font-size-2xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+}
+
+// The fill's percentage refers to this track, not to the value above it, so heights stay proportional.
+.barTrack {
+  display: flex;
+  flex: 1 1 0;
+  align-items: flex-end;
+  width: 100%;
+  min-height: 0;
+}
+
+.barFill {
+  width: 100%;
+  height: var(--h);
+  min-height: var(--space-0-5);
+  border-radius: var(--radius-sm);
+  background: var(--tone);
+}
+
+// Series colours: bars and their legend dots (ChartLegend) share `--tone`
+.seriesViews { --tone: var(--accent); }
+.seriesWatchlist { --tone: var(--purple); }
+.seriesReplies { --tone: var(--green); }
+
+.legend {
+  justify-content: center;
+  margin-top: var(--space-4);
+}
+
+.sentence {
+  margin: var(--space-4) 0 0;
+  font-size: var(--font-size-sm);
+  color: var(--text-primary);
+  text-align: center;
+}

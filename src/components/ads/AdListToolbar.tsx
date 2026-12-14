@@ -20,6 +20,8 @@ interface AdListToolbarProps {
   statusCounts: StatusCounts;
   /** Applies status + criteria of the filter popover at once („Ergebnisse anzeigen“). */
   onApplyFilter: (filter: AdListFilter) => void;
+  /** „Zurücksetzen“ in the popover: clears the filter AND the sort (page resets both). */
+  onReset: () => void;
   /** Result count a not yet applied filter would give. */
   countForFilter: (filter: AdListFilter) => number;
   sortKey: AdSortKey;
@@ -32,7 +34,7 @@ interface AdListToolbarProps {
 
 export function AdListToolbar({
   search, onSearchChange, view, onViewChange,
-  filter, statusCounts, onApplyFilter, countForFilter, sortKey, sortDir, onSortChange, categories, intervals,
+  filter, statusCounts, onApplyFilter, onReset, countForFilter, sortKey, sortDir, onSortChange, categories, intervals,
 }: AdListToolbarProps) {
   const [filterOpen, setFilterOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -113,6 +115,7 @@ export function AdListToolbar({
         categories={categories}
         intervals={intervals}
         onApply={onApplyFilter}
+        onReset={onReset}
         onSortChange={onSortChange}
         onClose={closeFilter}
       />
