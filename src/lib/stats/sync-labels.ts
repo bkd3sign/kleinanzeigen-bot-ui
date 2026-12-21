@@ -1,3 +1,4 @@
+import { ACCOUNT_CHANGED_PROMPT } from '@/lib/ka/account-prompt';
 import type { SyncFailure } from '@/types/stats';
 
 /**
@@ -38,5 +39,7 @@ export function refreshFailureMessage(status: SyncFailure): string {
       return 'Kleinanzeigen nicht erreichbar – später erneut versuchen';
     case 'deferred':
       return 'Browser gerade belegt (Bot oder Login-Fenster) – Abgleich folgt automatisch';
+    case 'account_changed':
+      return ACCOUNT_CHANGED_PROMPT;
   }
 }

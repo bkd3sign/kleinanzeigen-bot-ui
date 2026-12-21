@@ -46,7 +46,7 @@ export function TerminalCopyButton({ lines, doneText, title, shortcut }: Termina
 
   return (
     <Button ref={buttonRef} variant="darkSecondary" size="sm" onClick={handleCopy} title={title}>
-      <UiIcon name="clipboard" size={12} strokeWidth={2} />
+      <UiIcon name="clipboard" size="xs-minus" strokeWidth={2} />
       Kopieren
     </Button>
   );

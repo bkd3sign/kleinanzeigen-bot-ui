@@ -8,6 +8,7 @@ vi.mock('@/lib/api/client', async (orig) => ({ ...(await orig<typeof import('@/l
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn() }), usePathname: () => '/ads', useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/hooks/useAds', () => ({ useAds: () => ({ data: [{ title: 'A', file: 'a', active: true }], isLoading: false }) }));
 vi.mock('@/hooks/useAiAvailable', () => ({ useAiAvailable: () => ({ isAiAvailable: false }) }));
+vi.mock('@/hooks/useSetting', () => ({ useSetting: () => [null, vi.fn()] }));
 vi.mock('@/components/ui', async (orig) => ({ ...(await orig<typeof import('@/components/ui')>()), useToast: () => ({ toast: vi.fn() }) }));
 vi.mock('@/components/ads/AdGrid', () => ({ AdGrid: () => null }));
 vi.mock('@/components/ads/AdTable', () => ({ AdTable: () => null, makeCompare: () => () => 0, makeIsMissing: () => () => false }));

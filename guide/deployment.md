@@ -144,14 +144,16 @@ $WORKSPACE_DIR/
 ├── schedules.yaml           Cron automation config
 ├── extensions.yaml          CDP script injection config
 ├── extensions/              Injected browser scripts
-├── push-vapid.json          Notification keys (generated on first use, owner-only)
-├── .push-subscriptions.json Devices with notifications (in multi-user mode inside each `users/<id>/`)
-├── .push-deferred.json      Quota pushes waiting for the end of quiet hours
-├── .push-quota-warn.json    Which quota warning each device was already told
-├── .dashboard-layout.json   Dashboard widget arrangement (in multi-user mode inside each `users/<id>/`)
+├── .data/                   Everything the app stores: settings.json, datasets (ad history by month, reputation, quota, bot runs …),
+│                            migration.json (journal of the hand-over from the older files), shared data like the publish log and push keys
+│                            (in multi-user mode each `users/<id>/` has its own `.data/`; the installation root keeps only the shared part)
 ├── .offline-drafts/         Offline drafts uploaded from devices, until adopted or deleted (also per user)
 └── .cache/                  Image thumbnails, rebuilt on demand (optional in a backup)
 ```
+
+The files of earlier versions (`.ad-stats.json`, `.dashboard-layout.json`, `.push-*.json`, `.last_download_all.json`, `.temp/publish-queue.json` …) are copied into `.data/` on the first start. Four of them (`.temp/publish-queue.json`, the publish log, the pending replacements and the messaging protection file) stay current: the app writes them again on every change so a rollback to 3.2.x finds the live state, and they must be kept until the release that removes this. The others stay untouched as a backup and can be deleted once the update proved itself. For a backup, take `.data/` together with `config.yaml`, `users.yaml`, `ads/`, `downloaded-ads/` and `users/`.
+
+Settings → Datenspeicher (administrators) sets how long the history stays and shows what each user occupies; normal users see their own size and can delete their own history under Profil → Datenspeicher. The app warns under „Über“ when less than 500 MB of disk space is free and deletes nothing beyond the chosen periods.
 
 **VNC/nginx stack:**
 

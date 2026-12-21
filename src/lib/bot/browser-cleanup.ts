@@ -92,6 +92,16 @@ function isProcessAlive(pid: number): boolean {
 }
 
 /**
+ * Synchronous, cheap check whether some live process holds the workspace's browser profile lock
+ * (a detached bot that survived an app restart). Used where the async process-table lookup would
+ * block: the publish-queue recovery at server start.
+ */
+export function profileLockHeld(workspace: string): boolean {
+  const pid = readSingletonLockPid(loginProfilePath(workspace));
+  return pid !== null && isProcessAlive(pid);
+}
+
+/**
  * Read the PID that holds the profile from Chromium's `SingletonLock` symlink (`SingletonLock -> <hostname>-<pid>`): a pgrep-independent
  * fallback when the process lookup times out. Returns null when the lock is absent, not a symlink, or has no parseable trailing PID.
  */
@@ -108,23 +118,39 @@ function readSingletonLockPid(profileDir: string): number | null {
 }
 
 /**
- * Confirm a PID is a Chromium using THIS profile before trusting the lock file and killing it (a stale SingletonLock can point at a
- * recycled PID). Linux only (/proc/<pid>/cmdline); returns false where /proc is absent, so the lock-file fallback does not fire there.
+ * State of the profile's SingletonLock, the pgrep-independent view of "is a browser running on this profile":
+ * `none` = no lock (Chromium creates it at start and removes it at a clean exit), `stale` = lock whose PID is gone or is not a Chromium of
+ * this profile (recycled), `holder` = live Chromium of this profile, `unknown` = a lock exists but cannot be judged (unparseable target,
+ * live PID whose cmdline is unreadable, e.g. no /proc).
  */
-function pidReferencesProfile(pid: number, profileDir: string): boolean {
+type ProfileLockState = { kind: 'none' | 'stale' | 'unknown' } | { kind: 'holder'; pid: number };
+
+function inspectProfileLock(profileDir: string): ProfileLockState {
+  const lockPath = path.join(profileDir, 'SingletonLock');
+  try {
+    fs.lstatSync(lockPath);
+  } catch (err) {
+    return (err as { code?: string }).code === 'ENOENT' ? { kind: 'none' } : { kind: 'unknown' };
+  }
+  const pid = readSingletonLockPid(profileDir);
+  if (pid === null) return { kind: 'unknown' };
+  if (!isProcessAlive(pid)) return { kind: 'stale' };
   try {
     const cmdline = fs.readFileSync(`/proc/${pid}/cmdline`, 'utf-8');
-    return cmdline.includes(`user-data-dir=${profileDir}`);
+    return cmdline.includes(`user-data-dir=${profileDir}`) ? { kind: 'holder', pid } : { kind: 'stale' };
   } catch {
-    return false;
+    return { kind: 'unknown' };
   }
 }
+
+// Poll lookups get a longer pgrep budget than one-off lookups: each poll scans the whole process table, which can exceed 3 s on a loaded host.
+const POLL_LOOKUP_TIMEOUT_MS = 8000;
 
 /**
  * Ask the OS process table who references this profile (pgrep on Unix, wmic on Windows). Returns `[]` only when the tool positively
  * reported no match, or `null` when it could not determine the answer (timeout, missing binary, other error).
  */
-async function findProfilePidsViaTool(profileDir: string): Promise<number[] | null> {
+async function findProfilePidsViaTool(profileDir: string, timeout?: number): Promise<number[] | null> {
   if (process.platform === 'win32') {
     try {
       const escaped = profileDir.replace(/\\/g, '\\\\');
@@ -146,7 +172,7 @@ async function findProfilePidsViaTool(profileDir: string): Promise<number[] | nu
   }
 
   try {
-    const result = (await execFileText('pgrep', ['-f', `user-data-dir=${profileDir}`])).trim();
+    const result = (await execFileText('pgrep', ['-f', `user-data-dir=${profileDir}`], { timeout })).trim();
     if (!result) return [];
     return result
       .split('\n')
@@ -163,19 +189,34 @@ async function findProfilePidsViaTool(profileDir: string): Promise<number[] | nu
 }
 
 /**
- * Who holds this profile: the OS process lookup when it can answer (a stale SingletonLock with "none" is ignored), else the lock-file
- * holder, only if alive AND its cmdline references this profile (no recycled PID); otherwise null = unknown, never "free".
- * Shared by killOrphanedChromium and waitForProfileFree.
+ * Holders of a profile plus where an empty answer came from: `tool` = the process table said so, `lock` = the lock file (a dead or
+ * recycled PID means the browser main process exited), `lock-none` = no lock file. The last one is weak evidence: Chromium removes its
+ * lock at the START of a graceful shutdown, before the cookie database is flushed, so a lock-less profile may still be written to.
+ */
+type ProfileLookup = { pids: number[]; source: 'tool' | 'lock' | 'lock-none' } | null;
+
+/**
+ * Who holds this profile: the OS process lookup when it can answer, else the lock file: a stale lock (dead or recycled PID) = free,
+ * a live Chromium of this profile = its PID, no lock = free with weak evidence, anything else null = unknown, never "free".
+ */
+async function lookupProfile(profileDir: string, lookupTimeoutMs?: number): Promise<ProfileLookup> {
+  const viaTool = await findProfilePidsViaTool(profileDir, lookupTimeoutMs);
+  if (viaTool !== null) return { pids: viaTool, source: 'tool' };
+
+  const lock = inspectProfileLock(profileDir);
+  if (lock.kind === 'none') return { pids: [], source: 'lock-none' };
+  if (lock.kind === 'stale') return { pids: [], source: 'lock' };
+  if (lock.kind === 'holder') return { pids: [lock.pid], source: 'lock' };
+  return null;
+}
+
+/**
+ * Holder PIDs for killing and reporting: `null` = unknown, and also "no lock, no tool answer" (not proof that nothing is running).
+ * Shared by killOrphanedChromium and getProfileHolderPids.
  */
 async function findProfilePids(profileDir: string): Promise<number[] | null> {
-  const viaTool = await findProfilePidsViaTool(profileDir);
-  if (viaTool !== null) return viaTool;
-
-  const lockPid = readSingletonLockPid(profileDir);
-  if (lockPid !== null && isProcessAlive(lockPid) && pidReferencesProfile(lockPid, profileDir)) {
-    return [lockPid];
-  }
-  return null;
+  const found = await lookupProfile(profileDir);
+  return found === null || (found.pids.length === 0 && found.source === 'lock-none') ? null : found.pids;
 }
 
 /**
@@ -341,19 +382,21 @@ export function resetKleinanzeigenLoginFiles(workspace: string, profileName: str
 /**
  * Ensure the workspace's shared browser profile is FREE before a fresh headless launch; every launch site (bot queue, messaging,
  * MFA, VNC) funnels through this. It polls, re-killing any holder each round, until the lock is released, then removes stale lock files.
- * Returns false when the profile could not be confirmed free in the window. `fullWipe` also clears session-restore + cache files (crash recovery).
+ * Returns the state of the last check: `free` false when the profile could not be confirmed free in the window, `holders` the PIDs still
+ * seen (`null` = the lookup could not decide, `[]` = nothing found but a browser that was seen has not finished exiting).
+ * `fullWipe` also clears session-restore + cache files (crash recovery).
  */
 export async function ensureProfileFreeForLaunch(
   workspace: string,
   opts: { fullWipe?: boolean; timeoutMs?: number } = {},
-): Promise<boolean> {
+): Promise<ProfileState> {
   const { fullWipe = false, timeoutMs = DEFAULT_FREE_TIMEOUT_MS } = opts;
-  // No standalone kill here: the first waitForProfileFree poll already looks up and stops any
+  // No standalone kill here: the first poll already looks up and stops any
   // holder (kill:true), so a separate killOrphanedChromium would just duplicate that lookup+stop.
-  const free = await waitForProfileFree(workspace, timeoutMs, { kill: true });
+  const state = await pollProfile(workspace, timeoutMs, { kill: true });
   if (fullWipe) cleanBrowserProfile(workspace);
   else cleanStaleLocks(workspace);
-  return free;
+  return state;
 }
 
 /**
@@ -364,27 +407,61 @@ export async function waitForProfileFree(
   timeoutMs = 8000,
   opts: { kill?: boolean } = {},
 ): Promise<boolean> {
+  return (await pollProfile(workspace, timeoutMs, opts)).free;
+}
+
+export interface ProfileState {
+  free: boolean;
+  holders: number[] | null;
+}
+
+async function pollProfile(workspace: string, timeoutMs: number, opts: { kill?: boolean }): Promise<ProfileState> {
   const profileDir = loginProfilePath(workspace);
   const deadline = Date.now() + timeoutMs;
   const seenAt = new Map<number, number>();
+  // Every PID any poll has seen, whether or not it is killed: a lock-derived "free" is void while one of them still runs.
+  const seen = new Set<number>();
+  let locklessSince = 0;
+  let holders: number[] | null = null;
   while (Date.now() < deadline) {
-    const pids = await findProfilePids(profileDir);
-    if (pids !== null && pids.length === 0) {
-      // POSITIVELY free (pgrep exit 1 / empty). Short grace period: the OS releases file handles
-      // asynchronously after process exit, so a new Chromium starting immediately may still find
-      // locked files. Only an empty array counts — never a `null` (undetermined) result.
-      await sleep(300);
-      return true;
+    // A single lookup never outlasts the caller's window (a 5 s wait must not turn into 8 s).
+    const found = await lookupProfile(profileDir, Math.max(1000, Math.min(POLL_LOOKUP_TIMEOUT_MS, deadline - Date.now())));
+    const pids = found?.pids ?? null;
+    for (const pid of pids ?? []) seen.add(pid);
+    holders = pids;
+    if (found !== null && found.pids.length === 0) {
+      const fromLock = found.source !== 'tool';
+      const alive = fromLock ? [...seen].filter(isProcessAlive) : [];
+      if (alive.length > 0) {
+        holders = alive;
+        locklessSince = 0;
+      } else if (found.source !== 'lock-none') {
+        // POSITIVELY free (pgrep exit 1 / empty, or a stale lock). Short grace period: the OS releases file handles
+        // asynchronously after process exit, so a new Chromium starting immediately may still find locked files.
+        await sleep(300);
+        return { free: true, holders: [] };
+      } else {
+        // No lock file and no tool answer: a SIGTERM'd Chromium has already removed its lock but is still flushing the profile.
+        // Free only after one SIGTERM grace period without a sign of life.
+        locklessSince ||= Date.now();
+        if (Date.now() - locklessSince >= TERM_GRACE_MS) {
+          await sleep(300);
+          return { free: true, holders: [] };
+        }
+      }
+    } else {
+      locklessSince = 0;
     }
-    // pids === null → lookup undetermined: not treated as free, polling continues (there is no PID to kill).
-    if (opts.kill && pids !== null) {
+    // holders === null → lookup undetermined: not treated as free, polling continues (there is no PID to kill). A browser seen earlier
+    // that dropped its lock is still in `holders` (alive list) and keeps being killed.
+    if (opts.kill && holders !== null) {
       // The browser main process gets SIGTERM once; every holder still alive after the grace period gets SIGKILL on EVERY poll
       // (a process stuck in uninterruptible I/O ignores signals until it becomes killable).
       const now = Date.now();
-      const fresh = pids.filter((pid) => !seenAt.has(pid));
+      const fresh = holders.filter((pid) => !seenAt.has(pid));
       for (const pid of browserMainPids(fresh)) softKill(pid);
       for (const pid of fresh) seenAt.set(pid, now);
-      for (const pid of pids) {
+      for (const pid of holders) {
         if (now - (seenAt.get(pid) ?? now) >= TERM_GRACE_MS) hardKill(pid);
       }
     }
@@ -392,5 +469,5 @@ export async function waitForProfileFree(
   }
   // Timed out — profile is still held (or its state could not be confirmed). Caller decides
   // whether to proceed or surface a warning.
-  return false;
+  return { free: false, holders };
 }

@@ -151,20 +151,12 @@
   --space-0-5: 2px;
   --space-0-75: 3px;
   --space-1: 4px;
-  --space-1-5: 6px;
-  --space-1-75: 7px;
   --space-2: 8px;
-  --space-2-5: 10px;
   --space-3: 12px;
-  --space-3-5: 14px;
   --space-4: 16px;
-  --space-4-5: 18px;
   --space-5: 20px;
   --space-6: 24px;
-  --space-7: 28px;
   --space-8: 32px;
-  --space-8-5: 34px;
-  --space-9: 36px;
   --space-10: 40px;
   --space-11: 44px;
   --space-12: 48px;
@@ -176,18 +168,15 @@
   --font-mono: "JetBrains Mono", "SF Mono", Monaco,
     Consolas, monospace;
 
-  --font-size-5xs: 0.4375rem; /* 7px */
-  --font-size-4xs: 0.5rem;    /* 8px */
-  --font-size-3xs: 0.5625rem; /* 9px */
   --font-size-2xs: 0.625rem;  /* 10px */
-  --font-size-xs-plus: 0.6875rem; /* 11px */
   --font-size-xs: 0.75rem;    /* 12px */
-  --font-size-sm-minus: 0.8125rem; /* 13px */
   --font-size-sm: 0.875rem;   /* 14px */
+  /* Table text roles: head 11px, cell 13px */
+  --font-size-table-head: 0.6875rem; /* 11px */
+  --font-size-table-cell: 0.8125rem; /* 13px */
   --font-size-base: 1rem;     /* 16px */
   --font-size-lg: 1.125rem;   /* 18px */
   --font-size-xl: 1.25rem;    /* 20px */
-  --font-size-xl-plus: 1.375rem; /* 22px */
   --font-size-2xl: 1.5rem;    /* 24px */
   --font-size-3xl: 1.875rem;  /* 30px */
   --font-size-4xl: 2.25rem;   /* 36px */
@@ -198,10 +187,8 @@
   --leading-heading: 1.35;
   --leading-tight: 1.25;
   --leading-snug: 1.4;
-  --leading-snug-plus: 1.45;
   --leading-normal: 1.5;
   --leading-loose: 1.6;
-  --leading-relaxed: 1.625;
   --leading-input: 20px; /* fixed px line-height for form controls (Input/Select/etc.) */
 
   --font-light: 300;
@@ -253,13 +240,6 @@
   /* Soft border on dark overlays (LogViewer log line separator) */
   --border-overlay-soft: rgba(255, 255, 255, 0.03);
 
-  /* MfaBanner — Material amber (theme-independent on purpose, draws attention) */
-  --warning-bg: rgba(255, 193, 7, 0.08);
-  --warning-border: rgba(255, 193, 7, 0.25);
-  --warning-icon: #ffc107;
-  /* Border of a red (danger) banner or bar: the theme's red at 30 % */
-  --red-border: color-mix(in srgb, var(--red) 30%, transparent);
-
   /* Log terminal window (LogTerminal: logs page, job dialog) — stays dark in both themes */
   --terminal-bg: #121316;
   --terminal-bar-bg: #18191d;
@@ -310,9 +290,10 @@
   --radius-2xl: 16px;
   --radius-circle: 50%;
   --radius-full: 9999px;
-  /* Shell radii: cards/popovers and inner panels (controls use --radius-lg-plus = 10px) */
+  /* Radius by role: pill = --radius-full · small inline = --radius-md/-lg (4-8) · field, tile, inner panel, notice, menu
+     and popover = --radius-xl (12) · card and dialog choice row (ChoiceItem) = --radius-card (20) · dashboard panel =
+     --radius-card-lg (24) · dialog = --radius-modal (28) */
   --radius-card: 20px;
-  --radius-panel: 14px;
   /* Dashboard cards */
   --radius-card-lg: 24px;
   /* Shared dialog frame */
@@ -324,17 +305,12 @@
   /* Transitions — bundled with easing */
   --transition-fast: 150ms ease;
   --transition-medium: 200ms ease;
-  --transition-base: 250ms ease;
-  --transition-slow: 350ms ease;
+  --transition-slow: 300ms ease;
 
-  /* Durations — for use with custom easings */
-  --duration-instant: 80ms;
+  /* Durations — for use with custom easings: 150 feedback, 200 standard, 300 entrances, 600 intros */
   --duration-fast: 150ms;
   --duration-medium: 200ms;
-  --duration-base: 250ms;
   --duration-slower: 300ms;
-  --duration-slow: 350ms;
-  --duration-slower-plus: 400ms;
   --duration-long: 600ms;
   --duration-longer: 800ms;
   /* Looping status animations: the regular pulse and the faster live indicator */
@@ -361,9 +337,7 @@
   --z-local-1: 1;
   --z-local-2: 2;
   --z-local-3: 3;
-  --z-local-4: 4;
   --z-elevated: 10;
-  --z-elevated-plus: 20;
   --z-fullscreen: 1000;
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
@@ -381,7 +355,8 @@
   --sidebar-width: 240px;
   /* Phones (≤560px): floating pill — 8px gap + 48px pill (6px padding × 2 + 34px buttons + 1px border × 2) */
   --header-height: 56px;
-  /* Buttons and the nav track in the header pill (≥561px) */
+  /* Header controls (reload, theme, profile, create-ad, nav track; `header-control` mixin) are the one documented
+     exception to the two Button heights: 40px high, 12px side padding, 14px label (≥561px). */
   --header-control-height: var(--space-10);
   /* Insets of the installed app under the notch / status bar / home indicator (viewport-fit=cover); all 0 in a browser tab.
      Every fixed layer and padded edge uses these, never env(safe-area-inset-*) directly. */
@@ -416,11 +391,11 @@
   /* Dark docks (selection dock on /ads, form action dock): control height, label size and vertical padding.
      Kept below the header pill (56px): 32px controls + 4px padding = a 42px dock */
   --dock-control-size: var(--space-8);
-  --dock-font-size: var(--font-size-sm-minus);
+  --dock-font-size: var(--font-size-sm);
   --dock-pad-y: var(--space-1);
   /* Phone icon buttons: 36px circles inside 4px padding (36 + 8 + border = 46px), so the circles do not fill the
      dock's full height and it stays below the phone header pill (48px) */
-  --dock-icon-size: var(--space-9);
+  --dock-icon-size: var(--space-8);
   /* Floating docks (ActionDock, /ads selection): fixed gap to the bottom edge (or the tab bar) and their height;
      the job pill moves above a dock on narrower screens using both */
   --dock-gap: var(--space-8);
@@ -440,12 +415,15 @@
   --wide-page-max-width: 1200px;
   /* Dropdown menus: as wide as the longest entry, never narrower than this */
   --menu-min-width: 160px;
+  /* Phone side drawer (the system menu) */
+  --drawer-width: min(84vw, var(--size-320));
   /* Accent/status bar on the left edge of a selected or flagged row (ads table, conversation list) */
   --selection-bar-width: 2px;
-  /* Emphasis border/outline width (spinners, drop targets, focus outlines); hairlines stay 1px */
+  /* Hairline border width of every border; --border-width-thick is the emphasis width (spinners, drop targets, focus outlines) */
+  --border-width: 1px;
   --border-width-thick: 2px;
-  /* Minimum touch target on phones */
-  --touch-target: 44px;
+  /* Minimum tap area of every interactive element on touch screens */
+  --hit-area: 44px;
   /* Status / legend dots; xs = the small attention dot on a button */
   --dot-size-xs: 5px;
   --dot-size-sm: 6px;
@@ -459,7 +437,7 @@
   --grabber-width: 36px;
   --grabber-height: 5px;
   /* Photo edge of the compact ad card (grid tile and list card on phones) */
-  --card-thumb-size: 96px;
+  --card-thumb-size: var(--size-96);
   /* Avatar of a conversation row (messages list) and the inset of its phone hairline */
   --conv-avatar-size: 48px;
   /* Bottom space the floating job pill covers; usePillClearance sets it on <html> while the pill is shown. */
@@ -488,27 +466,29 @@
   --opacity-subtle: 0.75;
   --opacity-high: 0.8;
   --opacity-near: 0.92;
+  /* Ink left of a sample preview body (greyscale chart behind the empty-state message) */
+  --opacity-sample: 0.2;
 
   /* Ring widths (box-shadow `0 0 0 <width> <colour>`) and glow blur (`0 0 <size> <colour>`) */
   --ring-width-sm: 1px;
   --ring-width-md: 2px;
   --glow-size-sm: 10px;
 
-  /* Border widths besides the 1px hairline and --border-width-thick (2px) */
+  /* Border widths besides --border-width (1px) and --border-width-thick (2px) */
   --border-width-hairline: 0.5px;
   --border-width-medium: 1.5px;
   --border-width-heavy: 3px;
   --border-width-frame: 4px;
 
   /* Named layers below the shared z scale */
-  --z-tabbar: 190; /* sticky − 10 */
-  --z-header-under: 198; /* sticky − 2 */
+  --z-chrome: 190; /* tab bar and the blur strip under the header: sticky − 10 */
   --z-header: 199; /* sticky − 1 */
   --z-job-pill: 350; /* modal − 50 */
   --z-bulk-actions: 360; /* modal − 40 */
+  --z-drawer-backdrop: 370; /* modal − 30: above the floating bars, below dialogs opened from the drawer */
+  --z-drawer: 380; /* modal − 20 */
 
   /* Longer animation durations and entrance stagger delays */
-  --duration-intro: 500ms;
   --duration-reveal: 1200ms;
   --duration-spin: 1s;
   --duration-float: 3s;
@@ -531,15 +511,19 @@
 
   /* Icon sizes (square svg/box) */
   --icon-2xs: 10px;
+  --icon-xs-minus: 12px;
   --icon-xs: 14px;
   --icon-sm-plus: 15px;
   --icon-sm: 16px;
   --icon-md: 18px;
   --icon-lg: 20px;
   --icon-xl: 24px;
+  --icon-2xl: 28px;
+  --icon-3xl: 32px;
+  --icon-4xl: 48px;
 
-  /* Fixed tile / avatar / spinner sizes and repeated widths. Use only where the meaning matches; 36px is --space-9,
-     44px is --touch-target. */
+  /* Fixed tile / avatar / spinner sizes and repeated widths. Use only where the meaning matches; 36px is --space-8,
+     44px is --hit-area. */
   --size-5: 5px;
   --size-9: 9px;
   --size-12: 12px;
@@ -548,15 +532,72 @@
   --size-64: 64px;
   --size-72: 72px;
   --size-88: 88px;
+  --size-96: 96px;
   --size-104: 104px;
   --size-120: 120px;
   --size-140: 140px;
+  --size-160: 160px;
   --size-170: 170px;
   --size-200: 200px;
+  --size-220: 220px;
+  --size-280: 280px;
   --size-300: 300px;
+  --size-320: 320px;
   --size-360: 360px;
   --size-420: 420px;
+  --size-480: 480px;
+  --size-520: 520px;
   --size-560: 560px;
+  --size-60: 60px;
+  --size-76: 76px;
+  --size-144: 144px;
+  --size-240: 240px;
+  --size-256: 256px;
+  --size-288: 288px;
+  --size-400: 400px;
+  --size-448: 448px;
+  --size-620: 620px;
+  --size-672: 672px;
+
+  /* Viewport limits: dialogs and sheets stay inside the screen, previews leave room for their controls */
+  --dialog-max-height: 92vh;
+  --dialog-inset-max-width: 95vw;
+  --sheet-height: 85dvh;
+  --viewport-fit-sm: 60vh;
+  --viewport-fit-lg: 85vh;
+  --viewport-fit-width: 90vw;
+  /* Auth and setup cards sit in the middle of a page this high */
+  --centered-page-min-height: 80vh;
+  /* Login window of the remote browser: sized so the full Kleinanzeigen login fits the framebuffer without scrollbars of its own */
+  --modal-window-width: min(510px, 96vw);
+  --modal-window-height: min(760px, 96dvh);
+
+  /* Tables that scroll sideways below this width (admin tables, job list on phones) */
+  --table-min-width: 600px;
+  /* Column minimums of auto-fill grids: ad cards, photo thumbnails */
+  --grid-card-min: 340px;
+  --grid-thumb-min: var(--size-88);
+  /* Text measures: the sub-title of a page and a one-line table cell */
+  --measure-lead: 44ch;
+  --measure-cell: 30ch;
+  /* Dashboard widget library: panel width beside the board and the width of a card inside it */
+  --widget-library-width: 340px;
+  --widget-library-card-width: 260px;
+  /* Gradient strength at the top and bottom of a chart fill: stacked area, stacked bars, single-line area */
+  --chart-area-top: 0.55;
+  --chart-area-bottom: 0.12;
+  --chart-bar-top: 0.9;
+  --chart-bar-bottom: var(--opacity-soft);
+  --chart-line-area-top: 0.22;
+  /* Ring charts: stroke of a segment and while it is hovered */
+  --chart-ring-width: 12px;
+  --chart-ring-width-active: 15px;
+  /* Switch (phones, iOS look): track and thumb */
+  --switch-width: 51px;
+  --switch-height: 31px;
+  --switch-thumb-size: 27px;
+  /* Step between the delays of staggered children */
+  --stagger-step: 50ms;
 }
 
 /* ≥561px: floating pill header — 14px gap + 64px pill */
@@ -598,7 +639,7 @@
 /* Mobile (the app's ≤767px breakpoint): 44px touch targets */
 @media (max-width: 767px) {
   :root {
-    --control-height: var(--space-11);
+    --control-height: var(--hit-area);
   }
 }
 
@@ -610,12 +651,12 @@
 
 @media (max-width: 560px) {
   :root {
-    --btn-height: var(--space-9);
+    --btn-height: var(--space-8);
   }
 }
 
 /* Card inner spacing used by the shared primitives (Section, MetricTile, EmptyState):
-   roomy on desktop, compact on phones */
+   roomy on desktop, 16px on phones for every Section variant */
 :root {
   --card-pad-x: var(--space-6);
   --card-pad-y: var(--space-5);
@@ -660,19 +701,53 @@
   :root {
     --font-size-base: 0.9375rem; /* 15px body */
     --font-size-sm: 0.8125rem; /* 13px secondary */
-    --font-size-xs-plus: 0.75rem; /* 12px caption */
     --control-font-size: var(--font-size-base);
 
-    --card-pad-x: var(--space-3-5);
-    --card-pad-y: var(--space-2-5);
-    --card-gap: var(--space-2-5);
-    --tile-pad: var(--space-2-5);
+    --card-pad-x: var(--space-4);
+    --card-pad-y: var(--space-4);
+    --card-gap: var(--space-2);
+    --tile-pad: var(--space-2);
     --board-gap: var(--space-4);
-    --empty-pad-y: var(--space-7);
-    --empty-gap: var(--space-3-5);
-    --choice-pad-y: var(--space-2-5);
+    --empty-pad-y: var(--space-6);
+    --empty-gap: var(--space-3);
+    --choice-pad-y: var(--space-2);
     --form-gap: var(--space-4);
     --list-block-gap: var(--space-6);
     --tile-chart-gap: calc(var(--space-3) + var(--section-head-gap));
   }
 }
+
+/* Per-module layout measures: every module gets its own tokens so one area can be tuned
+   without moving another. Desktop only; the phone breakpoints are out of scope for the
+   module review. Values start identical to the shared scales — only the ownership is new. */
+:root {
+  /* Module: ads (list, grid, cards): the card grid's gap (20px desktop) and the ad card
+     body's own padding (16px top, 20px sides — the card's real measures, not the Section scale) */
+  --ads-card-gap: var(--space-5);
+  --ads-card-pad-x: var(--space-5);
+  --ads-card-pad-y: var(--space-4);
+  /* Module: ad form (editor): gap between the form's section cards (18px today, the last off-grid step) */
+  --form-label-gap: var(--space-2);
+  --form-group-gap: var(--space-4);
+  /* Module: dashboard */
+  --dash-panel-pad: var(--panel-pad);
+  --dash-board-gap: var(--board-gap);
+  /* Module: navigation (header) */
+  --nav-height: var(--header-height);
+  --nav-control-height: var(--header-control-height);
+}
+
+/* Phone steps of the module tokens: unchanged values, so removing them from the review
+   scope breaks nothing on small screens. */
+@media (max-width: 767px) {
+  :root {
+    --ads-card-gap: var(--space-2);
+  }
+}
+
+@media (max-width: 560px) {
+  :root {
+    --ads-card-gap: var(--space-3);
+  }
+}
+

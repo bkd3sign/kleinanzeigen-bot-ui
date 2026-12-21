@@ -1,13 +1,14 @@
 import { describe, it, expect } from 'vitest';
 import {
   resolveProtection, serializeProtection,
-  autoLoginDecision, recordAutoLoginAttempt, recordAutoLoginFailure, emptyLoginGuard,
+  autoLoginDecision, recordAutoLoginAttempt, recordAutoLoginFailure,
   sendLimitDecision, classifyMessagingError,
   MessagingPausedError, GatewayRateLimitError, GatewayBlockedError,
 } from '../protection';
 import { consecutiveAutoReplies, isAutoSentText } from '../auto-sent';
 import { PROTECTION_DEFAULTS, LEGACY_PROTECTION } from '../protection-options';
 import { handleApiError } from '@/lib/api/error-handler';
+import { emptyLoginGuard } from '@/lib/store/function-datasets';
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;

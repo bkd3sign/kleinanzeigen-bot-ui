@@ -19,6 +19,7 @@ vi.mock('@/lib/ads/ad-list', async (importOriginal) => {
 import { checkPublishQuota, generalQuotaSnapshot, quotaFullMessage, isQuotaStale } from '../quota';
 import { adsSelectorOfCommand } from '@/lib/bot/ads-selector';
 import type * as AdListModule from '@/lib/ads/ad-list';
+import { seedAdStats } from '@/lib/store/__tests__/seed';
 
 const catalog = JSON.parse(readFileSync('public/data/category_attributes.json', 'utf8')) as Catalog;
 const GENERAL = '161/173';
@@ -35,7 +36,7 @@ function writeAd(name: string, fields: Record<string, unknown>, dir = 'ads'): st
 
 function setQuota(buckets: Array<{ bucket: string; newAds: number; liveAds?: number | null }>): void {
   const quota = { buckets: buckets.map((b) => ({ liveAds: null, ...b })), fetched_at: new Date().toISOString() };
-  fs.writeFileSync(path.join(ws, '.ad-stats.json'), JSON.stringify({ last_updated: quota.fetched_at, ads: {}, quota }));
+  seedAdStats(ws, { last_updated: quota.fetched_at, ads: {}, quota });
 }
 
 const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString();
@@ -51,7 +52,7 @@ describe('checkPublishQuota: what it needs', () => {
 
   it('lets everything through for an old stats file without quota', () => {
     writeAd('a', {});
-    fs.writeFileSync(path.join(ws, '.ad-stats.json'), JSON.stringify({ last_updated: '2026-11-01T00:00:00Z', ads: {} }));
+    seedAdStats(ws, { last_updated: '2026-11-01T00:00:00Z', ads: {} });
     expect(checkPublishQuota(ws, { ads: 'new' })).toEqual({ ok: true });
   });
 
@@ -223,7 +224,7 @@ describe('adsSelectorOfCommand', () => {
 });
 
 describe('isQuotaStale', () => {
-  const stamp = (fetchedAt: string) => fs.writeFileSync(path.join(ws, '.ad-stats.json'), JSON.stringify({ last_updated: fetchedAt, ads: {}, quota: { buckets: [], fetched_at: fetchedAt } }));
+  const stamp = (fetchedAt: string) => seedAdStats(ws, { last_updated: fetchedAt, ads: {}, quota: { buckets: [], fetched_at: fetchedAt } });
 
   it('is true after 24 h, false before, false without quota', () => {
     expect(isQuotaStale(ws)).toBe(false);

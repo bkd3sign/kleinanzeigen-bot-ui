@@ -15,6 +15,6 @@ export const looks: readonly WidgetMeta[] = [
       m: 'Bis zu 5 Aufgaben, weitere aufklappbar.',
       l: 'Bis zu 10 Aufgaben in zwei Spalten mit allen Hinweisen.',
     },
-    needs: ['ads', 'stats', 'messages', 'schedules'],
+    data: ['ads', 'ad-stats/current', 'live:responder', 'live:schedules'],
   }),
 ];

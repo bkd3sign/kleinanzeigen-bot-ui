@@ -256,7 +256,7 @@ function StepIndicator({ current, total }: { current: number; total: number }) {
             }`}
           >
             {i < current ? (
-              <UiIcon name="tick" size={14} strokeWidth={2.5} />
+              <UiIcon name="tick" size="xs" strokeWidth={2.5} />
             ) : (
               i + 1
             )}
@@ -289,7 +289,7 @@ function DoneStep({ router, toast, hasAiKey }: DoneStepProps) {
     <>
     <div className={styles.setupWizardBody}>
       <div className={styles.setupWizardSuccess}>
-        <UiIcon name="checkCircle" size={48} stroke="var(--green)" />
+        <UiIcon name="checkCircle" size="4xl" stroke="var(--green)" />
       </div>
       <h2 className={styles.setupWizardTitle}>Einrichtung abgeschlossen!</h2>
       <p className={styles.setupWizardDesc}>
@@ -299,7 +299,7 @@ function DoneStep({ router, toast, hasAiKey }: DoneStepProps) {
       <ChoiceList>
         {hasAiKey && (
           <ChoiceItem
-            icon={<UiIcon name="boltPath" size={24} />}
+            icon={<UiIcon name="boltPath" size="xl" />}
             title="Mit KI erstellen"
             description="Erstelle deine erste Anzeige mit KI-Unterstützung"
             onClick={() => router.push('/ads/ai')}
@@ -307,14 +307,14 @@ function DoneStep({ router, toast, hasAiKey }: DoneStepProps) {
         )}
 
         <ChoiceItem
-          icon={<UiIcon name="downloadPaths" size={24} />}
+          icon={<UiIcon name="downloadPaths" size="xl" />}
           title="Anzeigen herunterladen"
           description="Importiere deine bestehenden Kleinanzeigen"
           onClick={handleDownload}
         />
 
         <ChoiceItem
-          icon={<UiIcon name="edit" size={24} />}
+          icon={<UiIcon name="edit" size="xl" />}
           title="Manuell erstellen"
           description="Erstelle eine Anzeige mit dem Formular"
           onClick={() => router.push('/ads/new')}

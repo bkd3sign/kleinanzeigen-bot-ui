@@ -3,7 +3,7 @@ import { canTakeStack, familyIndex, familyOf, groupStacks, insertWidget, layouts
 import type { Layout, LayoutItem, WidgetMeta } from '../widget-types';
 
 const widget = (id: string, sizes: WidgetMeta['sizes'], defaultSize: WidgetMeta['defaultSize'], family = id, look = 'default'): WidgetMeta => ({
-  id, family, look, lookLabel: look, title: family, category: 'overview', description: '', helps: '', sizes, defaultSize, sizeNotes: { s: 'own s', m: 'own m' }, needs: [],
+  id, family, look, lookLabel: look, title: family, category: 'overview', description: '', helps: '', sizes, defaultSize, sizeNotes: { s: 'own s', m: 'own m' }, data: [],
 });
 // Family a: two looks; b: L only; c: one look at every size; t: a table (M, L) and a list (S, M, L); e: a look without M
 const WIDGETS = [widget('a', ['s', 'm'], 's', 'a', 'bars'), widget('a-figures', ['s', 'm'], 's', 'a', 'figures'), widget('b', ['l'], 'l')];

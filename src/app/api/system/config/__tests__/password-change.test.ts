@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { seedDataset } from '@/lib/store/__tests__/seed';
 import fs from 'fs';
 import path from 'path';
 import os from 'os';
@@ -47,7 +48,7 @@ function readUser(id: string) {
 
 function seedSub(ws: string) {
   fs.mkdirSync(ws, { recursive: true });
-  fs.writeFileSync(path.join(ws, '.push-subscriptions.json'), JSON.stringify([{ endpoint: 'https://p/phone' }]));
+  seedDataset(ws, 'push-subscriptions', [{ endpoint: 'https://p/phone' }]);
 }
 
 describe('PUT /api/system/config — password change revokes other sessions', () => {

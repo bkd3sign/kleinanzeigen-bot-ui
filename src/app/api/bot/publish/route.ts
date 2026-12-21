@@ -41,7 +41,7 @@ export async function POST(request: NextRequest) {
     );
     if ('stop' in gate) return gate.stop;
 
-    const result = submitPublish(
+    const result = await submitPublish(
       user.workspace, user.id, { ads: force ? 'all' : validatedAds, files: runFiles },
       {
         feesConfirmed: gate.overrode.fees, source: 'manual', keepOld: keep_old, verbose, log: gate.log,

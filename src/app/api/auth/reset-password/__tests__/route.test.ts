@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { seedDataset } from '@/lib/store/__tests__/seed';
 import fs from 'fs';
 import path from 'path';
 import os from 'os';
@@ -92,9 +93,8 @@ describe('POST /api/auth/reset-password — push lost-phone protection (token-ba
     const evaWs = path.join(tmpDir, 'users', 'eva_example.test');
     fs.mkdirSync(maxWs, { recursive: true });
     fs.mkdirSync(evaWs, { recursive: true });
-    const sub = (endpoint: string) => JSON.stringify([{ endpoint }]);
-    fs.writeFileSync(path.join(maxWs, '.push-subscriptions.json'), sub('https://p/max-phone'));
-    fs.writeFileSync(path.join(evaWs, '.push-subscriptions.json'), sub('https://p/eva-phone'));
+    seedDataset(maxWs, 'push-subscriptions', [{ endpoint: 'https://p/max-phone' }]);
+    seedDataset(evaWs, 'push-subscriptions', [{ endpoint: 'https://p/eva-phone' }]);
 
     const res = await reset('a-normal-password');
     expect(res.status).toBe(200);

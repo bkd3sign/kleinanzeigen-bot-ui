@@ -1,5 +1,5 @@
 import type { AdListItem, ShippingType } from '@/types/ad';
-import type { StatsResponse } from '@/types/stats';
+import type { CurrentStats } from '@/types/stats';
 import { detectSizeGroup, type ShippingSizeId } from '@/lib/shipping';
 import { aprRoom } from './pricing';
 import { getStatusLabel, isExpiringSoon, isExpired, isOnlineOnKA, isReserved, statsFor, type AdStatusLabel } from './status';
@@ -116,7 +116,7 @@ function matchesApr(ad: AdListItem, apr: AprFilter): boolean {
 }
 
 /** Same predicates as the status badges (src/lib/ads/status.ts); null = default view without inactive ads. */
-function matchesStatus(ad: AdListItem, status: string | null, stats?: StatsResponse): boolean {
+function matchesStatus(ad: AdListItem, status: string | null, stats?: CurrentStats): boolean {
   switch (status) {
     case null: return ad.active !== false;
     case 'online': return isOnlineOnKA(ad, stats);
@@ -134,7 +134,7 @@ function matchesStatus(ad: AdListItem, status: string | null, stats?: StatsRespo
   }
 }
 
-export function filterAds(ads: AdListItem[], filter: AdListFilter, stats?: StatsResponse): AdListItem[] {
+export function filterAds(ads: AdListItem[], filter: AdListFilter, stats?: CurrentStats): AdListItem[] {
   const { status, exact, category, shipping, priceMin, priceMax, interval, apr, priceDrop } = filter;
   const exactLabel = exact && status !== null ? STATUS_KEY_LABEL[status] : undefined;
   return ads.filter((ad) =>
@@ -148,7 +148,7 @@ export function filterAds(ads: AdListItem[], filter: AdListFilter, stats?: Stats
     && (priceDrop === null || priceDropDays(ad).has(priceDrop)));
 }
 
-export function countStatuses(ads: AdListItem[], stats?: StatsResponse): StatusCounts {
+export function countStatuses(ads: AdListItem[], stats?: CurrentStats): StatusCounts {
   const count = (status: string) => ads.filter((ad) => matchesStatus(ad, status, stats)).length;
   return {
     active: ads.filter((ad) => matchesStatus(ad, null, stats)).length,

@@ -35,7 +35,7 @@ export function AdStatusPill({ active, onChange }: { active: boolean; onChange: 
       >
         {dot(active)}
         <span>{active ? 'Aktiv im Bot' : 'Pausiert'}</span>
-        <UiIcon name="caretDown" size={12} />
+        <UiIcon name="caretDown" size="xs-minus" />
       </Button>
       {pos && <DropdownMenu items={items} pos={pos} anchorRef={ref} onClose={() => setPos(null)} />}
     </>

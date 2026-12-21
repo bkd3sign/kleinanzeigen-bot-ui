@@ -1,4 +1,5 @@
 import { Spinner } from '@/components/ui/Spinner/Spinner';
+import { FieldHint } from '@/components/ui/FieldHint/FieldHint';
 import { CATEGORY_SPINNER_TEXT, categorySourceLabel } from '@/lib/ads/category-source';
 import type { ResolveResult } from '@/lib/ads/resolve-category-attributes';
 import styles from './AdForm.module.scss';
@@ -15,13 +16,13 @@ export function CategorySuggestHint({ hint, hasKaChips = false }: { hint: Catego
   if (hint.kind === 'none' && hasKaChips) return null;
   if (hint.kind === 'chosen') {
     const label = categorySourceLabel(hint.source);
-    return label ? <div className={styles.aiHint} role="status">{label}</div> : null;
+    return label ? <FieldHint status className={styles.hugStatus}>{label}</FieldHint> : null;
   }
   return (
-    <div className={styles.aiHint} role="status">
+    <FieldHint status className={styles.hugStatus}>
       {hint.kind === 'loading'
         ? <><Spinner size="sm" />{CATEGORY_SPINNER_TEXT}</>
         : 'Keine passende Kategorie gefunden – bitte selbst wählen.'}
-    </div>
+    </FieldHint>
   );
 }

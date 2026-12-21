@@ -1,3 +1,5 @@
+@use '../../styles/mixins' as *;
+
 /* Job history: heading + segmented filter, then the /admin-style table card */
 
 .wrapper {
@@ -12,17 +14,14 @@
   align-items: center;
   gap: var(--space-2);
   padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-xl);
-  background-color: var(--bg-elevated);
+  @include box-surface;
 
   > * { flex-shrink: 0; }
 }
 
 .vncBarLabel {
-  font-size: var(--font-size-xs);
+  @include text-caption(secondary);
   font-weight: var(--font-medium);
-  color: var(--text-secondary);
   margin-right: var(--space-1);
 }
 
@@ -31,7 +30,7 @@
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: var(--space-2-5);
+  gap: var(--space-2);
 }
 
 .statusCell {
@@ -54,16 +53,12 @@
 
 .statusDotRunning {
   background-color: var(--yellow);
-  animation: dotPulse var(--duration-pulse-fast) ease-in-out infinite;
-}
-
-@keyframes dotPulse {
-  50% { opacity: 0.35; }
+  animation: livePulse var(--duration-pulse-fast) ease-in-out infinite;
 }
 
 .cmd {
   padding: var(--space-0-5) var(--space-2);
-  border: 1px solid var(--border-color);
+  border: var(--border-width) solid var(--border-color);
   border-radius: var(--radius-sm);
   background-color: var(--bg-field);
   color: var(--text-primary);
@@ -71,44 +66,14 @@
   font-weight: var(--font-medium);
 }
 
-/* Empty state */
-.empty {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  padding: var(--space-8) var(--space-4);
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-xl);
-  background-color: var(--bg-elevated);
-  text-align: center;
-  animation: fadeIn var(--duration-slower) var(--ease-out);
-}
-
-.emptyIcon {
-  color: var(--text-muted);
-  margin-bottom: var(--space-3);
-  opacity: var(--opacity-faded);
-  animation: bounceIn var(--duration-long) var(--ease-out) both;
-}
-
-.emptyTitle {
-  font-size: var(--font-size-base);
-  font-weight: var(--font-semibold);
-  color: var(--text-primary);
-  margin-bottom: var(--space-2);
-  animation: slideUp var(--duration-slower) var(--ease-out) var(--stagger-1) both;
-}
-
-.emptyDesc {
-  font-size: var(--font-size-sm);
-  color: var(--text-muted);
-  animation: slideUp var(--duration-slower) var(--ease-out) var(--stagger-2) both;
+/* Empty state box around the shared EmptyState */
+.emptyCard {
+  @include box-surface;
 }
 
 /* Tables scroll sideways on phones */
 .table {
-  @media (max-width: 767px) { min-width: 600px; }
+  @media (max-width: 767px) { min-width: var(--table-min-width); }
 }
 
 @media (max-width: 560px) {

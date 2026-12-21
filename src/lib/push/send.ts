@@ -95,10 +95,10 @@ export async function sendPush(ws: string, msg: PushMessage, opts: SendPushOptio
     const wanted = (r: PushSubscriptionRecord) => opts.ignorePrefs === true || wantsType(r, msg.type);
     const quiet = (r: PushSubscriptionRecord) => msg.bypassQuiet !== true && opts.ignorePrefs !== true && isQuietNow(r.quiet, now);
     // A deferrable message inside the quiet window waits for its end instead of being dropped.
-    if (msg.deferKey) for (const r of candidates) if (wanted(r) && quiet(r)) deferPush(ws, r.endpoint, msg);
+    if (msg.deferKey) for (const r of candidates) if (wanted(r) && quiet(r)) await deferPush(ws, r.endpoint, msg);
     const targets = candidates.filter((r) => wanted(r) && !quiet(r));
     if (targets.length === 0) return result;
-    const keys = getVapidKeys();
+    const keys = await getVapidKeys();
     const vapidDetails = { subject: getVapidSubject(), publicKey: keys.publicKey, privateKey: keys.privateKey };
     const dead: string[] = [];
     await Promise.all(
@@ -119,7 +119,7 @@ export async function sendPush(ws: string, msg: PushMessage, opts: SendPushOptio
         }
       }),
     );
-    for (const endpoint of dead) removeSubscription(ws, endpoint);
+    for (const endpoint of dead) await removeSubscription(ws, endpoint);
   } catch (err) {
     result.failed++;
     console.warn('[push]', reasonOf(err));

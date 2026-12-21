@@ -29,7 +29,7 @@
   display: flex;
   flex-direction: column;
   background-color: var(--bg-elevated);
-  border: 1px solid var(--border-color);
+  border: var(--border-width) solid var(--border-color);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-lg);
   overflow: hidden;
@@ -43,7 +43,7 @@
 .searchRow {
   flex: none;
   padding: var(--space-2);
-  border-bottom: 1px solid var(--border-color);
+  border-bottom: var(--border-width) solid var(--border-color);
 }
 
 .search {
@@ -51,7 +51,7 @@
   height: var(--control-height);
   padding: var(--space-1) var(--space-3);
   background-color: transparent;
-  border: 1px solid var(--border-color);
+  border: var(--border-width) solid var(--border-color);
   border-radius: var(--radius-md);
   color: var(--text-primary);
   font-size: var(--control-font-size);
@@ -139,6 +139,6 @@
 
 @media (max-width: 767px) {
   .option {
-    min-height: var(--space-11);
+    min-height: var(--hit-area);
   }
 }

@@ -13,17 +13,28 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-0-5);
+  min-width: 0;
 }
 
 .detail {
-  font-size: var(--font-size-xs);
-  color: var(--text-secondary);
+  @include text-caption(secondary);
+  overflow-wrap: anywhere;
 }
 
-// Two columns; a narrow cell keeps one
+// Two columns; a narrow cell keeps one. Rows of one grid line share the taller row's height.
 .listTwoColumns {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
+
+  > li {
+    display: flex;
+    min-width: 0;
+  }
+
+  > li > * {
+    flex: 1;
+    min-width: 0;
+  }
 
   @include cell-narrow(700px) {
     grid-template-columns: minmax(0, 1fr);
@@ -35,9 +46,9 @@
   align-items: center;
   gap: var(--space-3);
   min-height: var(--space-12);
-  padding: var(--space-2-5) var(--space-3);
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-panel);
+  padding: var(--space-2) var(--space-3);
+  border: var(--border-width) solid var(--border-color);
+  border-radius: var(--radius-xl);
   color: inherit;
   text-decoration: none;
   transition: border-color var(--transition-fast), background var(--transition-fast);
@@ -59,7 +70,7 @@
 .rowSmall {
   flex-wrap: wrap;
   gap: var(--space-2);
-  padding: var(--space-2) var(--space-2-5);
+  padding: var(--space-2) var(--space-2);
 }
 
 .text {
@@ -75,27 +86,23 @@
 
 .title {
   overflow: hidden;
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-semibold);
-  color: var(--text-primary);
+  @include text-title-sm;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .sub {
   overflow: hidden;
-  font-size: var(--font-size-xs);
-  color: var(--text-secondary);
+  @include text-caption(secondary);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .pause {
+  @include text-note(secondary);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
   margin-bottom: var(--space-3);
-  font-size: var(--font-size-sm-minus);
-  color: var(--text-secondary);
 }

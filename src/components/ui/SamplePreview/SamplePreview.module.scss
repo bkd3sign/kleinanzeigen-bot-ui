@@ -1,0 +1,98 @@
+@use '../../../styles/mixins' as *;
+
+/* Box of a preview that is no panel: it frames the sample and carries the centred message */
+.host {
+  position: relative;
+  min-width: 0;
+}
+
+/* The sample body keeps the layout of the real body; only its look is taken away */
+.sample {
+  @include sample-faint;
+
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  gap: inherit;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* Loading: the body keeps its space, nothing of it shows */
+.hidden {
+  visibility: hidden;
+}
+
+/* The data just arrived */
+.reveal {
+  animation: sampleIn var(--duration-slower) var(--ease-out);
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+
+/* Centred over the whole card: the nearest positioned ancestor is the card */
+.message {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-3);
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.copy {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-0-5);
+  max-width: var(--size-300);
+  text-align: center;
+
+  /* Soft light area behind the text only: the sample fades out around it, no box or edge */
+  &::before {
+    content: '';
+    position: absolute;
+    inset: calc(var(--space-6) * -1) calc(var(--space-8) * -1);
+    z-index: var(--z-local-1);
+    background: radial-gradient(ellipse closest-side, color-mix(in srgb, var(--sample-surface, var(--bg-elevated)) 96%, transparent) 62%, transparent);
+    pointer-events: none;
+  }
+
+  > * {
+    position: relative;
+    z-index: var(--z-local-2);
+  }
+}
+
+.label {
+  font-size: var(--font-size-2xs);
+  font-weight: var(--font-semibold);
+  letter-spacing: var(--tracking-wide);
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.title {
+  @include text-caption(secondary);
+  font-weight: var(--font-semibold);
+  line-height: var(--leading-snug);
+}
+
+/* The data could not be read: the title says so in the warning tone */
+.failed {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--orange);
+}
+
+.text {
+  font-size: var(--font-size-xs);
+  line-height: var(--leading-snug);
+  color: var(--text-muted);
+}

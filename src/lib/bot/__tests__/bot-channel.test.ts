@@ -57,20 +57,28 @@ describe('channelUpdateState', () => {
   });
 });
 
-describe('installed channel file', () => {
+describe('installed channel setting', () => {
   let dir: string;
-  beforeEach(() => { dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bot-channel-')); });
-  afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const savedBotDir = process.env.BOT_DIR;
+  beforeEach(() => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bot-channel-'));
+    process.env.BOT_DIR = dir;
+  });
+  afterEach(() => {
+    if (savedBotDir === undefined) delete process.env.BOT_DIR;
+    else process.env.BOT_DIR = savedBotDir;
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
 
-  it('round-trips the channel', () => {
-    writeInstalledChannel(dir, 'preview');
+  it('round-trips the channel', async () => {
+    await writeInstalledChannel(dir, 'preview');
     expect(readInstalledChannel(dir)).toBe('preview');
   });
 
-  it('returns null when missing or not a known channel', () => {
+  it('returns null when nothing is stored or the stored value is not a known channel', () => {
     expect(readInstalledChannel(dir)).toBeNull();
-    fs.mkdirSync(path.join(dir, '.temp'), { recursive: true });
-    fs.writeFileSync(path.join(dir, '.temp', 'bot-channel.json'), '{"channel":"nightly"}');
+    fs.mkdirSync(path.join(dir, '.data'), { recursive: true });
+    fs.writeFileSync(path.join(dir, '.data', 'settings.json'), JSON.stringify({ version: 1, values: { 'bot.channel': 'nightly' }, revisions: {} }));
     expect(readInstalledChannel(dir)).toBeNull();
   });
 

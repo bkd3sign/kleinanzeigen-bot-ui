@@ -1,4 +1,4 @@
-// Offline drafts: written on the device while there is no network, uploaded later (Task 9).
+// Offline drafts: written on the device while there is no network, uploaded later.
 // The IndexedDB layout is shared with public/pwa/sw-main.js, which repeats the constants below.
 import type { DraftPriceType, OfflineDraftFields } from '@/lib/ads/offline-draft-fields';
 

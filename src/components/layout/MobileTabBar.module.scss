@@ -1,3 +1,5 @@
+@use '../../styles/mixins' as *;
+
 /* iOS tab bar: 49px row with a little room above and below + home indicator, opaque surface (no blur: content must
    not smear behind it), hairline top border */
 
@@ -9,9 +11,9 @@
     left: 0;
     right: 0;
     bottom: 0;
-    z-index: var(--z-tabbar);
+    z-index: var(--z-chrome);
     display: grid;
-    grid-template-columns: repeat(5, 1fr);
+    grid-template-columns: repeat(5, minmax(0, 1fr));
     height: var(--tabbar-height);
     padding: var(--space-1) max(var(--space-2), var(--safe-right)) calc(var(--space-1) + var(--safe-bottom)) max(var(--space-2), var(--safe-left));
     background: var(--bg-elevated);
@@ -30,7 +32,7 @@
   align-items: center;
   justify-content: center;
   gap: var(--space-0-5);
-  min-height: var(--space-11);
+  min-height: var(--hit-area);
   padding: 0;
   border: none;
   background: none;
@@ -68,6 +70,7 @@
 }
 
 .badge {
+  @include text-micro(null, bold);
   position: absolute;
   top: calc(-1 * var(--space-1));
   left: calc(100% - var(--space-2));
@@ -78,15 +81,12 @@
   border-radius: var(--radius-full);
   background: var(--red);
   color: var(--on-overlay);
-  font-size: var(--font-size-2xs);
-  font-weight: var(--font-bold);
   line-height: var(--leading-label);
   text-align: center;
 }
 
 .label {
-  font-size: var(--font-size-2xs);
-  font-weight: var(--font-medium);
+  @include text-micro(null, medium);
   letter-spacing: var(--tracking-small-px);
 }
 

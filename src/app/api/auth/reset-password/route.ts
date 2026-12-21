@@ -56,7 +56,7 @@ export async function POST(request: NextRequest) {
     writeUserConfig(getUserWorkspace(target.id), { login: { password } });
 
     // Invalidate all sessions and push devices (lost-phone protection)
-    revokeSessions(target, getUserWorkspace(target.id));
+    await revokeSessions(target, getUserWorkspace(target.id));
 
     // Remove reset token
     delete rec.reset_token_hash;

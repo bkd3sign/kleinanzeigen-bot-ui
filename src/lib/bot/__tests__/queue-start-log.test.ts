@@ -15,10 +15,10 @@ vi.mock('@/lib/bot/runner', () => ({
     if (env.failAll) job.retry_count = 1;
   }),
 }));
-vi.mock('@/lib/bot/hooks', () => ({ onJobStarting: vi.fn(), onJobCompleted: vi.fn() }));
+vi.mock('@/lib/bot/hooks', () => ({ onJobStarting: vi.fn(), runCompletionHooks: vi.fn() }));
 vi.mock('@/lib/bot/legacy/inactive-ids', () => ({ activateForLegacyBot: vi.fn(async () => {}), restoreLegacyFlips: vi.fn() }));
 vi.mock('@/lib/messaging/gateway', () => ({ stopForBot: vi.fn(async () => {}), restartAllBrowserless: vi.fn(async () => {}) }));
-vi.mock('@/lib/bot/browser-cleanup', () => ({ ensureProfileFreeForLaunch: vi.fn(async () => true), getProfileHolderPids: vi.fn(async () => []) }));
+vi.mock('@/lib/bot/browser-cleanup', () => ({ ensureProfileFreeForLaunch: vi.fn(async () => ({ free: true, holders: [] })) }));
 vi.mock('@/lib/yaml/config', () => ({ readMergedConfig: () => ({ browser: { mode: 'headless' } }) }));
 vi.mock('@/lib/vnc/lifecycle', () => ({ getVncSession: () => undefined, isVncWindowIdle: () => true, stopVncKiosk: vi.fn(async () => {}) }));
 vi.mock('@/lib/vnc/stack', () => ({ isVncStackAvailable: () => false }));

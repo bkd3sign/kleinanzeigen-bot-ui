@@ -119,11 +119,11 @@ export function TemplateList() {
 
       {templates.length === 0 ? (
         <EmptyState
-          icon={<UiIcon name="fileTextPath" size={48} strokeWidth={1.5} />}
+          icon={<UiIcon name="fileTextPath" size="4xl" strokeWidth={1.5} />}
           title="Keine Vorlagen vorhanden"
           message="Erstelle eine Vorlage, um Anzeigen schneller zu erstellen."
           action={
-            <Button variant="primary" onClick={() => router.push('/templates?new=1')}>
+            <Button variant="primary" href="/templates?new=1">
               Erste Vorlage erstellen
             </Button>
           }
@@ -171,12 +171,12 @@ function TemplateCard({
   const items: DropdownMenuItem[] = [
     {
       label: 'Bearbeiten',
-      icon: <UiIcon name="edit" size={14} />,
+      icon: <UiIcon name="edit" size="xs" />,
       onClick: () => onEdit(tpl),
     },
     {
       label: 'Löschen',
-      icon: <UiIcon name="trash" size={14} />,
+      icon: <UiIcon name="trash" size="xs" />,
       onClick: () => onDelete(tpl),
       danger: true,
       separator: true,
@@ -214,7 +214,7 @@ function TemplateCard({
             const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
             setMenuPos(menuPos ? null : { top: rect.bottom + 4, right: window.innerWidth - rect.right });
           }}
-        ><UiIcon name="more" size={14} /></Button>
+        ><UiIcon name="more" size="xs" /></Button>
         {menuPos && (
           <DropdownMenu items={items} pos={menuPos} anchorRef={menuBtnRef} onClose={() => setMenuPos(null)} />
         )}

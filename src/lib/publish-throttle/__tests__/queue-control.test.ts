@@ -34,7 +34,7 @@ const setLimit = (perWindow: number | null, scope: 'shared' | 'account') => {
   fs.writeFileSync(path.join(ws, 'config.yaml'), yaml.dump({ publish_limit: { enabled: true, per_window: perWindow, window_hours: 3, scope, resume_at_percent: 100 } }));
 };
 
-beforeEach(() => {
+beforeEach(async () => {
   vi.useFakeTimers();
   vi.setSystemTime(NOW);
   ws = fs.mkdtempSync(path.join(os.tmpdir(), 'control-'));
@@ -44,7 +44,7 @@ beforeEach(() => {
   delete (globalThis as { __publishThrottle?: unknown }).__publishThrottle;
   h.users = { u1: ws, u2: other };
 });
-afterEach(() => {
+afterEach(async () => {
   clearTimeout((globalThis as { __publishThrottle?: { timer?: NodeJS.Timeout } }).__publishThrottle?.timer);
   vi.useRealTimers();
   delete process.env.BOT_DIR;
@@ -53,83 +53,83 @@ afterEach(() => {
 });
 
 describe('resumeAccount', () => {
-  it.each(['captcha', 'cancelled', 'failed'] as const)('lifts a %s stop and resets the failure counter', (reason) => {
+  it.each(['captcha', 'cancelled', 'failed'] as const)('lifts a %s stop and resets the failure counter', async (reason) => {
     setLimit(null, 'account');
-    writeQueue(ws, { entries: [entry('ads/a.yaml')], reserved: [], stop: stop(reason), failures: 2 });
-    resumeAccount(ws);
+    await writeQueue(ws, { entries: [entry('ads/a.yaml')], reserved: [], stop: stop(reason), failures: 2 });
+    await resumeAccount(ws);
     expect(readQueue(ws).stop).toBeUndefined();
     expect(readQueue(ws).failures).toBeUndefined();
   });
 
-  it('never lifts a quota stop', () => {
+  it('never lifts a quota stop', async () => {
     setLimit(null, 'account');
-    writeQueue(ws, { entries: [entry('ads/a.yaml')], reserved: [], stop: stop('quota') });
-    resumeAccount(ws);
+    await writeQueue(ws, { entries: [entry('ads/a.yaml')], reserved: [], stop: stop('quota') });
+    await resumeAccount(ws);
     expect(readQueue(ws).stop?.reason).toBe('quota');
   });
 
-  it('clears only its own captcha stop and hold; other accounts keep theirs', () => {
+  it('clears only its own captcha stop and hold; other accounts keep theirs', async () => {
     setLimit(null, 'shared');
-    writeQueue(ws, { entries: [entry('ads/a.yaml')], reserved: [], captchaHold: HOLD });
-    writeQueue(other, { entries: [entry('ads/b.yaml')], reserved: [], stop: stop('captcha') });
-    resumeAccount(ws);
+    await writeQueue(ws, { entries: [entry('ads/a.yaml')], reserved: [], captchaHold: HOLD });
+    await writeQueue(other, { entries: [entry('ads/b.yaml')], reserved: [], stop: stop('captcha') });
+    await resumeAccount(ws);
     expect(readQueue(ws).captchaHold).toBeUndefined();
     expect(readQueue(other).stop?.reason).toBe('captcha');
 
-    writeQueue(ws, { entries: [entry('ads/a.yaml')], reserved: [], stop: stop('captcha') });
-    writeQueue(other, { entries: [entry('ads/b.yaml')], reserved: [], stop: stop('failed'), captchaHold: HOLD });
-    resumeAccount(ws);
+    await writeQueue(ws, { entries: [entry('ads/a.yaml')], reserved: [], stop: stop('captcha') });
+    await writeQueue(other, { entries: [entry('ads/b.yaml')], reserved: [], stop: stop('failed'), captchaHold: HOLD });
+    await resumeAccount(ws);
     expect(readQueue(other).stop?.reason).toBe('failed');
     expect(readQueue(other).captchaHold).toBeDefined();
   });
 
-  it('leaves other accounts alone in account scope', () => {
+  it('leaves other accounts alone in account scope', async () => {
     setLimit(null, 'account');
-    writeQueue(ws, { entries: [entry('ads/a.yaml')], reserved: [], stop: stop('captcha') });
-    writeQueue(other, { entries: [entry('ads/b.yaml')], reserved: [], stop: stop('captcha') });
-    resumeAccount(ws);
+    await writeQueue(ws, { entries: [entry('ads/a.yaml')], reserved: [], stop: stop('captcha') });
+    await writeQueue(other, { entries: [entry('ads/b.yaml')], reserved: [], stop: stop('captcha') });
+    await resumeAccount(ws);
     expect(readQueue(other).stop?.reason).toBe('captcha');
   });
 });
 
 describe('pauseAllQueues', () => {
-  it('sets the admin pause on every account, keeps an existing stop as it is and leaves the user\'s resume without effect on it', () => {
-    writeQueue(ws, { entries: [entry('ads/a.yaml')], reserved: [], stop: stop('captcha') });
-    writeQueue(other, { entries: [entry('ads/b.yaml')], reserved: [] });
-    expect(pauseAllQueues()).toBe(2);
+  it('sets the admin pause on every account, keeps an existing stop as it is and leaves the user\'s resume without effect on it', async () => {
+    await writeQueue(ws, { entries: [entry('ads/a.yaml')], reserved: [], stop: stop('captcha') });
+    await writeQueue(other, { entries: [entry('ads/b.yaml')], reserved: [] });
+    expect(await pauseAllQueues()).toBe(2);
     expect(readQueue(ws).stop?.reason).toBe('captcha');
     expect(readQueue(other).stop).toBeUndefined();
     expect(readQueue(ws).adminPaused).toBeDefined();
     expect(readQueue(other).adminPaused).toBeDefined();
-    resumeAccount(ws);
-    resumeAccount(other);
+    await resumeAccount(ws);
+    await resumeAccount(other);
     expect(readQueue(ws).stop).toBeUndefined();
     expect(readQueue(ws).adminPaused).toBeDefined();
     expect(readQueue(other).adminPaused).toBeDefined();
   });
 
-  it('also marks accounts with nothing queued, so their next publish waits', () => {
-    expect(pauseAllQueues()).toBe(2);
+  it('also marks accounts with nothing queued, so their next publish waits', async () => {
+    expect(await pauseAllQueues()).toBe(2);
     expect(readQueue(other).adminPaused).toBeDefined();
     expect(readQueue(other).stop).toBeUndefined();
   });
 
-  it('previews the account as admin-paused and held', () => {
-    writeQueue(other, { entries: [entry('ads/b.yaml')], reserved: [] });
-    pauseAllQueues();
+  it('previews the account as admin-paused and held', async () => {
+    await writeQueue(other, { entries: [entry('ads/b.yaml')], reserved: [] });
+    await pauseAllQueues();
     expect(previewQueue(other)).toMatchObject({ waiting: 1, waitReason: 'cancelled', adminPaused: expect.any(Object) });
   });
 });
 
 describe('previewQueue', () => {
-  it('is empty for an account without a queue', () => {
+  it('is empty for an account without a queue', async () => {
     expect(previewQueue(ws)).toEqual({ waiting: 0, entries: [] });
   });
 
-  it('shows the planned start of the next batch without starting anything', () => {
+  it('shows the planned start of the next batch without starting anything', async () => {
     setLimit(5, 'account');
-    recordPublished({ at: '2026-12-13T11:00:00.000Z', workspace: ws, count: 5 });
-    writeQueue(ws, { entries: [entry('ads/a.yaml'), entry('ads/b.yaml', '2026-12-13T09:30:00.000Z')], reserved: [] });
+    await recordPublished({ at: '2026-12-13T11:00:00.000Z', workspace: ws, count: 5 });
+    await writeQueue(ws, { entries: [entry('ads/a.yaml'), entry('ads/b.yaml', '2026-12-13T09:30:00.000Z')], reserved: [] });
     const preview = previewQueue(ws);
     expect(preview).toMatchObject({ waiting: 2, nextStartAt: '2026-12-13T14:00:00.000Z', waitReason: 'limit' });
     expect(preview.entries.map((e) => e.file)).toEqual(['ads/a.yaml', 'ads/b.yaml']);
@@ -138,15 +138,15 @@ describe('previewQueue', () => {
     expect(readQueue(ws).entries).toHaveLength(2);
   });
 
-  it('reports a stop and its wait reason', () => {
+  it('reports a stop and its wait reason', async () => {
     setLimit(null, 'account');
-    writeQueue(ws, { entries: [entry('ads/a.yaml')], reserved: [], stop: stop('cancelled') });
+    await writeQueue(ws, { entries: [entry('ads/a.yaml')], reserved: [], stop: stop('cancelled') });
     expect(previewQueue(ws)).toMatchObject({ waiting: 1, waitReason: 'cancelled', stop: { reason: 'cancelled' } });
   });
 
-  it('lists entries released now without a start time', () => {
+  it('lists entries released now without a start time', async () => {
     setLimit(null, 'account');
-    writeQueue(ws, { entries: [entry('ads/a.yaml')], reserved: [] });
+    await writeQueue(ws, { entries: [entry('ads/a.yaml')], reserved: [] });
     const preview = previewQueue(ws);
     expect(preview.waitReason).toBeUndefined();
     expect(preview.entries).toEqual([{ file: 'ads/a.yaml' }]);
@@ -159,17 +159,17 @@ describe('previewQueue', () => {
       };
     };
 
-    it('shows the end of a failure pause as the next start', () => {
+    it('shows the end of a failure pause as the next start', async () => {
       setLimit(null, 'account');
-      writeQueue(ws, { entries: [entry('ads/a.yaml')], reserved: [] });
+      await writeQueue(ws, { entries: [entry('ads/a.yaml')], reserved: [] });
       pauseUntil(ws, NOW.getTime() + 5 * 60_000);
       expect(previewQueue(ws)).toMatchObject({ waitReason: 'failed', nextStartAt: '2026-12-13T12:05:00.000Z' });
     });
 
-    it('lets a shared captcha of another account win over the pause: held, no start time', () => {
+    it('lets a shared captcha of another account win over the pause: held, no start time', async () => {
       setLimit(null, 'shared');
-      writeQueue(ws, { entries: [entry('ads/a.yaml')], reserved: [] });
-      writeQueue(ws, { entries: [entry('ads/a.yaml')], reserved: [], captchaHold: HOLD });
+      await writeQueue(ws, { entries: [entry('ads/a.yaml')], reserved: [] });
+      await writeQueue(ws, { entries: [entry('ads/a.yaml')], reserved: [], captchaHold: HOLD });
       pauseUntil(ws, NOW.getTime() + 5 * 60_000);
       const preview = previewQueue(ws);
       expect(preview.waitReason).toBe('captcha');
@@ -180,12 +180,12 @@ describe('previewQueue', () => {
 });
 
 describe('the captcha hold in shared scope', () => {
-  it('a resume starts only the resumed account; the account that hit the captcha stays held', () => {
+  it('a resume starts only the resumed account; the account that hit the captcha stays held', async () => {
     setLimit(null, 'shared');
-    writeQueue(ws, { entries: [entry('ads/a.yaml')], reserved: [], captchaHold: HOLD });
-    writeQueue(other, { entries: [entry('ads/b.yaml')], reserved: [], stop: stop('captcha') });
+    await writeQueue(ws, { entries: [entry('ads/a.yaml')], reserved: [], captchaHold: HOLD });
+    await writeQueue(other, { entries: [entry('ads/b.yaml')], reserved: [], stop: stop('captcha') });
     expect(previewQueue(ws)).toMatchObject({ waitReason: 'captcha', stop: { reason: 'captcha' } });
-    resumeAccount(ws);
+    await resumeAccount(ws);
     const a = previewQueue(ws);
     expect(a.waitReason).toBeUndefined();
     expect(a.stop).toBeUndefined();
@@ -194,41 +194,41 @@ describe('the captcha hold in shared scope', () => {
     expect(b.stop?.reason).toBe('captcha');
   });
 
-  it('resuming the account that hit the captcha does not release the stamped accounts', () => {
+  it('resuming the account that hit the captcha does not release the stamped accounts', async () => {
     setLimit(null, 'shared');
-    writeQueue(ws, { entries: [entry('ads/a.yaml')], reserved: [], captchaHold: HOLD });
-    writeQueue(other, { entries: [entry('ads/b.yaml')], reserved: [], stop: stop('captcha') });
-    resumeAccount(other);
+    await writeQueue(ws, { entries: [entry('ads/a.yaml')], reserved: [], captchaHold: HOLD });
+    await writeQueue(other, { entries: [entry('ads/b.yaml')], reserved: [], stop: stop('captcha') });
+    await resumeAccount(other);
     expect(previewQueue(other).waitReason).toBeUndefined();
     expect(previewQueue(ws).waitReason).toBe('captcha');
   });
 
-  it('an account with a stamp shows a captcha stop in its preview', () => {
+  it('an account with a stamp shows a captcha stop in its preview', async () => {
     setLimit(null, 'shared');
-    writeQueue(ws, { entries: [], reserved: [], captchaHold: HOLD });
+    await writeQueue(ws, { entries: [], reserved: [], captchaHold: HOLD });
     expect(previewQueue(ws).stop).toEqual({ reason: 'captcha', since: HOLD.since });
   });
 
-  it('a stamp does not hold in account scope', () => {
+  it('a stamp does not hold in account scope', async () => {
     setLimit(null, 'account');
-    writeQueue(ws, { entries: [entry('ads/a.yaml')], reserved: [], captchaHold: HOLD });
+    await writeQueue(ws, { entries: [entry('ads/a.yaml')], reserved: [], captchaHold: HOLD });
     expect(previewQueue(ws).waitReason).toBeUndefined();
   });
 
-  it('admin resume lifts the captcha stop and hold of every account', () => {
+  it('admin resume lifts the captcha stop and hold of every account', async () => {
     setLimit(null, 'shared');
-    writeQueue(ws, { entries: [entry('ads/a.yaml')], reserved: [], captchaHold: HOLD });
-    writeQueue(other, { entries: [entry('ads/b.yaml')], reserved: [], stop: stop('captcha') });
-    resumeAccountAsAdmin(ws);
+    await writeQueue(ws, { entries: [entry('ads/a.yaml')], reserved: [], captchaHold: HOLD });
+    await writeQueue(other, { entries: [entry('ads/b.yaml')], reserved: [], stop: stop('captcha') });
+    await resumeAccountAsAdmin(ws);
     expect(readQueue(other).stop).toBeUndefined();
     expect(readQueue(ws).captchaHold).toBeUndefined();
   });
 
-  it('admin resume-all lifts every captcha stop and hold', () => {
+  it('admin resume-all lifts every captcha stop and hold', async () => {
     setLimit(null, 'shared');
-    writeQueue(ws, { entries: [entry('ads/a.yaml')], reserved: [], captchaHold: HOLD });
-    writeQueue(other, { entries: [entry('ads/b.yaml')], reserved: [], stop: stop('captcha') });
-    liftAllCaptchaStops();
+    await writeQueue(ws, { entries: [entry('ads/a.yaml')], reserved: [], captchaHold: HOLD });
+    await writeQueue(other, { entries: [entry('ads/b.yaml')], reserved: [], stop: stop('captcha') });
+    await liftAllCaptchaStops();
     expect(readQueue(other).stop).toBeUndefined();
     expect(readQueue(ws).captchaHold).toBeUndefined();
   });

@@ -26,11 +26,11 @@
   gap: var(--space-4);
   width: max-content;
   max-width: 100%;
-  padding: var(--dock-pad-y) var(--space-1-5) var(--dock-pad-y) var(--space-4);
+  padding: var(--dock-pad-y) var(--space-2) var(--dock-pad-y) var(--space-4);
   background: var(--dock-dark-bg);
   backdrop-filter: blur(var(--blur-lg));
   -webkit-backdrop-filter: blur(var(--blur-lg));
-  border: 1px solid var(--dock-dark-border);
+  border: var(--border-width) solid var(--dock-dark-border);
   border-radius: var(--radius-full);
   box-shadow: var(--dock-dark-shadow);
   color: var(--dock-dark-text);
@@ -77,7 +77,7 @@
 .divider {
   flex-shrink: 0;
   width: var(--space-px);
-  height: var(--space-4-5);
+  height: var(--space-4);
   background: var(--dock-dark-divider);
 }
 
@@ -103,7 +103,7 @@
   .dock {
     width: 100%;
     gap: var(--space-2);
-    padding: var(--dock-pad-y) var(--dock-pad-y) var(--dock-pad-y) var(--space-3-5);
+    padding: var(--dock-pad-y) var(--dock-pad-y) var(--dock-pad-y) var(--space-3);
   }
 
   .status {

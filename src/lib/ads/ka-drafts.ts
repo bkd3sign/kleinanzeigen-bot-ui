@@ -1,67 +1,36 @@
-import fs from 'fs';
-import path from 'path';
 import type { KaDraftMark } from '@/types/ad';
 import { toNFC } from '@/lib/images/normalize';
-import { writePrivateFileSync } from '@/lib/security/private-file';
+import { dataset } from '@/lib/store/dataset';
 import { BOT_LINE_START, BOT_NAME } from '@/lib/bot/batch-result';
 
 // Ads the bot saved as drafts on Kleinanzeigen. The bot never writes the ad file for a draft and cannot delete drafts, so the GUI keeps
 // this note per workspace: it warns before a second run (which would create a duplicate draft) and tells the user to delete the draft
 // once the ad is published.
-const SIDECAR = path.join('.temp', 'ka-drafts.json');
 
-const sidecarPath = (workspace: string): string => path.join(workspace, SIDECAR);
-
-const isMark = (value: unknown): value is KaDraftMark => {
-  if (typeof value !== 'object' || value === null) return false;
-  const mark = value as Record<string, unknown>;
-  return typeof mark.saved_at === 'string' && typeof mark.title === 'string'
-    && (mark.uncertain === undefined || typeof mark.uncertain === 'boolean');
-};
-
-/** The draft marks of a workspace by NFC workspace-relative ad file; empty when the note is missing or unreadable. */
+/** The draft marks of a workspace by NFC workspace-relative ad file; empty when nothing is stored. */
 export function readKaDrafts(workspace: string): Record<string, KaDraftMark> {
-  let raw: string;
-  try {
-    raw = fs.readFileSync(sidecarPath(workspace), 'utf-8');
-  } catch {
-    return {};
-  }
-  try {
-    const parsed: unknown = JSON.parse(raw);
-    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return {};
-    const out: Record<string, KaDraftMark> = {};
-    for (const [file, mark] of Object.entries(parsed)) if (isMark(mark)) out[toNFC(file)] = mark;
-    return out;
-  } catch {
-    return {};
-  }
-}
-
-function write(workspace: string, marks: Record<string, KaDraftMark>): void {
-  fs.mkdirSync(path.dirname(sidecarPath(workspace)), { recursive: true });
-  writePrivateFileSync(sidecarPath(workspace), JSON.stringify(marks, null, 2));
+  return { ...dataset<Record<string, KaDraftMark>>('ka-drafts', workspace).read() };
 }
 
 /** Add or replace marks (keys are workspace-relative ad files). */
-export function markKaDrafts(workspace: string, marks: Record<string, KaDraftMark>): void {
+export async function markKaDrafts(workspace: string, marks: Record<string, KaDraftMark>): Promise<void> {
   if (Object.keys(marks).length === 0) return;
-  const next = readKaDrafts(workspace);
-  for (const [file, mark] of Object.entries(marks)) next[toNFC(file)] = mark;
-  write(workspace, next);
+  await dataset<Record<string, KaDraftMark>>('ka-drafts', workspace).update((cur) => {
+    const next = { ...cur };
+    for (const [file, mark] of Object.entries(marks)) next[toNFC(file)] = mark;
+    return next;
+  });
 }
 
 /** Remove the marks of these ad files; the note is only rewritten when something was removed. */
-export function clearKaDrafts(workspace: string, files: string[]): void {
+export async function clearKaDrafts(workspace: string, files: string[]): Promise<void> {
   const current = readKaDrafts(workspace);
-  let changed = false;
-  for (const file of files) {
-    if (toNFC(file) in current) {
-      delete current[toNFC(file)];
-      changed = true;
-    }
-  }
-  if (changed) write(workspace, current);
+  if (!files.some((file) => toNFC(file) in current)) return;
+  await dataset<Record<string, KaDraftMark>>('ka-drafts', workspace).update((cur) => {
+    const next = { ...cur };
+    for (const file of files) delete next[toNFC(file)];
+    return next;
+  });
 }
 
 // Console lines name the ad as [title], the log file as 'title'; German and English wording are read.

@@ -6,7 +6,7 @@ import { useAiAvailable } from '@/hooks/useAiAvailable';
 import { useAuth } from '@/hooks/useAuth';
 import { aiKeyHint } from '@/lib/ai/key-hint';
 import { aprDefaultsError } from '@/lib/ads/apr-defaults';
-import { Badge, Input, Textarea, Select, Toggle, Button, UiIcon, Notice, PageContainer, PageLoader, Section, SectionToolbar, PageHeader, ActionDock, DockLabel, useToast } from '@/components/ui';
+import { Badge, FieldLabel, Input, Textarea, Select, Toggle, Button, UiIcon, Notice, PageContainer, PageLoader, Section, SectionToolbar, PageHeader, ActionDock, DockLabel, useToast } from '@/components/ui';
 import { AdMenuIcon, AD_MENU_ICONS } from '@/components/ads/adMenuIcons';
 import { useOpenSections } from '@/hooks/useOpenSections';
 import { InfoTip } from '@/components/ads/AdForm/InfoTip';
@@ -18,6 +18,7 @@ import type { ResponderProtection } from '@/types/message';
 import { NotificationsSection } from '@/components/settings/NotificationsSection';
 import { DeviceAppSection } from '@/components/settings/DeviceAppSection';
 import { DangerZoneSection } from '@/components/account/DangerZoneSection';
+import { StorageSection } from '@/components/settings/StorageSection';
 import styles from '@/styles/settingsForm.module.scss';
 import rows from '@/styles/fieldRows.module.scss';
 
@@ -60,7 +61,7 @@ const SHIPPING_TYPE_OPTIONS = [
   { value: 'NOT_APPLICABLE', label: 'Nicht zutreffend' },
 ];
 
-const ACCOUNT_SECTIONS = ['login', 'contact', 'prefix', 'apr', 'ai-msg', 'notifications', 'device'] as const;
+const ACCOUNT_SECTIONS = ['login', 'contact', 'prefix', 'apr', 'ai-msg', 'notifications', 'device', 'storage'] as const;
 
 const AI_MSG_MODE_LABELS: Record<string, string> = {
   off: 'Aus',
@@ -266,7 +267,7 @@ export default function AccountPage() {
           </div>
         </Section>
 
-        <Section icon="contact" title="Kontaktdaten" desc="Standard-Kontaktdaten für alle Anzeigen." meta={contactName || contactZip || undefined} open={sections.isOpen('contact')} onToggle={() => sections.toggle('contact')}>
+        <Section icon="contact" title="Kontaktdaten" desc="Standard-Kontaktdaten für alle Anzeigen." meta={contactName || 'Fehlt'} open={sections.isOpen('contact')} onToggle={() => sections.toggle('contact')}>
           <div className={rows.pair}>
             <Input label={<>Name <InfoTip text="Anzeigename für alle Anzeigen" /></>} value={contactName} onChange={(e) => setContactName(e.target.value)} />
             <Input label={<>Telefon <InfoTip text="Wird in Anzeigen angezeigt (optional)" /></>} value={contactPhone} onChange={(e) => setContactPhone(e.target.value)} />
@@ -295,7 +296,7 @@ export default function AccountPage() {
           <Textarea label={<>Beschreibungs-Suffix <InfoTip text="Text, der nach jeder Anzeigenbeschreibung eingefügt wird" /></>} value={descSuffix} onChange={(e) => setDescSuffix(e.target.value)} rows={3} />
         </Section>
 
-        <Section icon="refresh" title="Republication & Preisreduktion" desc="Intervall für Neueinstellungen und automatische Preissenkung." trailExtra={<Badge variant={aprEnabled ? 'success' : 'muted'}>{aprEnabled ? 'Aktiv' : 'Aus'}</Badge>} open={sections.isOpen('apr')} onToggle={() => sections.toggle('apr')}>
+        <Section icon="refresh" title="Republication & Preisreduktion" desc="Intervall für Neueinstellungen und automatische Preissenkung." meta={aprEnabled ? 'Aktiv' : 'Inaktiv'} open={sections.isOpen('apr')} onToggle={() => sections.toggle('apr')}>
           <Input label={<>Republication-Intervall (Tage) <InfoTip text="Anzeige wird neu eingestellt, wenn mehr als N volle Tage seit dem letzten Publish vergangen sind. Beispiel: Bei 7 wird frühestens nach 8 Kalendertagen repostet, weil der Bot auf ganze Tage abrundet und auf strikt-größer prüft." /></>} type="number" min="1" value={republication} onChange={(e) => setRepublication(e.target.value)} placeholder="z.B. 7" />
           <Toggle label={<>Preisreduktion aktiviert <InfoTip text="Senkt den Preis automatisch bei jedem Repost. Der erste Repost ändert den Preis nie — die Reduktion beginnt erst ab dem zweiten Repost." /></>} checked={aprEnabled} onChange={setAprEnabled} />
           {aprEnabled && (
@@ -331,9 +332,9 @@ export default function AccountPage() {
 
         <Section icon="chat" title="KI-Nachrichten" desc="Automatische Antworten auf Kleinanzeigen-Nachrichten — per LLM oder als feste Abwesenheitsnotiz." meta={AI_MSG_MODE_LABELS[aiMsgMode]} open={sections.isOpen('ai-msg')} onToggle={() => sections.toggle('ai-msg')}>
           {!isAiAvailable && (
-            <div className={styles.infoBox}>
+            <Notice silent bordered compact tone="info" className={styles.noticeGap}>
               KI-Antworten (Review/Auto) benötigen einen OpenRouter API-Key. {aiKeyHint(user?.role === 'admin')} Die Abwesenheitsnotiz funktioniert auch ohne Key.
-            </div>
+            </Notice>
           )}
           <Select
             label={<>Modus <InfoTip text={"Aus — Keine automatischen Antworten.\n\nAbwesenheit — Feste Notiz an jeden Käufer, ganz ohne KI.\n\nReview — Die KI schlägt Antworten vor, du bestätigst jede.\n\nAuto — Die KI antwortet sofort und automatisch."} /></>}
@@ -356,21 +357,22 @@ export default function AccountPage() {
             <>
               {/* Availability schedule builder */}
               <div>
-                <label className="formLabel">Verfügbarkeitszeiten <InfoTip text="Wann bist du für Abholung erreichbar? Die KI nennt diese Zeiten bei Terminanfragen." /></label>
+                <FieldLabel>Verfügbarkeitszeiten <InfoTip text="Wann bist du für Abholung erreichbar? Die KI nennt diese Zeiten bei Terminanfragen." /></FieldLabel>
                 {aiMsgAvailability.length > 0 && (
                   <div className={styles.availabilityHeader}>
-                    <span className="formLabel">Tage</span>
-                    <span className="formLabel">Von</span>
-                    <span className="formLabel">Bis</span>
+                    <FieldLabel as="span">Tage</FieldLabel>
+                    <FieldLabel as="span">Von</FieldLabel>
+                    <FieldLabel as="span">Bis</FieldLabel>
                     <span />
                   </div>
                 )}
                 {aiMsgAvailability.map((slot, i) => (
                   <div key={i} className={styles.availabilityRow}>
                     <div className={styles.availabilityField}>
-                      <span className={`formLabel ${styles.availabilityFieldLabel}`}>Tage</span>
+                      <div className={styles.availabilityFieldLabel}><FieldLabel as="span">Tage</FieldLabel></div>
                       <Select
                         aria-label="Tage"
+                        flush
                         options={[
                           { value: 'Werktags', label: 'Werktags (Mo–Fr)' },
                           { value: 'Wochenende', label: 'Wochenende (Sa–So)' },
@@ -388,14 +390,14 @@ export default function AccountPage() {
                       />
                     </div>
                     <div className={styles.availabilityField}>
-                      <span className={`formLabel ${styles.availabilityFieldLabel}`}>Von</span>
-                      <Input aria-label="Von" type="time" value={slot.from} onChange={(e) => updateAvailability(i, 'from', e.target.value)} />
+                      <div className={styles.availabilityFieldLabel}><FieldLabel as="span">Von</FieldLabel></div>
+                      <Input aria-label="Von" type="time" flush value={slot.from} onChange={(e) => updateAvailability(i, 'from', e.target.value)} />
                     </div>
                     <div className={styles.availabilityField}>
-                      <span className={`formLabel ${styles.availabilityFieldLabel}`}>Bis</span>
-                      <Input aria-label="Bis" type="time" value={slot.to} min={slot.from} onChange={(e) => updateAvailability(i, 'to', e.target.value)} />
+                      <div className={styles.availabilityFieldLabel}><FieldLabel as="span">Bis</FieldLabel></div>
+                      <Input aria-label="Bis" type="time" flush value={slot.to} min={slot.from} onChange={(e) => updateAvailability(i, 'to', e.target.value)} />
                     </div>
-                    <Button variant="ghost" size="iconSm" onClick={() => removeAvailability(i)} title="Entfernen" aria-label="Entfernen" className={styles.availabilityRemove}><UiIcon name="close" size={16} /></Button>
+                    <Button variant="danger" size="icon" onClick={() => removeAvailability(i)} title="Entfernen" aria-label="Entfernen" className={styles.availabilityRemove}><UiIcon name="close" size="sm" /></Button>
                   </div>
                 ))}
                 <Button variant="outline" size="sm" onClick={addAvailability}>+ Zeitfenster hinzufügen</Button>
@@ -440,6 +442,7 @@ export default function AccountPage() {
         {/* Saved at once per device; not part of „Profil speichern“. */}
         <NotificationsSection open={sections.isOpen('notifications')} onToggle={() => sections.toggle('notifications')} />
         <DeviceAppSection open={sections.isOpen('device')} onToggle={() => sections.toggle('device')} />
+        <StorageSection open={sections.isOpen('storage')} onToggle={() => sections.toggle('storage')} />
         <DangerZoneSection open={sections.isOpen('danger')} onToggle={() => sections.toggle('danger')} />
       </div>
 

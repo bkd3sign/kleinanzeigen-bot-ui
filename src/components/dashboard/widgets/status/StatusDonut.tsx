@@ -2,8 +2,10 @@
 
 import { memo, useMemo } from 'react';
 import type { BadgeVariant } from '@/components/ui';
-import { ChartLegend, FieldHint, Panel } from '@/components/ui';
-import { formatPercent1, statusBuckets, statusFilterKey, useAdStats, useSegmentPeek, type AdListItem, type AdStatusLabel, type WidgetSize } from '../sdk';
+import { ChartLegend, Panel } from '@/components/ui';
+import { formatPercent1, statusBuckets, statusFilterKey, useData, useSegmentPeek, type AdListItem, type CurrentStats, type AdStatusLabel, type WidgetSize } from '../sdk';
+import { useSampleOf } from '../sample/ads';
+import { SAMPLE } from './sample';
 import styles from './StatusDonut.module.scss';
 
 interface StatusDonutProps {
@@ -30,20 +32,16 @@ const TONE: Record<BadgeVariant, string> = {
 };
 
 /** Ads by status (each ad counted once, in the order of the status badge) as a donut with a legend. */
-export const StatusDonut = memo(function StatusDonut({ ads, size }: StatusDonutProps) {
-  const { data: statsData } = useAdStats();
+export const StatusDonut = memo(function StatusDonut({ ads: storedAds, size }: StatusDonutProps) {
+  const { data: storedStats } = useData<CurrentStats>('ad-stats', 'current');
+  // Without any ad the ring draws the sample account
+  const { data: sample, panel } = useSampleOf(SAMPLE, storedAds, []);
+  const ads = sample?.ads ?? storedAds;
+  const statsData = sample?.stats ?? storedStats;
   const buckets = useMemo(() => statusBuckets(ads, statsData), [ads, statsData]);
   const compact = size === 's';
   // The compact ring shows one state at a time in its middle: while hovered or focused, else the tapped one
   const { ref: donutRef, shownKey, segmentProps } = useSegmentPeek<AdStatusLabel>();
-
-  if (buckets.length === 0) {
-    return (
-      <Panel title="Status" desc="Verteilung nach Zustand">
-        <FieldHint>Noch keine Anzeigen.</FieldHint>
-      </Panel>
-    );
-  }
 
   const total = ads.length;
   const share = (count: number) => formatPercent1((count / total) * 100);
@@ -54,7 +52,7 @@ export const StatusDonut = memo(function StatusDonut({ ads, size }: StatusDonutP
   let offset = 0;
 
   return (
-    <Panel title="Status" desc="Verteilung nach Zustand">
+    <Panel title="Status" desc="Verteilung nach Zustand" sample={panel}>
       <div className={`${styles.body} ${size === 'm' ? styles.bodyLeft : ''}`}>
         {/* From M on the ring leads at its large size; the legend beside it stays secondary */}
         <div ref={donutRef} className={`${styles.donut} ${compact ? '' : styles.donutLarge}`} data-ring={compact ? 'small' : 'large'}>

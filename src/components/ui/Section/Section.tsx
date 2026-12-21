@@ -43,6 +43,8 @@ interface SectionProps {
   compact?: boolean;
   /** Red card for destructive actions (the icon tile switches to the danger tone). */
   danger?: boolean;
+  /** `choice`: header spacing of a ChoiceItem row (dialogs with option lists); default: the card spacing. */
+  size?: 'default' | 'choice';
   children?: ReactNode;
 }
 
@@ -63,15 +65,16 @@ export function Section({
   nested = false,
   compact = false,
   danger = false,
+  size = 'default',
   children,
 }: SectionProps) {
   const [innerCollapsed, setCollapsed] = useState(defaultCollapsed);
   const collapsed = open === undefined ? innerCollapsed : !open;
   const bodyId = useId();
+  const titleId = useId();
   const control = useContext(SectionsControlContext);
   const framed = compact || nested;
   const command = framed ? null : control?.command;
-
   useEffect(() => {
     if (command) setCollapsed(!command.open);
   }, [command]);
@@ -86,6 +89,7 @@ export function Section({
     nested && styles.sectionNested,
     compact && styles.sectionCompact,
     danger && styles.sectionDanger,
+    size === 'choice' && styles.sectionChoice,
   ].filter(Boolean).join(' ');
 
   return (
@@ -95,6 +99,7 @@ export function Section({
         className={styles.sectionHeader}
         aria-expanded={!collapsed}
         aria-controls={isForm ? bodyId : undefined}
+        aria-labelledby={isForm ? undefined : titleId}
         onClick={() => (onToggle ? onToggle() : setCollapsed(!collapsed))}
       >
         <div className={styles.sectionLead}>
@@ -109,7 +114,7 @@ export function Section({
                 <span className={styles.sectionTitle}>{title}</span>
               </div>
             ) : (
-              <span className={styles.sectionTitle}>{title}</span>
+              <span id={titleId} className={styles.sectionTitle}>{title}</span>
             )}
             {desc && <span className={styles.sectionDesc}>{desc}</span>}
           </div>

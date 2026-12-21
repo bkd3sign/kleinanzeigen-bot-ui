@@ -8,6 +8,7 @@ import { resolveDownloadDir, archiveInactiveAdFolders, mergeDraftPairs } from '@
 import { toNFC } from '@/lib/images/normalize';
 import { getTemplatesDir } from '@/lib/yaml/templates';
 import { loadCatAttrsData, translateAttrValues } from '@/lib/ads/normalize-attributes';
+import { completeAdCategory } from '@/lib/ads/category-completion';
 import { buildAdList } from '@/lib/ads/ad-list';
 import { markQueued } from '@/lib/publish-throttle/mark-queued';
 import { copyAppDraftImages, findAppDraft, retireAppDraft } from '@/lib/ads/app-drafts';
@@ -28,9 +29,9 @@ export async function GET(request: NextRequest) {
     const ws = user.workspace;
     if (!backfilledWorkspaces.has(ws)) {
       backfilledWorkspaces.add(ws);
-      archiveInactiveAdFolders(ws);
+      await archiveInactiveAdFolders(ws);
     }
-    mergeDraftPairs(ws);
+    await mergeDraftPairs(ws);
     const { ads, legacyNotes } = buildAdList(ws, { migrate: true });
     markQueued(ws, ads);
     const items = ads.map((a) => a.item);
@@ -145,6 +146,7 @@ export async function POST(request: NextRequest) {
       data.republication_interval = ad.republication_interval;
     }
 
+    completeAdCategory(data, loadCatAttrsData());
     fitAdToCategory(data, loadCatAttrsData());
     await writeAd(filePath, data);
 

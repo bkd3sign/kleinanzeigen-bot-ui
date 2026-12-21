@@ -14,7 +14,7 @@ const QUOTA = firstLook({
     s: 'Die freien Anzeigen groß, darunter ein Balken mit den Anteilen der Bereiche; der Hinweis im ⓘ.',
     m: 'Dazu die übrigen Kontingente als schmale Balken.',
   },
-  needs: ['quota'],
+  data: ['quota/current'],
 });
 
 /** The looks of this family in board order, its first look first. */

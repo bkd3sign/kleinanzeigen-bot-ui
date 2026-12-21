@@ -1,20 +1,18 @@
+@use '../../../styles/mixins' as *;
+
 .wrap {
   display: flex;
   align-items: center;
-  gap: var(--space-2-5);
+  gap: var(--space-2);
   min-width: 0;
   height: var(--toolbar-height);
-  padding: 0 var(--space-1-5) 0 var(--space-4);
+  padding: 0 var(--space-2) 0 var(--space-4);
   background: var(--bg-elevated);
-  border: 1px solid var(--border-color);
+  border: var(--border-width) solid var(--border-color);
   border-radius: var(--radius-full);
   box-shadow: var(--shadow-sm);
   transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
-
-  &:focus-within {
-    border-color: var(--accent);
-    box-shadow: var(--shadow-accent);
-  }
+  @include field-focus-within;
 }
 
 .icon {
@@ -52,7 +50,7 @@
 /* Phones and tablets: 13px text (maximum-scale=1, so iOS does not zoom in on focus) */
 @media (max-width: 767px) {
   .input {
-    font-size: var(--font-size-sm-minus);
+    font-size: var(--font-size-sm);
   }
 }
 
@@ -60,7 +58,7 @@
 @media (max-width: 560px) {
   .wrap {
     height: var(--control-height);
-    padding: 0 var(--space-1-5) 0 var(--space-3);
+    padding: 0 var(--space-2) 0 var(--space-3);
     gap: var(--space-2);
   }
 }

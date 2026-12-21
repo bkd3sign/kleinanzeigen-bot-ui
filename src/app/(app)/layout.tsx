@@ -7,6 +7,7 @@ import { AppShell } from '@/components/layout/AppShell';
 import { PageLoader } from '@/components/ui';
 import { MfaOverlay } from '@/components/bot/MfaOverlay';
 import { rememberPendingShare } from '@/lib/pwa/share-inbox';
+import { useSettingsImport } from '@/hooks/useSettingsImport';
 
 /**
  * App layout: wraps authenticated pages with AppShell (header-only, no sidebar).
@@ -15,6 +16,7 @@ import { rememberPendingShare } from '@/lib/pwa/share-inbox';
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   const { user, token, isLoading } = useAuth();
   const router = useRouter();
+  useSettingsImport(!isLoading && !!token);
 
   useEffect(() => {
     if (!isLoading && !token) {

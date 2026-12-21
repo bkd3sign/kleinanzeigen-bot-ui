@@ -168,7 +168,7 @@ async function runBotUpdate(jobId: string, channel: BotChannel, cleanProfile: bo
     log(`  Binary ersetzt: ${botPath}`);
     // Remembered so the About dialog can tell an update on this channel from a channel switch.
     try {
-      writeInstalledChannel(BOT_DIR, channel);
+      await writeInstalledChannel(BOT_DIR, channel);
     } catch (err) {
       console.warn(`[bot-update] Installed channel not saved: ${err instanceof Error ? err.message : String(err)}`);
     }

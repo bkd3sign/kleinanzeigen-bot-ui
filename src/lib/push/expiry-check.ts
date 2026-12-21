@@ -68,7 +68,7 @@ export async function checkExpiringAds(now: Date = new Date()): Promise<void> {
       const due = dueAds(ws, today);
       if (due.length === 0) continue;
       // Only today's entries matter for the dedup: older days drop out here.
-      updatePushState(ws, (state) => {
+      await updatePushState(ws, (state) => {
         const kept = Object.fromEntries(Object.entries(state.expiryNotified ?? {}).filter(([, day]) => day === today));
         for (const { id } of due) kept[id] = today;
         state.expiryNotified = kept;

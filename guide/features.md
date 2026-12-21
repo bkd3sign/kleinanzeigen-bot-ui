@@ -39,7 +39,7 @@
 - **Legacy category names** — Ads still using one of the 145 category aliases the bot removed in #1397 (e.g. `Handy_Apple`) are rewritten to the category ID when the ad list loads, with a notice; names you define yourself under `categories:` in `config.yaml` are left alone
 - **Drafts on Kleinanzeigen** — "Als Entwurf zu Kleinanzeigen" in the ⋮ menu of a new ad runs the bot's `draft` (bot ≥ #1400): the ad is saved as a draft on kleinanzeigen.de without publishing and gets the badge "KA-Entwurf <Tag>". A second run creates a second draft, so the menu asks first, and a run over all new ads (bot panel, "Wiederholen") skips ads already saved as a draft; after the ad is published the job log reminds you to delete the draft on Kleinanzeigen
 - **Status from `sync-status`** — The bot's `sync-status` (bot ≥ #1412) writes `online_state` and `expires_on` into the ad files. As long as the app's own sync has never run in the workspace, badges, filters and menus use these values; the badge tooltip says "Laut letztem sync-status-Lauf"
-- **Category fields from Kleinanzeigen** — For a category the catalog lacks, the ad form offers "Merkmale von Kleinanzeigen laden" (bot `fields`, ≥ #1402). It runs as a normal queued bot job; choice fields can then be set, free-text fields are shown for information. The result is kept per workspace in `.temp/category-fields.json`
+- **Category fields from Kleinanzeigen** — For a category the catalog lacks, the ad form offers "Merkmale von Kleinanzeigen laden" (bot `fields`, ≥ #1402). It runs as a normal queued bot job; choice fields can then be set, free-text fields are shown for information. The result is kept per workspace in the dataset `category-fields` (`.data/`)
 - **Old copy after a republish** — With `delete_old_ads: AFTER_PUBLISH` the bot (≥ #1408) keeps the old ad until the new one is confirmed active. The job dialog says so, and the dashboard and the ad list remind you to delete the old copy once the new ad is active (until Kleinanzeigen no longer lists it)
 - **Category without shipping** — An ad with shipping in a category that offers none shows "Unvollständig" with the reason and a "Versand entfernen" fix (the newest bot rejects such ads)
 - **APR price-jump warning** — When a published ad's price already sits at its minimum, the bot keeps counting reductions without lowering it further. Changing the minimum price then warns what the next repost will set (all counted reductions replay against the new minimum at once); a single normal step stays silent. Raising the minimum above the current price warns that the price goes UP. The reduction preview marks when the floor was reached and how many reposts ran without a reduction, and offers the counter reset. Changing strategy or amount in the same edit shows that the next repost replays the count with the new values
@@ -72,7 +72,7 @@ An extra `warning` badge **Versand prüfen** marks ads the bot downloaded withou
 After every bot run that uses Chrome (login required), the system automatically:
 
 1. **Fetches online state** — Queries the KA management API (`m-meine-anzeigen-verwalten.json`) for all pages in parallel
-2. **Syncs online IDs** — Writes the current set of online IDs to `.last_download_all.json`
+2. **Syncs online IDs** — Writes the current set of online IDs to the setting `download.lastAll` (`.data/settings.json`)
 3. **Syncs reserved state** — Ads with `state: paused` on KA get `active: false` in the local YAML (they are not archived; reserved ads archived by older versions are moved back); un-paused ads get `active: true` restored
 4. **Detects orphans** — Any local ad with an ID not in the online set is shown as "Verwaist"
 
@@ -240,7 +240,11 @@ Automatically lower prices on each republication cycle:
 - **Preis gegenüber Kleinanzeigen-Vorschlag** — How far each ad's price sits above or below Kleinanzeigen's recommendation
 - **Kontingent** — Free-listing quota card (see [Ad Quota](#ad-quota-free-listings))
 - **Anzeigen auf Kleinanzeigen** — Per-ad status, views and runtime in a sortable, searchable table; a row opens the last 14 days
+- **Repost rounds** — An ad that was reposted shows an "N×" badge with the figures summed over all its rounds. Tapping its row opens a round table above the 14-day list: one line per round with its period (the open round as "(online)") and its Nachr., Aufrufe and Merkliste, then a bold "Gesamt" line. Each reposted id counts from 0, so the rounds are listed separately and added up. Ads that are gone for good stay in the table with their last title and the badge „Gelöscht“; if they were reposted, their row opens the round table too (no 14-day list)
+- **Repost line in the 14-day list** — The list follows the ad across its reposts (the days of the old ids included, newest round wins on a shared day). A full-width line „neu eingestellt“ marks the day of each repost; the counters start at 0 again after it. Narrow cells show the short form and short column heads; the round table and the 14-day list share the width and columns of the visible table
+- **Top Anzeigen with deleted ads** — Ads that are gone for good are ranked by their chain's views with their last title, a muted bar and the badge „Gelöscht“ under the title (no link); they are matched by ad id, never by title
 - **Dein Konto bei Kleinanzeigen** — Reputation with stars and review count, TOP badge, tiles for ads, online, reply rate and reply speed, personal badges as star pills, member since and followers in the footer; without service reviews the rating shows a dash and "Keine Bewertungen" instead of zero stars
+- **Ruf über die Zeit** — Reviews and followers of your Kleinanzeigen account, one value per day, in three looks (curve, figures, weekly bars; S/M/L, range selectable); the history grows from the day the app first reads the profile
 - **Wann schreiben Käufer?** — Heatmap of buyer-sent message times by weekday and three-hour slot, the busiest day and time underneath
 
 KPI tiles, price projection and charts count the same ads as the sales value; the work list, week plan and status donut show every ad.
@@ -272,6 +276,8 @@ Per-user settings (each user in multi-user mode has their own):
 - **AI messaging** — Mode (off / out-of-office / review / auto), out-of-office note, escalation keywords, availability, personality, custom rules
 - **Notifications** — Saved at once, per device: kinds of notifications, quiet hours, icon number, device list — see [App (PWA)](app.md#app-pwa)
 - **App on this device** — Installation status, offline drafts, storage and the feature list of this device (✓ / ✗ with reason)
+- **Datenspeicher** — Shows how much space your own history occupies and deletes it with „Verlauf löschen“ (typed confirmation; ads and settings stay)
+- **Other Kleinanzeigen account** — When another account is seen, a dialog asks whether the stored history continues with the new account („Fortsetzen“), starts empty („Neu beginnen“, asks again because it deletes the history) or waits („Später“); the history is paused until you decide
 - **Danger zone** — Deletes every ad your Kleinanzeigen account lists online, also ads without a local file (bot ≥ #1414, `delete --ads=online-all`); only after typing „ALLE LÖSCHEN“. Local ad files stay; the deleted ads then show as "Verwaist"
 
 ## Settings (Global, admin only)
@@ -282,6 +288,7 @@ Bot-wide settings that apply to all workspaces:
 - **Browser mode** — Auto / always headless / always visible (VNC) — see [Browser Mode & Live View](#browser-mode--live-view). Changing the mode resets what Auto has learned
 - **Timeout factor** — Multiplier for the bot's timeouts on slow hosts
 - **AI** — OpenRouter API key with the model choice beside it, and prompt templates for AI ad generation (shared across all workspaces). An empty answer from a model with thinking mode is retried once with more room; otherwise the error asks for a model without it
+- **Datenspeicher** — How long each kind of history stays (retention periods), what every user occupies, „Jetzt aufräumen“ and „Verlauf löschen“ per user or for all users (typed confirmation). The daily cleanup runs at 03:30. Under „Über“ the app warns about low disk space (< 500 MB) and about store problems (unfinished hand-over of old files, damaged data, failed writes, unreliable file locks)
 
 
 

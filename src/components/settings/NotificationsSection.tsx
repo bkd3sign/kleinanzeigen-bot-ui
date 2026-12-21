@@ -1,10 +1,9 @@
 'use client';
 
 import { useState } from 'react';
-import { Badge, Button, FieldHint, Section, Select, Toggle, useToast } from '@/components/ui';
+import { Badge, Button, FieldHint, Input, Notice, Section, Select, Toggle, useToast } from '@/components/ui';
 import { InfoTip } from '@/components/ads/AdForm/InfoTip';
 import { InstallHelpModal } from '@/components/pwa/InstallHelpModal';
-import { QuietTimeField } from '@/components/settings/QuietTimeField';
 import { useAuth } from '@/hooks/useAuth';
 import { usePushSubscription } from '@/hooks/usePushSubscription';
 import { useDeviceInstall } from '@/lib/pwa/install-prompt';
@@ -112,9 +111,9 @@ export function NotificationsSection({ open: openProp, onToggle }: { open?: bool
 
     if (push.state === 'insecure') {
       return (
-        <div className={formStyles.infoBox}>
+        <Notice silent bordered compact tone="info" className={formStyles.noticeGap}>
           Benachrichtigungen brauchen eine gesicherte Verbindung (HTTPS). Öffne Kleinanzeigen Bot UI über eine https://-Adresse, dann lassen sie sich hier einschalten.
-        </div>
+        </Notice>
       );
     }
 
@@ -123,9 +122,9 @@ export function NotificationsSection({ open: openProp, onToggle }: { open?: bool
         const device = isIpad(navigator.userAgent, isTouchMac()) ? 'iPad' : 'iPhone';
         return (
           <>
-            <div className={formStyles.infoBox}>
+            <Notice silent bordered compact tone="info" className={formStyles.noticeGap}>
               {`Auf dem ${device} gibt es Benachrichtigungen erst, wenn Kleinanzeigen Bot UI zum Home-Bildschirm hinzugefügt ist. Öffne die App danach vom Home-Bildschirm und schalte sie hier ein.`}
-            </div>
+            </Notice>
             <div className={styles.actions}>
               <Button variant="primary" size="sm" className="touchTarget" onClick={() => setHelpOpen(true)}>{"So geht's"}</Button>
             </div>
@@ -133,14 +132,14 @@ export function NotificationsSection({ open: openProp, onToggle }: { open?: bool
           </>
         );
       }
-      return <div className={formStyles.infoBox}>Dieser Browser unterstützt keine Benachrichtigungen.</div>;
+      return <Notice silent bordered compact tone="info" className={formStyles.noticeGap}>Dieser Browser unterstützt keine Benachrichtigungen.</Notice>;
     }
 
     if (push.state === 'denied') {
       return (
-        <div className={formStyles.infoBox}>
+        <Notice silent bordered compact tone="info" className={formStyles.noticeGap}>
           Benachrichtigungen sind in den Einstellungen deines Browsers blockiert. Erlaube sie dort für diese Seite und lade die Seite danach neu.
-        </div>
+        </Notice>
       );
     }
 
@@ -234,8 +233,8 @@ export function NotificationsSection({ open: openProp, onToggle }: { open?: bool
         />
         {push.quiet.enabled && (
           <div className={styles.timeRow}>
-            <QuietTimeField label="von" value={push.quiet.from} onChange={(from) => setQuietField({ from })} />
-            <QuietTimeField label="bis" value={push.quiet.to} onChange={(to) => setQuietField({ to })} />
+            <Input label="Von" type="time" flush value={push.quiet.from} onChange={(e) => { if (e.target.value) setQuietField({ from: e.target.value }); }} />
+            <Input label="Bis" type="time" flush value={push.quiet.to} onChange={(e) => { if (e.target.value) setQuietField({ to: e.target.value }); }} />
           </div>
         )}
 
@@ -260,10 +259,11 @@ export function NotificationsSection({ open: openProp, onToggle }: { open?: bool
   };
 
   // The meta pill mirrors the state the body explains; „disabled“ (server) never renders this component.
-  const stateLabel = (): string | undefined => {
+  const stateLabel = (): string => {
     if (push.state === 'on') return 'Aktiv';
+    if (push.state === 'denied') return 'Blockiert';
     if (push.state === 'off') return 'Inaktiv';
-    return undefined;
+    return 'Nicht verfügbar';
   };
 
   return (

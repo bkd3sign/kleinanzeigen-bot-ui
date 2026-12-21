@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { familyOf } from '../layout';
-import { DATA_SOURCE_LABELS, DATA_SOURCE_REFRESH, DEFAULT_LAYOUT, WIDGET_CATEGORY_LABELS, WIDGET_META } from '../widget-meta';
+import { DATA_SOURCE_LABELS, DATA_SOURCE_REFRESH, DEFAULT_LAYOUT, WIDGET_CATEGORY_LABELS, WIDGET_META, sourceOf, sourcesOf } from '../widget-meta';
 import type { WidgetSize } from '../widget-types';
 
 const ALL_SIZES: WidgetSize[] = ['s', 'm', 'l'];
@@ -14,9 +14,10 @@ describe('WIDGET_META', () => {
     for (const id of ids) expect(id).toMatch(KEBAB);
   });
 
-  it('keeps the 20 dashboard cards as families, 8 of them with a second look', () => {
-    expect(families).toHaveLength(20);
-    expect(families.filter((family) => familyOf(WIDGET_META, family).length === 2)).toHaveLength(8);
+  it('keeps the 21 dashboard cards as families, 7 of them with a second look and one with three', () => {
+    expect(families).toHaveLength(21);
+    expect(families.filter((family) => familyOf(WIDGET_META, family).length === 2)).toHaveLength(7);
+    expect(families.filter((family) => familyOf(WIDGET_META, family).length === 3)).toEqual(['reputation']);
   });
 
   it('offers a non-empty size list that contains the default size', () => {
@@ -76,9 +77,16 @@ describe('WIDGET_META', () => {
   it('labels every category and data source it uses', () => {
     for (const w of WIDGET_META) {
       expect(WIDGET_CATEGORY_LABELS[w.category], w.id).toBeTruthy();
-      expect(w.needs.length, w.id).toBeGreaterThan(0);
-      for (const source of w.needs) expect(DATA_SOURCE_LABELS[source] && DATA_SOURCE_REFRESH[source], w.id).toBeTruthy();
+      expect(w.data.length, w.id).toBeGreaterThan(0);
+      for (const source of sourcesOf(w)) expect(DATA_SOURCE_LABELS[source] && DATA_SOURCE_REFRESH[source], w.id).toBeTruthy();
     }
+  });
+
+  it('names the source of an input and lists each source once', () => {
+    expect(sourceOf('ad-stats/totals')).toBe('stats');
+    expect(sourceOf('live:schedules')).toBe('schedules');
+    expect(sourceOf('jobs/summary')).toBe('jobs');
+    expect(sourcesOf({ data: ['ads', 'ad-stats/current', 'ad-stats/totals', 'price-suggestions/latest'] })).toEqual(['ads', 'stats']);
   });
 });
 

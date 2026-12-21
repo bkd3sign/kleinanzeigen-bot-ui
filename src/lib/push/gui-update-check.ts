@@ -42,7 +42,7 @@ export async function checkGuiUpdate(): Promise<void> {
         tag: 'gui-update',
       });
       if (sent.delivered === 0) continue;
-      updatePushState(ws, (state) => {
+      await updatePushState(ws, (state) => {
         state.guiUpdateNotified = latestVersion;
       });
     } catch (err) {

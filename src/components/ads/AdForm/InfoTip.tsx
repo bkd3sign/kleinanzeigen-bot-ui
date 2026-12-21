@@ -3,6 +3,7 @@
 import { useState, useRef, useCallback, useEffect, useId, useLayoutEffect, type KeyboardEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Badge, UiIcon } from '@/components/ui';
+import { adjustBubble } from '@/lib/tooltip-position';
 import styles from './AdForm.module.scss';
 
 /**
@@ -15,7 +16,7 @@ import styles from './AdForm.module.scss';
  */
 export function InfoTip({ text, label = 'Hinweis' }: { text: string; label?: string }) {
   const [show, setShow] = useState(false);
-  const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
+  const [pos, setPos] = useState<{ top: number; left: number; below?: boolean } | null>(null);
   const [inLabel, setInLabel] = useState(false);
   const iconRef = useRef<HTMLSpanElement>(null);
   const tipRef = useRef<HTMLSpanElement>(null);
@@ -53,17 +54,10 @@ export function InfoTip({ text, label = 'Hinweis' }: { text: string; label?: str
     if (!show || !tipRef.current || !pos || clamped.current) return;
     clamped.current = true;
     const tipRect = tipRef.current.getBoundingClientRect();
-    const pad = 8;
-
-    let adjustedLeft = pos.left;
-    if (tipRect.left < pad) {
-      adjustedLeft = pos.left + (pad - tipRect.left);
-    } else if (tipRect.right > window.innerWidth - pad) {
-      adjustedLeft = pos.left - (tipRect.right - window.innerWidth + pad);
-    }
-
-    if (adjustedLeft !== pos.left) {
-      setPos(prev => prev ? { ...prev, left: adjustedLeft } : prev);
+    const iconRect = iconRef.current?.getBoundingClientRect() ?? tipRect;
+    const { dx, below } = adjustBubble(tipRect, iconRect, { width: window.innerWidth, height: window.innerHeight });
+    if (dx !== 0 || below) {
+      setPos(prev => prev ? { top: below ? iconRect.bottom + 6 : prev.top, left: prev.left + dx, below } : prev);
     }
   }, [show, pos]);
 
@@ -100,13 +94,14 @@ export function InfoTip({ text, label = 'Hinweis' }: { text: string; label?: str
       onBlur={() => { pointerFocus.current = false; close(); }}
       onKeyDown={onKeyDown}
     >
-      <UiIcon name="info" size={14} />
+      <UiIcon name="info" size="xs" />
       {show && pos && createPortal(
         <span
           ref={tipRef}
           id={tipId}
           role="tooltip"
           className={`tooltipBubble ${styles.infoTipText}`}
+          data-below={pos.below || undefined}
           style={{ '--tip-top': `${pos.top}px`, '--tip-left': `${pos.left}px` } as React.CSSProperties}
         >
           {text}
@@ -124,7 +119,7 @@ export function InfoTip({ text, label = 'Hinweis' }: { text: string; label?: str
 export function LockedBadge() {
   return (
     <Badge variant="warning">
-      <UiIcon name="lock" size={10} />
+      <UiIcon name="lock" size="2xs" />
       gesperrt
     </Badge>
   );

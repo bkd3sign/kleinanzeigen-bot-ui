@@ -27,7 +27,7 @@ const writeAd = (name: string, fields: Record<string, unknown> = {}): string => 
 
 const repeat = () => POST(new NextRequest('http://localhost/api/jobs/j1/repeat', { method: 'POST', body: '{}' }), { params: Promise.resolve({ jobId: 'j1' }) });
 
-beforeEach(() => {
+beforeEach(async () => {
   ws = fs.mkdtempSync(path.join(os.tmpdir(), 'repeat-draft-'));
   m.user = { id: 'u1', role: 'user', workspace: ws };
   m.jobs.clear();
@@ -63,7 +63,7 @@ describe('POST /api/jobs/[jobId]/repeat for a draft job', () => {
   // The bot cannot delete drafts: a repeat must not make a second one for an ad that already lies there.
   it('drops ads already saved as a draft, keeps uncertain ones, and answers 400 when nothing is left', async () => {
     const a = writeAd('a'); const b = writeAd('b'); const c = writeAd('c');
-    markKaDrafts(ws, { [a]: { saved_at: '2026-12-05T10:00:00.000Z', title: 'a' }, [c]: { saved_at: '2026-12-05T10:00:00.000Z', title: 'c', uncertain: true } });
+    await markKaDrafts(ws, { [a]: { saved_at: '2026-12-05T10:00:00.000Z', title: 'a' }, [c]: { saved_at: '2026-12-05T10:00:00.000Z', title: 'c', uncertain: true } });
     draftJob([a, b, c]);
     expect((await repeat()).status).toBe(200);
     expect(m.startJob.mock.calls[0][5]).toMatchObject({ files: [b, c] });
@@ -77,7 +77,7 @@ describe('POST /api/jobs/[jobId]/repeat for a draft job', () => {
 
   it('scopes a repeat of a run over all new ads to the new ads that are no draft yet', async () => {
     const a = writeAd('a'); const b = writeAd('b'); writeAd('c', { id: 9 });
-    markKaDrafts(ws, { [a]: { saved_at: '2026-12-05T10:00:00.000Z', title: 'a' } });
+    await markKaDrafts(ws, { [a]: { saved_at: '2026-12-05T10:00:00.000Z', title: 'a' } });
     m.jobs.set('j1', { job_id: 'j1', command: 'draft --ads=new', status: 'completed_with_errors', workspace: ws, user_id: 'u1' });
     expect((await repeat()).status).toBe(200);
     expect(m.startJob.mock.calls[0][5]).toMatchObject({ files: [b] });

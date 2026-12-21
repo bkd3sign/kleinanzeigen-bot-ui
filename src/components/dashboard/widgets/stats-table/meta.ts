@@ -15,7 +15,7 @@ const STATS_TABLE = firstLook({
     m: 'Tabelle mit Titel, Status, Nachrichten, Aufrufen und Merkliste.',
     l: 'Die ganze Tabelle mit allen Spalten.',
   },
-  needs: ['ads', 'stats'],
+  data: ['ads', 'ad-stats/current', 'ad-stats/chains', 'price-suggestions/latest', 'live:ad-history'],
 });
 
 /** The looks of this family in board order, its first look first. */

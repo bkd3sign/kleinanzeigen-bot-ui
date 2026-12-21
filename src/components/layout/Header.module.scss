@@ -21,7 +21,7 @@
     min-height: calc(var(--header-height) - var(--header-float-top));
     margin: calc(var(--safe-top) + var(--header-float-top)) auto 0;
     padding: var(--space-2) var(--space-3) var(--space-2) var(--space-4);
-    border: 1px solid var(--border-color);
+    border: var(--border-width) solid var(--border-color);
     border-radius: var(--radius-full);
     box-shadow: var(--shadow-md);
   }
@@ -36,9 +36,9 @@
     width: calc(100% - 2 * var(--space-2) - var(--safe-left) - var(--safe-right));
     min-height: calc(var(--header-height) - var(--space-2));
     margin: calc(var(--safe-top) + var(--space-2)) auto 0;
-    padding: var(--space-1-5) var(--space-2) var(--space-1-5) var(--space-3);
+    padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3);
     gap: var(--space-2);
-    border: 1px solid var(--border-color);
+    border: var(--border-width) solid var(--border-color);
     border-radius: var(--radius-full);
     box-shadow: var(--shadow-md);
 
@@ -63,7 +63,7 @@
   left: 0;
   right: 0;
   height: calc(var(--header-offset) + var(--space-4));
-  z-index: var(--z-header-under);
+  z-index: var(--z-chrome);
   backdrop-filter: blur(var(--blur-md));
   -webkit-backdrop-filter: blur(var(--blur-md));
   background: color-mix(in srgb, var(--bg-primary) 35%, transparent);
@@ -103,16 +103,14 @@
     &::after {
       content: '';
       position: absolute;
-      inset: calc((var(--space-8) - var(--space-11)) / 2);
+      inset: calc((var(--space-8) - var(--hit-area)) / 2);
     }
   }
 }
 
 /* App name beside the logo, on every width */
 .brandName {
-  color: var(--text-primary);
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-bold);
+  @include text-note(primary, bold);
   letter-spacing: var(--tracking-tight-display);
   white-space: nowrap;
 }
@@ -163,13 +161,30 @@ button.headerHamburger {
     z-index: var(--z-dropdown);
     animation: slideDown var(--duration-fast) var(--ease-out);
 
-    /* With the tab bar the menu belongs to its „System“ tab: it opens above the bar, bottom-right */
+    /* With the tab bar the menu is the system side drawer: full height at the right edge, above the bar and the
+       backdrop; it slides in from the right. The profile menu inside lays out header, scrolling body and footer. */
     :global(html[data-tabbar='true']) & {
       position: fixed;
-      top: auto;
-      right: max(var(--space-2), var(--safe-right));
-      bottom: calc(var(--tabbar-height) + var(--space-2));
-      max-height: calc(100dvh - var(--header-offset) - var(--tabbar-height) - var(--space-4));
+      top: 0;
+      right: 0;
+      bottom: 0;
+      width: var(--drawer-width);
+      min-width: 0;
+      max-width: none;
+      max-height: none;
+      padding: 0;
+      overflow: hidden;
+      border: none;
+      border-radius: var(--radius-modal) 0 0 var(--radius-modal);
+      box-shadow: var(--shadow-xl);
+      /* Horizontal swipes close the drawer; vertical ones scroll its body */
+      touch-action: pan-y;
+      z-index: var(--z-drawer);
+      @include motion-enter(drawer, var(--duration-slower));
+
+      @media (prefers-reduced-motion: reduce) {
+        animation: none;
+      }
     }
   }
 }
@@ -189,8 +204,8 @@ button.headerHamburger {
   }
 }
 
-/* Backdrop behind the open menu: only on phones with the tab bar (the menu opens from „System“ above the bar).
-   It stops above the tab bar (visible and usable) and sits just under the header, so the pill stays untouched. */
+/* Backdrop behind the open menu: only on phones with the tab bar (the drawer opens from the system tab).
+   It covers the page, the header and every floating bar (bulk actions, job pill) and sits under the drawer. */
 .menuBackdrop {
   display: none;
 
@@ -198,8 +213,8 @@ button.headerHamburger {
     :global(html[data-tabbar='true']) & {
       display: block;
       position: fixed;
-      inset: 0 0 var(--tabbar-height);
-      z-index: var(--z-header);
+      inset: 0;
+      z-index: var(--z-drawer-backdrop);
       background: var(--bg-overlay);
       backdrop-filter: blur(var(--blur-sm));
       -webkit-backdrop-filter: blur(var(--blur-sm));
@@ -230,12 +245,17 @@ button.headerHamburger {
     &::after {
       content: '';
       position: absolute;
-      inset: calc((var(--space-8) - var(--space-11)) / 2);
+      inset: calc((var(--space-8) - var(--hit-area)) / 2);
     }
   }
 
   @media (max-width: 560px) {
     display: none;
+
+    /* Phones with the tab bar: the drawer's operations row is the one reload (wins over the standalone rule above) */
+    :global(html[data-standalone='true'][data-tabbar='true']) & {
+      display: none;
+    }
   }
 }
 
@@ -274,7 +294,7 @@ button.headerHamburger {
     display: none;
   }
   .headerDropdownBtn {
-    padding: 0 var(--space-1-5);
+    padding: 0 var(--space-2);
     gap: var(--space-1);
   }
 
@@ -296,7 +316,7 @@ button.headerHamburger {
       &::after {
         content: '';
         position: absolute;
-        inset: calc((var(--space-8) - var(--space-11)) / 2);
+        inset: calc((var(--space-8) - var(--hit-area)) / 2);
       }
     }
   }
@@ -313,9 +333,7 @@ button.headerHamburger {
     order: -1;
     margin: 0 auto;
     padding: var(--space-0-75);
-    background: var(--bg-tertiary);
-    border: 1px solid var(--border-color);
-    border-radius: var(--radius-full);
+    @include box-surface(var(--radius-full), var(--bg-tertiary));
   }
 }
 
@@ -323,7 +341,7 @@ button.headerHamburger {
   @media (min-width: 561px) {
     /* The track (padding + border) ends at the header control height */
     height: calc(var(--header-control-height) - 2 * var(--space-0-75) - 2 * var(--space-px));
-    gap: var(--space-1-5);
+    gap: var(--space-2);
     padding: 0 var(--space-3);
     border-color: transparent;
     border-radius: var(--radius-full);
@@ -403,11 +421,10 @@ button.headerHamburger {
   display: none;
 
   @media (min-width: 561px) {
+    @include divider-v;
     display: block;
-    width: 1px;
     height: var(--space-4);
     margin-right: var(--space-2);
-    background: var(--border-color);
   }
 }
 
@@ -433,7 +450,7 @@ button.headerHamburger {
     height: var(--icon-sm);
     fill: none;
     stroke: currentColor;
-    stroke-width: 2;
+    stroke-width: var(--border-width-thick);
     stroke-linecap: round;
     stroke-linejoin: round;
   }

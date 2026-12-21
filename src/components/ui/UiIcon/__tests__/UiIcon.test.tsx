@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { UiIcon, UI_ICON_NAMES, type UiIconName } from '../UiIcon';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { UiIcon, UI_ICON_NAMES, ICON_PX, type UiIconName } from '../UiIcon';
 
 const html = (el: React.ReactElement) => renderToStaticMarkup(el);
 
@@ -16,9 +18,15 @@ describe('UiIcon', () => {
     expect(html(<UiIcon name="close" />)).toBe(
       '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6L18 18M18 6L6 18"></path></svg>',
     );
-    expect(html(<UiIcon name="more" size={14} />)).toContain('stroke-width="3"');
-    expect(html(<UiIcon name="check" size={12} />)).toContain('stroke-width="2.5"');
-    expect(html(<UiIcon name="plus" size={20} />)).toContain('width="20" height="20"');
+    expect(html(<UiIcon name="more" size="xs" />)).toContain('stroke-width="3"');
+    expect(html(<UiIcon name="check" size="xs-minus" />)).toContain('stroke-width="2.5"');
+    expect(html(<UiIcon name="plus" size="lg" />)).toContain('width="20" height="20"');
+  });
+
+  it('maps every named size to the pixel value of its --icon-* token', () => {
+    const css = readFileSync(join(process.cwd(), 'src/styles/tokens.css'), 'utf8');
+    const tokens = Object.fromEntries([...css.matchAll(/^\s*--icon-([\w-]+):\s*(\d+)px;/gm)].map((m) => [m[1], Number(m[2])]));
+    expect(ICON_PX).toEqual(tokens);
   });
 
   it('keeps the exact element kinds instead of converting them to paths', () => {
@@ -37,7 +45,7 @@ describe('UiIcon', () => {
   });
 
   it('overrides presentation per site', () => {
-    const out = html(<UiIcon name="info" size={48} strokeWidth={1.5} className="x" strokeLinecap={null} strokeLinejoin={null} stroke="var(--green)" fill="currentColor" viewBox="0 0 12 12" />);
+    const out = html(<UiIcon name="info" size="4xl" strokeWidth={1.5} className="x" strokeLinecap={null} strokeLinejoin={null} stroke="var(--green)" fill="currentColor" viewBox="0 0 12 12" />);
     expect(out).toContain('width="48" height="48" viewBox="0 0 12 12" fill="currentColor" stroke="var(--green)" stroke-width="1.5" class="x"');
     expect(out).not.toContain('stroke-linecap');
     expect(out).not.toContain('stroke-linejoin');
@@ -51,7 +59,7 @@ describe('UiIcon', () => {
   });
 
   it('renders data-driven paths', () => {
-    const out = html(<UiIcon paths={['M1 1h2', 'M3 3h4']} size={14} />);
+    const out = html(<UiIcon paths={['M1 1h2', 'M3 3h4']} size="xs" />);
     expect(out).toContain('<path d="M1 1h2"></path><path d="M3 3h4"></path>');
     expect(out).toContain('width="14" height="14"');
   });

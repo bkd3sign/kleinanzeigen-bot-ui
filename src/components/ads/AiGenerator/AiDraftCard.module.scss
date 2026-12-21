@@ -12,8 +12,7 @@
 /* „KI · Version 2 bereit zum Speichern“ under the card */
 .meta {
   padding-left: var(--space-1);
-  color: var(--text-muted);
-  font-size: var(--font-size-xs);
+  @include text-caption(muted);
 }
 
 .card {
@@ -26,7 +25,7 @@
   flex-wrap: wrap;
   gap: var(--space-2);
   padding: var(--space-3) var(--card-pad-x);
-  border-bottom: 1px solid var(--border-color);
+  border-bottom: var(--border-width) solid var(--border-color);
   background: var(--bg-secondary);
 }
 
@@ -38,16 +37,13 @@
 }
 
 .headLabel {
-  color: var(--text-primary);
-  font-size: var(--font-size-xs-plus);
-  font-weight: var(--font-bold);
+  @include text-caption(primary, bold);
   letter-spacing: var(--tracking-wide);
   text-transform: uppercase;
 }
 
 .headSub {
-  color: var(--text-muted);
-  font-size: var(--font-size-xs);
+  @include text-caption(muted);
 }
 
 /* One block per editor card (Basisdaten & Fotos, Preis & Konditionen, Versand & Logistik), divided by hairlines */
@@ -58,7 +54,7 @@
   padding: var(--card-pad-y) var(--card-pad-x);
 
   & + & {
-    border-top: 1px solid var(--border-color);
+    border-top: var(--border-width) solid var(--border-color);
   }
 }
 
@@ -81,9 +77,7 @@
   height: var(--size-88);
   padding: 0;
   overflow: hidden;
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-lg);
-  background: var(--bg-tertiary);
+  @include box-surface(var(--radius-lg), var(--bg-tertiary));
   cursor: zoom-in;
 
   img {
@@ -100,16 +94,15 @@
 }
 
 .coverTag {
+  @include text-micro(null, bold);
   position: absolute;
-  top: var(--space-1-5);
-  left: var(--space-1-5);
-  padding: 0 var(--space-1-5);
+  top: var(--space-2);
+  left: var(--space-2);
+  padding: 0 var(--space-2);
   border-radius: var(--radius-sm);
   background: var(--accent);
   color: var(--accent-text);
-  font-size: var(--font-size-3xs);
-  font-weight: var(--font-bold);
-  line-height: var(--leading-relaxed);
+  line-height: var(--leading-loose);
 }
 
 .addPhoto {
@@ -121,12 +114,11 @@
   gap: var(--space-1);
   width: var(--size-88);
   height: var(--size-88);
-  border: 1px dashed var(--border-color-hover);
+  border: var(--border-width) dashed var(--border-color-hover);
   border-radius: var(--radius-lg);
   background: var(--bg-secondary);
-  color: var(--text-secondary);
+  @include text-caption(secondary);
   font-family: inherit;
-  font-size: var(--font-size-xs);
   font-weight: var(--font-medium);
   cursor: pointer;
 
@@ -139,11 +131,11 @@
 /* Price beside its type, like the editor's row; stacked on phones */
 .grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-4);
 
   @media (max-width: 560px) {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -153,7 +145,7 @@
   flex-wrap: wrap;
   gap: var(--space-2);
   padding: var(--space-3) var(--card-pad-x);
-  border-top: 1px solid var(--border-color);
+  border-top: var(--border-width) solid var(--border-color);
 }
 
 .footGap {
@@ -172,8 +164,7 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
-  color: var(--text-muted);
-  font-size: var(--font-size-xs);
+  @include text-caption(muted);
   font-weight: var(--font-medium);
 }
 
@@ -183,17 +174,14 @@
   align-items: center;
   gap: var(--space-3);
   width: 100%;
-  padding: var(--space-2-5) var(--space-4);
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-lg);
-  background: var(--bg-secondary);
+  padding: var(--space-2) var(--space-4);
+  @include box-surface(var(--radius-lg), var(--bg-secondary));
   font-size: var(--font-size-sm);
 }
 
 .versionTag {
   flex-shrink: 0;
-  color: var(--text-muted);
-  font-size: var(--font-size-xs);
+  @include text-caption(muted);
   font-weight: var(--font-semibold);
 }
 

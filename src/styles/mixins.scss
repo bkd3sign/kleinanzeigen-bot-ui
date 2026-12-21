@@ -14,8 +14,8 @@
       position: absolute;
       top: 50%;
       left: 50%;
-      width: max(100%, var(--space-11));
-      height: max(100%, var(--space-11));
+      width: max(100%, var(--hit-area));
+      height: max(100%, var(--hit-area));
       transform: translate(-50%, -50%);
     }
   }
@@ -28,6 +28,54 @@
   font-weight: var(--font-normal);
   line-height: var(--leading-normal);
   color: var(--text-secondary);
+}
+
+// The one style for hints under or beside form controls (input, select, textarea, toggle, picker): 12px on every viewport
+// (`--font-size-xs` is not remapped on phones), secondary colour. Descriptions of sections, cards and modals use `text-desc`.
+@mixin text-hint {
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-normal);
+  line-height: var(--leading-normal);
+  color: var(--text-secondary);
+}
+
+// One engine for every text role: size step (a --font-size-* name), tone (a --text-* name) and weight (a --font-* name).
+// `$tone: null` leaves the colour to the caller; `$weight: null` leaves the weight alone.
+@mixin text-role($size, $tone: null, $weight: null) {
+  font-size: var(--font-size-#{$size});
+  @if $tone {
+    color: var(--text-#{$tone});
+  }
+  @if $weight {
+    font-weight: var(--font-#{$weight});
+  }
+}
+
+// Text roles of the app. `tone`: muted | secondary | any --text-* name. A micro line is 10px (tiny badges, counters),
+// a caption the 12px line under or beside something (meta data, counts, dates), a note the 14px one (short
+// explanations in a row or box); titles are the semibold heading of a box.
+@mixin text-micro($tone: muted, $weight: null) {
+  @include text-role(2xs, $tone, $weight);
+}
+
+@mixin text-caption($tone: muted, $weight: null) {
+  @include text-role(xs, $tone, $weight);
+}
+
+@mixin text-note($tone: muted, $weight: null) {
+  @include text-role(sm, $tone, $weight);
+}
+
+@mixin text-title-sm {
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-semibold);
+  color: var(--text-primary);
+}
+
+@mixin text-title {
+  font-size: var(--font-size-base);
+  font-weight: var(--font-semibold);
+  color: var(--text-primary);
 }
 
 // Required field label: red star right after the name, before an InfoTip or other trailing element.
@@ -59,7 +107,7 @@
 
 // Text style of a field label (Input/Select/Textarea, price preview): 11px bold uppercase, muted. No box properties.
 @mixin field-label-text {
-  font-size: var(--font-size-xs-plus);
+  font-size: var(--font-size-xs);
   font-weight: var(--font-bold);
   letter-spacing: var(--tracking-normal);
   text-transform: uppercase;
@@ -91,6 +139,154 @@
   }
 }
 
+// Box of a text field (Input, Select, Textarea, code fields): fill, hairline border, radius, text, hover, focus,
+// placeholder and disabled look. Height and padding stay with the control.
+@mixin field-control {
+  background-color: var(--bg-field);
+  border: var(--border-width) solid var(--border-color);
+  border-radius: var(--radius-xl);
+  color: var(--text-primary);
+  font-size: var(--control-font-size);
+  font-family: inherit;
+  box-shadow: none;
+  transition: all var(--transition-fast);
+
+  // No sticky hover tint after a tap on touch screens
+  @media (hover: hover) {
+    &:hover {
+      border-color: var(--border-color-hover);
+    }
+  }
+
+  @include field-focus;
+
+  &::placeholder {
+    color: var(--text-muted);
+  }
+
+  // Same fill as an enabled field, dimmed
+  &:disabled {
+    background-color: var(--bg-field);
+    color: var(--text-muted);
+    cursor: not-allowed;
+    opacity: var(--opacity-medium);
+
+    @media (hover: hover) {
+      &:hover {
+        border-color: var(--border-color);
+      }
+    }
+  }
+}
+
+// Invalid field: red border and the soft red ring
+@mixin field-invalid {
+  border-color: var(--red);
+  box-shadow: var(--ring-error);
+}
+
+// Error and warning line under a field
+@mixin field-error {
+  font-size: var(--font-size-xs);
+  color: var(--text-danger);
+}
+
+@mixin field-warning {
+  font-size: var(--font-size-xs);
+  color: var(--text-warning);
+}
+
+// Box that holds a borderless control (search field, message composers): the focus look of a field around the whole box
+@mixin field-focus-within {
+  &:focus-within {
+    border-color: var(--accent);
+    box-shadow: var(--ring-accent);
+  }
+}
+
+// Quiet box: fill, hairline border and radius. Info tiles use the field fill (`var(--bg-field)`), panels in cards the
+// elevated one; dashboard tiles take the larger radius.
+@mixin box-surface($radius: var(--radius-xl), $fill: var(--bg-elevated)) {
+  background: $fill;
+  border: var(--border-width) solid var(--border-color);
+  border-radius: $radius;
+}
+
+// Count pill beside a label (filter rows, option rows, filter trigger): one shape, three tones.
+// `neutral` on a card, `accent` for the active row, `inverse` on a dark control (follows the text colour).
+@mixin count-pill($tone: neutral) {
+  min-width: var(--icon-xl);
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-full);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-bold);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+
+  @if $tone == accent {
+    background: var(--accent-muted);
+    color: var(--accent);
+  } @else if $tone == inverse {
+    background: color-mix(in srgb, currentColor 22%, transparent);
+  } @else {
+    background: var(--bg-active);
+    color: var(--text-secondary);
+  }
+}
+
+// Lead text under a title or inside a dialog: 14px, secondary colour, relaxed line height
+@mixin text-lead {
+  font-size: var(--font-size-sm);
+  line-height: var(--leading-loose);
+  color: var(--text-secondary);
+}
+
+// Message of an empty table or list
+@mixin text-empty {
+  @include text-note(muted);
+  padding: var(--space-6);
+  text-align: center;
+}
+
+// Photo count in the corner of a thumbnail
+@mixin photo-count-pill {
+  position: absolute;
+  bottom: var(--space-0-5);
+  right: var(--space-0-5);
+  padding: var(--space-px) var(--space-1);
+  font-size: var(--font-size-2xs);
+  font-weight: var(--font-medium);
+  color: var(--on-overlay);
+  background: var(--overlay-mid);
+  backdrop-filter: blur(var(--blur-xs));
+  border-radius: var(--radius-sm);
+  line-height: var(--leading-snug);
+  pointer-events: none;
+}
+
+// Small accent pill above a page title ("Profil", "Willkommen") with its dot
+@mixin eyebrow-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-0-5) var(--space-2);
+  border-radius: var(--radius-full);
+  background: var(--accent-muted);
+  border: var(--border-width) solid var(--accent-muted);
+  color: var(--accent);
+  font-size: var(--font-size-2xs);
+  font-weight: var(--font-semibold);
+  letter-spacing: var(--tracking-normal);
+  text-transform: uppercase;
+}
+
+@mixin eyebrow-dot {
+  width: var(--space-2);
+  height: var(--space-2);
+  border-radius: var(--radius-full);
+  background: var(--accent);
+}
+
 // One line, cut off with an ellipsis
 @mixin truncate {
   overflow: hidden;
@@ -98,21 +294,64 @@
   white-space: nowrap;
 }
 
-// Card surface: elevated fill, hairline border, card radius and rest shadow, clipped
-@mixin card-surface {
+// Card surface: elevated fill, hairline border, card radius and rest shadow, clipped. `card-surface(false)` leaves the
+// content unclipped (cards whose children may reach past the edge).
+@mixin card-surface($clip: true) {
   background: var(--bg-elevated);
-  border: 1px solid var(--border-color);
+  border: var(--border-width) solid var(--border-color);
   border-radius: var(--radius-card);
   box-shadow: var(--shadow-card-rest);
-  overflow: hidden;
+
+  @if $clip {
+    overflow: hidden;
+  }
+}
+
+// Body of a sample preview: the real layout drawn grey, very faint and out of reach of pointer and selection
+@mixin sample-faint {
+  filter: grayscale(1);
+  opacity: var(--opacity-sample);
+  pointer-events: none;
+  user-select: none;
+
+  * {
+    pointer-events: none;
+  }
 }
 
 // Card inside a box that frames it already (the live previews of the widget library): no fill, border, radius or shadow
 @mixin card-flush {
+  // The surface is the box around the card: a sample's light area would show as a patch
+  --sample-surface: transparent;
+
   background: transparent;
   border: 0;
   border-radius: 0;
   box-shadow: none;
+}
+
+// Hairline in the border colour: horizontal (full width, as high as a border) or vertical (as wide as a border)
+@mixin divider-h {
+  height: var(--border-width);
+  background: var(--border-color);
+}
+
+@mixin divider-v {
+  width: var(--border-width);
+  background: var(--border-color);
+}
+
+// Content for assistive technology only: out of the layout, invisible, still focusable and readable
+@mixin visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: calc(-1 * var(--space-px));
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }
 
 // File input kept in the DOM for a script click: invisible, 1px, not clickable
@@ -133,7 +372,7 @@
   flex-shrink: 0;
   width: var(--space-4);
   height: var(--space-4);
-  border: 1px solid var(--border-color-hover);
+  border: var(--border-width) solid var(--border-color-hover);
   border-radius: var(--radius-sm);
   background: transparent;
   color: transparent;
@@ -153,13 +392,13 @@
 
 // Floating surface of menus, toasts and the job pill: white, hairline border, panel radius, popover shadow
 @mixin popover-surface {
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-panel);
+  border: var(--border-width) solid var(--border-color);
+  border-radius: var(--radius-xl);
   background: var(--bg-elevated);
   box-shadow: var(--shadow-popover);
 }
 
-// Enter animation of a surface. kind: fade | scale | slide-up | slide-down | popover | sheet.
+// Enter animation of a surface. kind: fade | scale | slide-up | slide-down | popover | sheet | drawer.
 // Keyframes live in animations.css; global() keeps CSS Modules from renaming the animation name.
 @mixin motion-enter($kind, $duration: var(--duration-medium)) {
   @if $kind == fade {
@@ -174,6 +413,8 @@
     animation: global(popoverIn) $duration var(--ease-out);
   } @else if $kind == sheet {
     animation: global(sheetIn) $duration var(--ease-out);
+  } @else if $kind == drawer {
+    animation: global(drawerIn) $duration var(--ease-out);
   } @else {
     @error "motion-enter: unknown kind #{$kind}";
   }
@@ -199,7 +440,7 @@
 @mixin motion-press {
   &:active:not(:disabled) {
     transform: scale(var(--press-scale));
-    transition: transform var(--duration-instant) var(--ease-out);
+    transition: transform var(--duration-fast) var(--ease-out);
   }
 }
 
@@ -211,7 +452,7 @@
   height: var(--header-control-height);
   padding: 0 var(--space-3);
   border-radius: var(--radius-full);
-  border: 1px solid var(--border-color);
+  border: var(--border-width) solid var(--border-color);
   background-color: transparent;
   color: var(--text-secondary);
   font-size: var(--font-size-sm);
@@ -231,7 +472,7 @@
     justify-content: flex-start;
     width: 100%;
     height: auto;
-    min-height: var(--touch-target);
+    min-height: var(--hit-area);
     font-size: var(--font-size-sm);
     border: none;
     border-radius: 0;
@@ -266,7 +507,7 @@
 
   &:hover,
   &:focus-visible {
-    stroke-width: 15;
+    stroke-width: var(--chart-ring-width-active);
   }
 }
 
@@ -297,7 +538,7 @@
 // Gridlines and axis labels of a dashboard chart.
 @mixin chart-grid {
   stroke: var(--border-color);
-  stroke-width: 1;
+  stroke-width: var(--space-px);
 }
 
 @mixin chart-axis {
@@ -319,6 +560,8 @@
   padding: var(--space-3);
   font-size: var(--font-size-xs);
   transform: translateX(var(--space-3));
+  max-height: var(--tip-max-h, none);
+  overflow-y: auto;
 
   &[data-side='left'] {
     transform: translateX(calc(-100% - var(--space-3)));

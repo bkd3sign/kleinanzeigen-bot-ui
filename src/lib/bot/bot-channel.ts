@@ -1,6 +1,6 @@
 import fs from 'fs';
-import path from 'path';
 import crypto from 'crypto';
+import { getSetting, setSetting } from '@/lib/store/settings';
 
 export type BotChannel = 'latest' | 'preview';
 export const BOT_CHANNELS: readonly BotChannel[] = ['latest', 'preview'];
@@ -9,25 +9,18 @@ export const BOT_CHANNELS: readonly BotChannel[] = ['latest', 'preview'];
 export type ChannelUpdateState = 'current' | 'update' | 'switch' | 'install';
 
 // Channel of the binary the GUI installed last; the binary is shared by all users (BOT_DIR/bot).
-const CHANNEL_FILE = path.join('.temp', 'bot-channel.json');
+const CHANNEL_KEY = 'bot.channel';
 
 export function isBotChannel(value: unknown): value is BotChannel {
   return value === 'latest' || value === 'preview';
 }
 
 export function readInstalledChannel(botDir: string): BotChannel | null {
-  try {
-    const data = JSON.parse(fs.readFileSync(path.join(botDir, CHANNEL_FILE), 'utf-8')) as { channel?: unknown };
-    return isBotChannel(data.channel) ? data.channel : null;
-  } catch {
-    return null;
-  }
+  return getSetting<BotChannel | null>(botDir, CHANNEL_KEY);
 }
 
-export function writeInstalledChannel(botDir: string, channel: BotChannel): void {
-  const file = path.join(botDir, CHANNEL_FILE);
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, JSON.stringify({ channel }), 'utf-8');
+export function writeInstalledChannel(botDir: string, channel: BotChannel): Promise<unknown> {
+  return setSetting(botDir, CHANNEL_KEY, channel);
 }
 
 /** Lowercase hex SHA256 of a file, or null when it cannot be read (bot not installed yet). */

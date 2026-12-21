@@ -20,14 +20,14 @@ const writeAppDraft = (ws: string, id: string, title: string): void => {
   fs.writeFileSync(path.join(dir, `ad_${id}.yaml.draft`), `title: ${JSON.stringify(title)}\ncategory: "161/173"\n`);
 };
 
-beforeEach(() => {
+beforeEach(async () => {
   root = fs.mkdtempSync(path.join(os.tmpdir(), 'app-drafts-route-'));
   process.env.BOT_DIR = root;
   wsA = path.join(root, 'a'); wsB = path.join(root, 'b');
   fs.mkdirSync(wsA); fs.mkdirSync(wsB);
   m.user = { id: 'ua', role: 'user', workspace: wsA };
 });
-afterEach(() => {
+afterEach(async () => {
   fs.rmSync(root, { recursive: true, force: true });
   delete process.env.BOT_DIR;
 });
@@ -47,13 +47,13 @@ describe('GET /api/ads/app-drafts', () => {
     writeAppDraft(wsA, '1', 'Fahrradlampe LED');
     writeAppDraft(wsA, '2', 'Andere Anzeige');
     expect(await get()).toHaveLength(2);
-    markKaDrafts(wsA, { 'ads/a/ad_a.yaml': { saved_at: 'x', title: '  fahrradlampe led ' } });
+    await markKaDrafts(wsA, { 'ads/a/ad_a.yaml': { saved_at: 'x', title: '  fahrradlampe led ' } });
     expect(await get()).toEqual(['Andere Anzeige']);
   });
 
   it('a mark of another workspace hides nothing', async () => {
     writeAppDraft(wsA, '1', 'Fahrradlampe LED');
-    markKaDrafts(wsB, { 'ads/a/ad_a.yaml': { saved_at: 'x', title: 'Fahrradlampe LED' } });
+    await markKaDrafts(wsB, { 'ads/a/ad_a.yaml': { saved_at: 'x', title: 'Fahrradlampe LED' } });
     expect(await get()).toEqual(['Fahrradlampe LED']);
   });
 });

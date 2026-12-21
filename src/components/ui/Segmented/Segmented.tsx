@@ -1,6 +1,6 @@
 'use client';
 
-import { useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react';
+import { useLayoutEffect, useRef, type MouseEvent, type ReactNode, type RefObject } from 'react';
 import { useScrollFade } from '@/hooks/useScrollFade';
 import styles from './Segmented.module.scss';
 
@@ -93,7 +93,7 @@ export function SegmentButton({
   children,
 }: {
   active?: boolean;
-  onClick: () => void;
+  onClick: (e: MouseEvent<HTMLButtonElement>) => void;
   size?: 'sm';
   title?: string;
   ariaLabel?: string;

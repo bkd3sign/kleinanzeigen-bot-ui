@@ -18,9 +18,7 @@
   gap: var(--space-0-5);
   min-width: 0;
   padding: var(--space-3) var(--space-1);
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-xl);
-  background: var(--bg-field);
+  @include box-surface(var(--radius-xl), var(--bg-field));
   color: var(--text-primary);
 
   &[data-level='1'] { border-color: transparent; background: var(--heat-1); color: var(--heat-ink); }
@@ -50,8 +48,7 @@
 }
 
 .name {
-  font-size: var(--font-size-xs);
-  font-weight: var(--font-semibold);
+  @include text-caption(null, semibold);
 }
 
 // Size s: the list item around a cell button.
@@ -63,8 +60,7 @@
 
 // Sizes m and l: the average in the cell above the weekday, in the cell's text colour.
 .average {
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-bold);
+  @include text-note(null, bold);
   font-variant-numeric: tabular-nums;
 }
 
@@ -98,9 +94,8 @@
 
 .rowLabel {
   padding-top: var(--space-3);
-  font-size: var(--font-size-xs);
+  @include text-caption(secondary);
   font-weight: var(--font-semibold);
-  color: var(--text-secondary);
 }
 
 // Columns: per weekday a column of bars (one at s and m, three at l), each series scaled to its own peak.
@@ -174,9 +169,8 @@
 }
 
 .barValue {
-  font-size: var(--font-size-2xs);
+  @include text-micro(muted);
   font-variant-numeric: tabular-nums;
-  color: var(--text-muted);
 }
 
 // The fill's percentage refers to this track, not to the value above it, so heights stay proportional.
@@ -207,8 +201,7 @@
 }
 
 .sentence {
+  @include text-note(primary);
   margin: var(--space-4) 0 0;
-  font-size: var(--font-size-sm);
-  color: var(--text-primary);
   text-align: center;
 }

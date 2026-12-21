@@ -119,7 +119,7 @@ export async function PUT(request: NextRequest, context: RouteContext) {
     await writeAd(resolvedPath, ad);
     // Saving shipping settings counts as the review of a "Versand prüfen" ad; other edits leave the flag alone.
     if (typeof ad.id === 'number' && ['shipping_type', 'shipping_options', 'sell_directly'].some((k) => k in updateData)) {
-      updateShippingReview(user.workspace, new Map([[ad.id, false]]));
+      await updateShippingReview(user.workspace, new Map([[ad.id, false]]));
     }
 
     const isNowActive = ad.active !== false;
@@ -147,7 +147,7 @@ export async function PUT(request: NextRequest, context: RouteContext) {
           const origin: ArchiveOrigin = adFolder.startsWith(adsDir + path.sep)
             ? ARCHIVE_SUBDIR_ADS
             : ARCHIVE_SUBDIR_DOWNLOADS;
-          archiveAdFolder(adFolder, user.workspace, origin);
+          await archiveAdFolder(adFolder, user.workspace, origin);
           newResolvedPath = path.join(resolveArchiveSubDir(user.workspace, origin), folderBaseName, yamlBaseName);
         }
       }
@@ -188,7 +188,7 @@ export async function DELETE(request: NextRequest, context: RouteContext) {
       await unlink(match);
     }
     await unlink(resolvedPath);
-    removeFromQueue(user.workspace, [toNFC(path.relative(user.workspace, resolvedPath))]);
+    await removeFromQueue(user.workspace, [toNFC(path.relative(user.workspace, resolvedPath))]);
 
     // Remove the per-ad folder only once it is empty — template-agnostic (honors
     // any folder_name_template), never deletes unrecognized files or the ads root.

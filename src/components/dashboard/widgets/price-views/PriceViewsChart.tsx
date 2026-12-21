@@ -1,8 +1,8 @@
 'use client';
 
-import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react';
-import Link from 'next/link';
-import { adEditHref, formatEuro, formatInt, useElementSize, type PriceViewsPoint } from '../sdk';
+import { useCallback, useId, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react';
+import { ChartTooltip, SampleLink as Link } from '@/components/ui';
+import { adEditHref, formatEuro, formatInt, useChartTip, useElementSize, type PriceViewsPoint } from '../sdk';
 import styles from '../scatter/ScatterChart.module.scss';
 
 // Viewbox units equal CSS pixels (the chart is drawn at its measured box size), so labels keep their size; `height` is the minimum.
@@ -17,7 +17,6 @@ const COMPACT_DOT_RADIUS = 3.5;
 /** A pointer hit counts within this distance of a dot, in chart pixels. */
 const HIT_DISTANCE = 24;
 const TOOLTIP_WIDTH = 220;
-const TOOLTIP_GAP = 12;
 
 /** Rate with at most one decimal: 3,5. */
 const rate = (n: number) => formatInt(Math.round(n * 10) / 10);
@@ -54,13 +53,7 @@ export function PriceViewsChart({ points, compact = false, priceLimit }: PriceVi
   const box = useElementSize(boxRef);
   const redGradId = useId();
 
-  // A tapped tooltip closes on a tap anywhere outside the chart
-  useEffect(() => {
-    if (active === null) return;
-    const close = (e: globalThis.PointerEvent) => { if (!boxRef.current?.contains(e.target as Node)) setActive(null); };
-    document.addEventListener('pointerdown', close);
-    return () => document.removeEventListener('pointerdown', close);
-  }, [active]);
+  const closeTip = useCallback(() => setActive(null), []);
 
   const WIDTH = box.width || dims.width;
   const HEIGHT = Math.max(box.height, dims.height);
@@ -104,10 +97,11 @@ export function PriceViewsChart({ points, compact = false, priceLimit }: PriceVi
   };
 
   const shown = active !== null ? ordered[active] : null;
-  const tipWidth = Math.min(TOOLTIP_WIDTH, WIDTH);
-  const tipX = shown ? x(shown.price) : 0;
-  const tipY = shown ? y(shown.viewsPerDay) : 0;
-  const tipSide = tipX + TOOLTIP_GAP + tipWidth <= WIDTH ? 'right' : tipX - TOOLTIP_GAP - tipWidth >= 0 ? 'left' : 'full';
+  const tip = useChartTip({
+    boxRef, open: active !== null, close: closeTip,
+    pointX: shown ? x(shown.price) : 0, width: TOOLTIP_WIDTH, boxWidth: WIDTH,
+    top: shown ? y(shown.viewsPerDay) - 24 : 0, height: 72, boxHeight: HEIGHT,
+  });
 
   // Leaving the whole box closes the tooltip, so the pointer can move onto it and click the ad
   return (
@@ -165,12 +159,7 @@ export function PriceViewsChart({ points, compact = false, priceLimit }: PriceVi
         ))}
       </svg>
       {shown && (
-        <div
-          className={styles.tooltip}
-          role="status"
-          style={{ '--tip-x': `${tipX}px`, '--tip-y': `${Math.min(Math.max(tipY - 24, 0), HEIGHT - 72)}px`, '--tip-w': `${tipWidth}px` } as CSSProperties}
-          data-side={tipSide}
-        >
+        <ChartTooltip tip={tip} className={styles.tipLayout}>
           <Link href={adEditHref(shown.file)} className={styles.tipLink}>
             <span className={styles.tipTitle}>{shown.title || 'Ohne Titel'}</span>
           </Link>
@@ -179,7 +168,7 @@ export function PriceViewsChart({ points, compact = false, priceLimit }: PriceVi
             <span>{rate(shown.viewsPerDay)} Aufrufe/Tag</span>
           </div>
           {shown.overpriced && <div className={styles.tipFlag}>Teuer, kaum aufgerufen</div>}
-        </div>
+        </ChartTooltip>
       )}
     </div>
   );

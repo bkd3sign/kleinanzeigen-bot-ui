@@ -10,7 +10,7 @@ vi.mock('child_process', () => ({
 }));
 
 import { execFile } from 'child_process';
-import { waitForProfileFree, cleanBrowserProfile, cleanStaleLocks, killOrphanedChromium, ensureProfileFreeForLaunch, resetKleinanzeigenLoginFiles, clearSessionRestoreFiles } from '../browser-cleanup';
+import { TERM_GRACE_MS, getProfileHolderPids, waitForProfileFree, cleanBrowserProfile, cleanStaleLocks, killOrphanedChromium, ensureProfileFreeForLaunch, resetKleinanzeigenLoginFiles, clearSessionRestoreFiles } from '../browser-cleanup';
 
 const mockExecFile = vi.mocked(execFile);
 
@@ -432,12 +432,27 @@ describe('waitForProfileFree', () => {
 
     await expect(promise).resolves.toBe(true);
     expect(mockExecFile).toHaveBeenCalledTimes(1);
+    // The lookup never outlasts the caller's remaining window.
     expect(mockExecFile).toHaveBeenCalledWith(
       'pgrep',
       ['-f', 'user-data-dir=/workspace/.temp/browser-profile'],
-      expect.objectContaining({ timeout: 3000 }),
+      expect.objectContaining({ timeout: 5000 }),
       expect.any(Function),
     );
+  });
+
+  it('gives a poll lookup at most 8 s, and at least 1 s near the deadline', async () => {
+    pgrepThrows(pgrepExit1());
+    const long = waitForProfileFree('/workspace', 20_000);
+    await vi.runAllTimersAsync();
+    await long;
+    expect(mockExecFile).toHaveBeenLastCalledWith('pgrep', expect.any(Array), expect.objectContaining({ timeout: 8000 }), expect.any(Function));
+
+    mockExecFile.mockClear();
+    const short = waitForProfileFree('/workspace', 300);
+    await vi.runAllTimersAsync();
+    await short;
+    expect(mockExecFile).toHaveBeenLastCalledWith('pgrep', expect.any(Array), expect.objectContaining({ timeout: 1000 }), expect.any(Function));
   });
 
   it('treats a missing pgrep binary (ENOENT) as free, not undetermined', async () => {
@@ -451,20 +466,28 @@ describe('waitForProfileFree', () => {
     await expect(promise).resolves.toBe(true);
   });
 
-  it('never reports free while the lookup is undetermined (pgrep timeout under load)', async () => {
+  it('never reports free while the lookup is undetermined and a live lock cannot be judged (pgrep timeout under load)', async () => {
     // Root cause of the scheduled "Failed to connect to browser": a slow pgrep at cron time used
     // to be swallowed as "no processes → free", so the launch proceeded onto a still-locked
-    // profile. An undetermined lookup must poll to the deadline and return false, never true.
+    // profile. An undetermined lookup with a live, unjudgeable lock must poll to the deadline and return false.
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'wait-unknown-'));
+    const profile = path.join(tmp, '.temp', 'browser-profile');
+    fs.mkdirSync(profile, { recursive: true });
+    fs.symlinkSync(`somehost-${process.pid}`, path.join(profile, 'SingletonLock'));
     const killSpy = vi.spyOn(process, 'kill').mockReturnValue(true);
+    const readSpy = vi.spyOn(fs, 'readFileSync').mockImplementation(() => { throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' }); });
     pgrepThrows(pgrepUndetermined());
 
-    const promise = waitForProfileFree('/workspace', 500, { kill: true });
+    const promise = waitForProfileFree(tmp, 500, { kill: true });
     await vi.runAllTimersAsync();
 
     await expect(promise).resolves.toBe(false);
     // No PID was ever identified, so nothing is killed on the unknown branch.
-    expect(killSpy).not.toHaveBeenCalled();
+    expect(killSpy).not.toHaveBeenCalledWith(expect.anything(), 'SIGTERM');
+    expect(killSpy).not.toHaveBeenCalledWith(expect.anything(), 'SIGKILL');
+    readSpy.mockRestore();
     killSpy.mockRestore();
+    fs.rmSync(tmp, { recursive: true, force: true });
   });
 
   it('polls until no processes remain, then returns true', async () => {
@@ -591,6 +614,188 @@ describe('SingletonLock holder fallback (pgrep-independent)', () => {
   });
 });
 
+describe('pgrep lookup timeout decided by the profile lock', () => {
+  let tmpDir: string;
+  let profileDir: string;
+  const lockPath = () => path.join(profileDir, 'SingletonLock');
+  const deadPid = 2_147_483_000;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    mockExecFile.mockReset();
+    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lookup-timeout-'));
+    profileDir = path.join(tmpDir, '.temp', 'browser-profile');
+    fs.mkdirSync(profileDir, { recursive: true });
+    pgrepThrows(pgrepUndetermined());
+  });
+
+  afterEach(() => {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  });
+
+  function mockProc(cmdline: string | null): void {
+    const real = fs.readFileSync;
+    vi.spyOn(fs, 'readFileSync').mockImplementation(((p: fs.PathOrFileDescriptor, ...rest: unknown[]) => {
+      if (String(p).startsWith('/proc/')) {
+        if (cmdline === null) throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' });
+        return cmdline;
+      }
+      return (real as (...a: unknown[]) => unknown)(p, ...rest);
+    }) as typeof fs.readFileSync);
+  }
+
+  it('is free after one SIGTERM grace period, not at once, when there is no SingletonLock', async () => {
+    let done = false;
+    const promise = waitForProfileFree(tmpDir, 11_000, { kill: true }).then((v) => { done = v; return v; });
+    await vi.advanceTimersByTimeAsync(TERM_GRACE_MS - 500);
+    expect(done).toBe(false);
+    await vi.advanceTimersByTimeAsync(1000);
+    await expect(promise).resolves.toBe(true);
+  });
+
+  it('is not free while a browser that was seen has dropped its lock but is still alive (graceful shutdown)', async () => {
+    // First poll: lock names the live holder → SIGTERM. The browser then removes its lock at the start of its shutdown and keeps flushing.
+    fs.symlinkSync(`somehost-${process.pid}`, lockPath());
+    mockProc(`chromium\0--user-data-dir=${profileDir}\0`);
+    const killSpy = vi.spyOn(process, 'kill').mockReturnValue(true);
+    const promise = waitForProfileFree(tmpDir, 9000, { kill: true });
+    await vi.advanceTimersByTimeAsync(150);
+    fs.rmSync(lockPath());
+    await vi.runAllTimersAsync();
+    await expect(promise).resolves.toBe(false);
+    expect(killSpy).toHaveBeenCalledWith(process.pid, 'SIGKILL');
+  });
+
+  it('becomes free once the browser that dropped its lock has exited', async () => {
+    fs.symlinkSync(`somehost-${process.pid}`, lockPath());
+    mockProc(`chromium\0--user-data-dir=${profileDir}\0`);
+    let alive = true;
+    vi.spyOn(process, 'kill').mockImplementation(((_pid: number, signal?: string | number) => {
+      if (signal === 0 && !alive) throw Object.assign(new Error('ESRCH'), { code: 'ESRCH' });
+      return true;
+    }) as typeof process.kill);
+    const promise = waitForProfileFree(tmpDir, 11_000, { kill: true });
+    await vi.advanceTimersByTimeAsync(150);
+    fs.rmSync(lockPath());
+    await vi.advanceTimersByTimeAsync(4000);
+    alive = false;
+    await vi.advanceTimersByTimeAsync(4000);
+    await expect(promise).resolves.toBe(true);
+  });
+
+  it('reports the last state: unknown lookup, live holders, or a browser still exiting', async () => {
+    fs.symlinkSync(`somehost-${process.pid}`, lockPath());
+    mockProc(null);
+    vi.spyOn(process, 'kill').mockReturnValue(true);
+    const unknown = ensureProfileFreeForLaunch(tmpDir, { timeoutMs: 1500 });
+    await vi.runAllTimersAsync();
+    await expect(unknown).resolves.toEqual({ free: false, holders: null });
+  });
+
+  it('reports a holder that survived the kills', async () => {
+    fs.symlinkSync(`somehost-${process.pid}`, lockPath());
+    mockProc(`chromium\0--user-data-dir=${profileDir}\0`);
+    vi.spyOn(process, 'kill').mockReturnValue(true);
+    const state = ensureProfileFreeForLaunch(tmpDir, { timeoutMs: 1500 });
+    await vi.runAllTimersAsync();
+    await expect(state).resolves.toEqual({ free: false, holders: [process.pid] });
+  });
+
+  it('reports an empty holder list when the lock-less settle window did not finish', async () => {
+    const state = ensureProfileFreeForLaunch(tmpDir, { timeoutMs: 1500 });
+    await vi.runAllTimersAsync();
+    await expect(state).resolves.toEqual({ free: false, holders: [] });
+  });
+
+  it('a positive tool answer frees the profile even if a seen browser lost its lock', async () => {
+    fs.symlinkSync(`somehost-${process.pid}`, lockPath());
+    mockProc(`chromium\0--user-data-dir=${profileDir}\0`);
+    vi.spyOn(process, 'kill').mockReturnValue(true);
+    const state = ensureProfileFreeForLaunch(tmpDir, { timeoutMs: 3000 });
+    await vi.advanceTimersByTimeAsync(150);
+    fs.rmSync(lockPath());
+    pgrepThrows(pgrepExit1());
+    await vi.runAllTimersAsync();
+    await expect(state).resolves.toMatchObject({ free: true });
+  });
+
+  // Contention row: post-job messaging launch (gateway waits 5 s for the bot's browser, never killing it) under a pgrep timeout.
+  it('post-job wait: a bot browser that dropped its lock mid-exit holds the launch back for the whole 5 s window, within 5 s', async () => {
+    fs.symlinkSync(`somehost-${process.pid}`, lockPath());
+    mockProc(`chromium\0--user-data-dir=${profileDir}\0`);
+    vi.spyOn(process, 'kill').mockReturnValue(true);
+    const start = Date.now();
+    const promise = waitForProfileFree(tmpDir, 5000);
+    await vi.advanceTimersByTimeAsync(150);
+    fs.rmSync(lockPath());
+    await vi.runAllTimersAsync();
+    await expect(promise).resolves.toBe(false);
+    expect(Date.now() - start).toBeLessThan(5500);
+    for (const call of mockExecFile.mock.calls) expect((call[2] as { timeout: number }).timeout).toBeLessThanOrEqual(5000);
+  });
+
+  it('post-job wait: without any browser the launch is released inside the 5 s window', async () => {
+    const start = Date.now();
+    const promise = waitForProfileFree(tmpDir, 5000);
+    await vi.runAllTimersAsync();
+    await expect(promise).resolves.toBe(true);
+    expect(Date.now() - start).toBeLessThan(5000);
+  });
+
+  it('getProfileHolderPids keeps "no lock, no tool answer" undetermined', async () => {
+    await expect(getProfileHolderPids(tmpDir)).resolves.toBeNull();
+  });
+
+  it('getProfileHolderPids: a stale lock means nothing holds the profile', async () => {
+    fs.symlinkSync(`somehost-${deadPid}`, lockPath());
+    await expect(getProfileHolderPids(tmpDir)).resolves.toEqual([]);
+  });
+
+  it('treats a lock pointing at a dead PID as stale and removes it on launch prep', async () => {
+    fs.symlinkSync(`somehost-${deadPid}`, lockPath());
+    const promise = ensureProfileFreeForLaunch(tmpDir);
+    await vi.runAllTimersAsync();
+    await expect(promise).resolves.toMatchObject({ free: true });
+    expect(fs.existsSync(lockPath())).toBe(false);
+  });
+
+  it('keeps a live holder whose cmdline matches: SIGTERM, then SIGKILL, never free', async () => {
+    fs.symlinkSync(`somehost-${process.pid}`, lockPath());
+    mockProc(`chromium\0--user-data-dir=${profileDir}\0`);
+    const killSpy = vi.spyOn(process, 'kill').mockReturnValue(true);
+
+    const promise = waitForProfileFree(tmpDir, 5000, { kill: true });
+    await vi.runAllTimersAsync();
+
+    await expect(promise).resolves.toBe(false);
+    expect(killSpy).toHaveBeenCalledWith(process.pid, 'SIGTERM');
+    expect(killSpy).toHaveBeenCalledWith(process.pid, 'SIGKILL');
+  });
+
+  it('stays unknown (never free) for a live lock whose cmdline is unreadable', async () => {
+    fs.symlinkSync(`somehost-${process.pid}`, lockPath());
+    mockProc(null);
+    const killSpy = vi.spyOn(process, 'kill').mockReturnValue(true);
+
+    const promise = waitForProfileFree(tmpDir, 1000, { kill: true });
+    await vi.runAllTimersAsync();
+
+    await expect(promise).resolves.toBe(false);
+    expect(killSpy).not.toHaveBeenCalledWith(expect.anything(), 'SIGTERM');
+  });
+
+  it('treats a live PID that is not a Chromium of this profile (recycled) as stale', async () => {
+    fs.symlinkSync(`somehost-${process.pid}`, lockPath());
+    mockProc('unrelated\0--flag\0');
+    vi.spyOn(process, 'kill').mockReturnValue(true);
+
+    const promise = waitForProfileFree(tmpDir, 5000, { kill: true });
+    await vi.runAllTimersAsync();
+
+    await expect(promise).resolves.toBe(true);
+  });
+});
+
 describe('ensureProfileFreeForLaunch', () => {
   let tmpDir: string;
 
@@ -616,7 +821,7 @@ describe('ensureProfileFreeForLaunch', () => {
     const promise = ensureProfileFreeForLaunch(tmpDir);
     await vi.runAllTimersAsync();
 
-    await expect(promise).resolves.toBe(true);
+    await expect(promise).resolves.toMatchObject({ free: true });
     expect(fs.existsSync(path.join(profileDir, 'SingletonLock'))).toBe(false);
     expect(fs.existsSync(path.join(profileDir, 'Default', 'Current Session'))).toBe(true);
   });
@@ -630,7 +835,7 @@ describe('ensureProfileFreeForLaunch', () => {
     const promise = ensureProfileFreeForLaunch(tmpDir, { fullWipe: true });
     await vi.runAllTimersAsync();
 
-    await expect(promise).resolves.toBe(true);
+    await expect(promise).resolves.toMatchObject({ free: true });
     expect(fs.existsSync(path.join(profileDir, 'Default', 'Current Session'))).toBe(false);
   });
 
@@ -641,7 +846,7 @@ describe('ensureProfileFreeForLaunch', () => {
     const promise = ensureProfileFreeForLaunch(tmpDir, { timeoutMs: 300 });
     await vi.runAllTimersAsync();
 
-    await expect(promise).resolves.toBe(false);
+    await expect(promise).resolves.toMatchObject({ free: false });
   });
 
   // Default window: 8 s to find the holder gone + the 3 s SIGTERM grace, so SIGKILL still gets its old 8 s.
@@ -653,7 +858,7 @@ describe('ensureProfileFreeForLaunch', () => {
     const promise = ensureProfileFreeForLaunch(tmpDir);
     await vi.runAllTimersAsync();
 
-    await expect(promise).resolves.toBe(false);
+    await expect(promise).resolves.toMatchObject({ free: false });
     expect(Date.now() - start).toBeGreaterThanOrEqual(11_000);
     expect(killSpy.mock.calls.filter((c) => c[1] === 'SIGKILL').length).toBeGreaterThan(30);
   });

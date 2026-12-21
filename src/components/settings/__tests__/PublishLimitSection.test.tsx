@@ -24,8 +24,8 @@ afterEach(async () => {
   host.remove();
 });
 
-const render = async (value: StoredPublishLimit, meta = META, onChange = vi.fn()) => {
-  await act(async () => { root.render(<PublishLimitSection value={value} onChange={onChange} meta={meta} open onToggle={() => {}} />); });
+const render = async (value: StoredPublishLimit, meta = META, onChange = vi.fn(), saved: StoredPublishLimit = value) => {
+  await act(async () => { root.render(<PublishLimitSection value={value} saved={saved} onChange={onChange} meta={meta} open onToggle={() => {}} />); });
   return onChange;
 };
 const toggle = () => document.querySelector<HTMLInputElement>('input[role="switch"]');
@@ -91,15 +91,27 @@ describe('PublishLimitSection', () => {
     expect(windowSelect()?.disabled).toBe(true);
   });
 
-  it('reads the „Aktuell“ line per account, shared, with one account and without a limit', async () => {
+  it('reads the summary line per account, shared, with one account and without a limit', async () => {
     await render({ ...ON, scope: 'account' }, { ...META, accounts: 3 });
-    expect(document.body.textContent).toContain('Aktuell: 3 Konten · bis zu 10 Anzeigen alle 3 h pro Konto (30 insgesamt)');
+    expect(document.body.textContent).toContain('Aktuell: bis zu 10 Anzeigen alle 3 h pro Konto (30 insgesamt)');
     await render(ON, { ...META, accounts: 3 });
-    expect(document.body.textContent).toContain('Aktuell: 3 Konten · bis zu 10 Anzeigen alle 3 h, insgesamt');
+    expect(document.body.textContent).toContain('Aktuell: bis zu 10 Anzeigen alle 3 h, insgesamt (3 Konten)');
     await render(ON, { ...META, accounts: 1 });
-    expect(document.body.textContent).toContain('Aktuell: 1 Konto · bis zu 10 Anzeigen alle 3 h, insgesamt');
+    expect(document.body.textContent).toContain('Aktuell: bis zu 10 Anzeigen alle 3 h, insgesamt (1 Konto)');
     await render({ ...ON, per_window: null });
     expect(document.body.textContent).toContain('Aktuell: kein Limit · Kontingent-Bremse aktiv');
+  });
+
+  it('an unsaved draft shows itself as ungspeichert and keeps the saved state as „Aktuell“', async () => {
+    await render({ ...ON, per_window: 20 }, META, vi.fn(), ON);
+    expect(document.body.textContent).toContain('Ungespeichert: bis zu 20 Anzeigen alle 3 h, insgesamt (2 Konten)');
+    expect(document.body.textContent).toContain('Aktuell (gespeichert): bis zu 10 Anzeigen alle 3 h, insgesamt (2 Konten)');
+    expect(document.body.textContent).not.toContain('Ungespeichert: bis zu 10');
+  });
+
+  it('an unsaved draft marks the collapsed section meta', async () => {
+    await render({ ...ON, per_window: 20 }, META, vi.fn(), ON);
+    expect(document.body.textContent).toContain('20 pro 3 h · ungespeichert');
   });
 
   it('with one account shows two fields in the first row and no „Limit gilt für“', async () => {

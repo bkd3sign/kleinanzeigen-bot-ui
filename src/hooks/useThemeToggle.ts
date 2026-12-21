@@ -12,18 +12,21 @@ export interface ThemeToggle {
   next: Theme;
   animating: boolean;
   toggle: (origin?: HTMLElement | null) => void;
+  /** Switches to a given choice (the drawer's three-way control) with the same reveal; the current choice is a no-op. */
+  set: (theme: Theme, origin?: HTMLElement | null) => void;
 }
 
 /**
- * Theme switch (light → dark → system) with the circle-reveal view transition, shared by the header button and the
- * profile menu row. `toggle(origin)` starts the reveal from the centre of the clicked element.
+ * Theme switch with the circle-reveal view transition, shared by the header button (`toggle`: light → dark → system)
+ * and the phone drawer's three-way control (`set`). The reveal starts from the centre of the clicked element.
  */
 export function useThemeToggle(): ThemeToggle {
   const { theme, setTheme } = useTheme();
   const [animating, setAnimating] = useState(false);
   const next = NEXT_THEME[theme];
 
-  const toggle = useCallback((origin?: HTMLElement | null) => {
+  const set = useCallback((target: Theme, origin?: HTMLElement | null) => {
+    if (target === theme) return;
     setAnimating(true);
     setTimeout(() => setAnimating(false), 500);
 
@@ -44,13 +47,15 @@ export function useThemeToggle(): ThemeToggle {
       document.documentElement.style.setProperty('--reveal-radius', `${radius}px`);
 
       document.startViewTransition(() => {
-        setTheme(next);
+        setTheme(target);
       });
     } else {
       // Instant switch when the View Transitions API is unavailable
-      setTheme(next);
+      setTheme(target);
     }
-  }, [next, setTheme]);
+  }, [theme, setTheme]);
 
-  return { theme, next, animating, toggle };
+  const toggle = useCallback((origin?: HTMLElement | null) => set(next, origin), [set, next]);
+
+  return { theme, next, animating, toggle, set };
 }

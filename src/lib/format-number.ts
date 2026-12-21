@@ -29,3 +29,11 @@ export const formatSignedPercent = (n: number): string => {
 
 /** Euro-cent amount with a decimal POINT (not comma), decimals only when needed: 12 € / 12.50 € (chat ad price). */
 export const formatEuroCents = (cents: number): string => `${(cents / 100).toFixed(cents % 100 === 0 ? 0 : 2)} €`;
+
+/** Short duration label for ms: one-decimal seconds below 10 s, whole seconds below 90 s, else minutes. */
+export function formatDurationShort(ms: number): string {
+  const seconds = ms / 1000;
+  if (seconds < 10) return `${seconds.toFixed(1).replace('.', ',')} s`;
+  if (seconds < 90) return `${Math.round(seconds)} s`;
+  return `${Math.round(seconds / 60)} Min`;
+}

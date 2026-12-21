@@ -11,14 +11,14 @@ vi.mock('web-push', () => ({
 
 let dir: string;
 
-beforeEach(() => {
+beforeEach(async () => {
   dir = makeTmpBotDir();
   sendNotification.mockReset();
   sendNotification.mockResolvedValue({ statusCode: 201 });
   vi.resetModules();
 });
 
-afterEach(() => {
+afterEach(async () => {
   vi.useRealTimers();
   vi.restoreAllMocks();
   fs.rmSync(dir, { recursive: true, force: true });
@@ -38,7 +38,7 @@ const msg = (over: Partial<PushMessage> = {}): PushMessage => ({
 
 async function setup(records: ReturnType<typeof rec>[]) {
   const store = await import('../store');
-  for (const r of records) store.upsertSubscription(dir, r);
+  for (const r of records) await store.upsertSubscription(dir, r);
   return { store, send: await import('../send'), badge: await import('../badge') };
 }
 
@@ -151,7 +151,7 @@ describe('sendPush', () => {
   it('subscription added during a send survives 410 cleanup', async () => {
     const { send, store } = await setup([rec('https://fcm.googleapis.com/p/dead')]);
     sendNotification.mockImplementation(async () => {
-      store.upsertSubscription(dir, rec('https://fcm.googleapis.com/p/new'));
+      await store.upsertSubscription(dir, rec('https://fcm.googleapis.com/p/new'));
       throw Object.assign(new Error('gone'), { statusCode: 410 });
     });
     await send.sendPush(dir, msg());

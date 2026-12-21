@@ -2,7 +2,7 @@
 
 import { useState, useCallback, useEffect, useMemo } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { Modal, Button, Input, Toggle, ChoiceList, ChoiceItem, ModalSectionLabel, Section, Segmented, SegmentButton, UiIcon, useToast } from '@/components/ui';
+import { Modal, Button, Input, LinkButton, Notice, Toggle, ChoiceList, ChoiceItem, ModalSectionLabel, Section, Segmented, SegmentButton, UiIcon, useToast } from '@/components/ui';
 import { confirmDeleteLiveAds } from '@/lib/ads/confirmations';
 import { isLiveDeletable } from '@/lib/ads/status';
 import { encodeAdFilePath } from '@/lib/ads/paths';
@@ -59,6 +59,7 @@ function Panel({
       open={isOpen}
       onToggle={() => onToggle(id)}
       danger={danger}
+      size="choice"
     >
       {children}
     </Section>
@@ -586,43 +587,48 @@ export function AdBulkEditModal({ open, onClose, onClear, selectedAds }: AdBulkE
             </div>
 
             {aprJumpAds.length > 0 && (
-              <div className={styles.aprJumpHint}>
-                <span>
-                  Bei {aprJumpAds.length} von {selectedAds.length}{' '}
-                  {selectedAds.length === 1 ? 'Anzeige' : 'Anzeigen'}{' '}
-                  {aprJumpAds.every(({ jump }) => jump.nextPrice < jump.currentPrice)
-                    ? <>
-                        springt der Preis beim nächsten Repost direkt (statt schrittweise zu sinken),
-                        weil der Bot dort Reduktionen nachgezählt hat, die der bisherige Mindestpreis
-                        blockierte — z.&nbsp;B. {formatEuro2(aprJumpAds[0].jump.currentPrice)} → {formatEuro2(aprJumpAds[0].jump.nextPrice)}.
-                      </>
-                    : <>
-                        ändert sich der Preis beim nächsten Repost direkt — teils nach oben, weil der
-                        neue Mindestpreis über dem aktuellen Preis liegt. Details je Anzeige in der Liste.
-                      </>}
-                </span>
-                <button
-                  type="button"
-                  className={styles.aprJumpToggle}
-                  aria-expanded={showAprJumpAds}
-                  onClick={() => setShowAprJumpAds((v) => !v)}
-                >
-                  <UiIcon name={showAprJumpAds ? 'chevronUp' : 'chevronDown'} size={14} />
-                  {showAprJumpAds ? 'Anzeigen ausblenden' : 'Anzeigen'}
-                </button>
-                {showAprJumpAds && (
-                  <div className={styles.aprJumpList}>
-                    {aprJumpAds.map(({ ad, jump }) => (
-                      <div key={ad.file} className={styles.aprJumpRow}>
-                        <span className={styles.aprJumpRowTitle}>{ad.title || ad.file}</span>
-                        <span className={styles.aprJumpRowPrice}>
-                          {formatEuro2(jump.currentPrice)} → {formatEuro2(jump.nextPrice)}
-                        </span>
+              <Notice
+                tone="warning"
+                compact
+                extra={(
+                  <>
+                    <LinkButton
+                      tone="muted"
+                      className={styles.aprJumpToggle}
+                      aria-expanded={showAprJumpAds}
+                      onClick={() => setShowAprJumpAds((v) => !v)}
+                    >
+                      <UiIcon name={showAprJumpAds ? 'chevronUp' : 'chevronDown'} size="xs" />
+                      {showAprJumpAds ? 'Anzeigen ausblenden' : 'Anzeigen'}
+                    </LinkButton>
+                    {showAprJumpAds && (
+                      <div className={styles.aprJumpList}>
+                        {aprJumpAds.map(({ ad, jump }) => (
+                          <div key={ad.file} className={styles.aprJumpRow}>
+                            <span className={styles.aprJumpRowTitle}>{ad.title || ad.file}</span>
+                            <span className={styles.aprJumpRowPrice}>
+                              {formatEuro2(jump.currentPrice)} → {formatEuro2(jump.nextPrice)}
+                            </span>
+                          </div>
+                        ))}
                       </div>
-                    ))}
-                  </div>
+                    )}
+                  </>
                 )}
-              </div>
+              >
+                Bei {aprJumpAds.length} von {selectedAds.length}{' '}
+                {selectedAds.length === 1 ? 'Anzeige' : 'Anzeigen'}{' '}
+                {aprJumpAds.every(({ jump }) => jump.nextPrice < jump.currentPrice)
+                  ? <>
+                      springt der Preis beim nächsten Repost direkt (statt schrittweise zu sinken),
+                      weil der Bot dort Reduktionen nachgezählt hat, die der bisherige Mindestpreis
+                      blockierte — z.&nbsp;B. {formatEuro2(aprJumpAds[0].jump.currentPrice)} → {formatEuro2(aprJumpAds[0].jump.nextPrice)}.
+                    </>
+                  : <>
+                      ändert sich der Preis beim nächsten Repost direkt — teils nach oben, weil der
+                      neue Mindestpreis über dem aktuellen Preis liegt. Details je Anzeige in der Liste.
+                    </>}
+              </Notice>
             )}
           </>
           )}

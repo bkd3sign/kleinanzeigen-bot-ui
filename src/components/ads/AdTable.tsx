@@ -73,10 +73,10 @@ const HEAD_CLASSES: Record<AdColumnKey, string> = {
 };
 
 const COLUMN_WIDTHS: Record<AdColumnKey, number> = {
-  price: 95, apr: 88, apr_room: 120, reposts: 115, reductions: 135, republication_interval: 125,
-  next_repub: 150, category: 190, status: 112, shipping_type: 120, views: 115, views_trend: 170,
-  watchlist: 130, ka_order: 125, created_on: 120, updated_on: 150, expires_at: 105,
-  days_online: 150, views_per_day: 155, replies: 160, watch_rate: 140, reply_rate: 165,
+  price: 100, apr: 88, apr_room: 126, reposts: 124, reductions: 145, republication_interval: 132,
+  next_repub: 150, category: 190, status: 112, shipping_type: 124, views: 124, views_trend: 170,
+  watchlist: 138, ka_order: 135, created_on: 128, updated_on: 159, expires_at: 105,
+  days_online: 150, views_per_day: 155, replies: 160, watch_rate: 140, reply_rate: 171,
   ka_suggestion: 175, gap: 125,
 };
 
@@ -350,16 +350,7 @@ export function AdTable({ ads, selectedFiles, onSelect, selectMode = false, sort
       title: explain[key] ?? 'Ziehen zum Umsortieren',
       'data-dragover': dragOverKey === key ? '' : undefined,
     };
-    switch (key) {
-      case 'reposts': case 'reductions': case 'republication_interval': case 'next_repub':
-      case 'category': case 'status': case 'shipping_type': case 'views': case 'views_trend':
-      case 'watchlist': case 'ka_order': case 'created_on': case 'updated_on': case 'expires_at':
-      case 'days_online': case 'views_per_day': case 'replies': case 'watch_rate':
-      case 'reply_rate': case 'ka_suggestion': case 'gap':
-        return <Th key={key} hideNarrow {...headProps}>{columnLabel(key)}</Th>;
-      default:
-        return <Th key={key} {...headProps}>{columnLabel(key)}</Th>;
-    }
+    return <Th key={key} {...headProps}>{columnLabel(key)}</Th>;
   }, [thCls, handleSort, activeSortIcon, handleHeadDragStart, handleHeadDragOver, handleHeadDrop, dragOverKey]);
 
 
@@ -438,7 +429,7 @@ export function AdTable({ ads, selectedFiles, onSelect, selectMode = false, sort
                   title="Spalten ein-/ausblenden"
                   aria-label="Spalten ein-/ausblenden"
                   aria-expanded={columnsOpen}
-                ><UiIcon name="more" size={14} /></Button>
+                ><UiIcon name="more" size="xs" /></Button>
               </div>
             </Th>
           </tr>
@@ -488,25 +479,25 @@ export function AdTable({ ads, selectedFiles, onSelect, selectMode = false, sort
             {(() => { const room = aprRoom(ad); return room != null ? formatEuroExact(room) : '–'; })()}
           </Td>
         );
-        case 'reposts': return <Td key={key} data-dragover={dragOverKey === key ? '' : undefined} align="center" hideNarrow nowrap>{ad.repost_count ?? 0}</Td>;
-        case 'reductions': return <Td key={key} data-dragover={dragOverKey === key ? '' : undefined} align="center" hideNarrow nowrap>{ad.price_reduction_count ?? 0}</Td>;
+        case 'reposts': return <Td key={key} data-dragover={dragOverKey === key ? '' : undefined} align="center" nowrap>{ad.repost_count ?? 0}</Td>;
+        case 'reductions': return <Td key={key} data-dragover={dragOverKey === key ? '' : undefined} align="center" nowrap>{ad.price_reduction_count ?? 0}</Td>;
         case 'republication_interval': return (
-          <Td key={key} data-dragover={dragOverKey === key ? '' : undefined} align="center" hideNarrow nowrap>
+          <Td key={key} data-dragover={dragOverKey === key ? '' : undefined} align="center" nowrap>
             {ad.republication_interval ? `${ad.republication_interval}d` : '–'}
           </Td>
         );
         case 'next_repub': return (
-          <Td key={key} data-dragover={dragOverKey === key ? '' : undefined} align="center" hideNarrow nowrap>
+          <Td key={key} data-dragover={dragOverKey === key ? '' : undefined} align="center" nowrap>
             {(() => { const d = getNextRepubDate(ad); return d ? formatDay(d.toISOString()) : '–'; })()}
           </Td>
         );
         case 'category': return (
-          <Td key={key} data-dragover={dragOverKey === key ? '' : undefined} hideNarrow truncate className={styles.tdCategory} title={unknownCategoryTitle(catName(ad.category), ad.category)}>
+          <Td key={key} data-dragover={dragOverKey === key ? '' : undefined} truncate className={styles.tdCategory} title={unknownCategoryTitle(catName(ad.category), ad.category)}>
             {ad.category ? catName(ad.category) : '–'}
           </Td>
         );
         case 'status': return (
-          <Td key={key} data-dragover={dragOverKey === key ? '' : undefined} align="center" hideNarrow nowrap>
+          <Td key={key} data-dragover={dragOverKey === key ? '' : undefined} align="center" nowrap>
             <div className={styles.statusStack}>
               {(() => {
                 const label = getStatusLabel(ad, adStats);
@@ -524,43 +515,43 @@ export function AdTable({ ads, selectedFiles, onSelect, selectMode = false, sort
             </div>
           </Td>
         );
-        case 'shipping_type': return <Td key={key} data-dragover={dragOverKey === key ? '' : undefined} align="center" hideNarrow nowrap><ShippingCell ad={ad} /></Td>;
-        case 'views': return <Td key={key} data-dragover={dragOverKey === key ? '' : undefined} align="center" hideNarrow nowrap>{adStats?.views ?? 0}</Td>;
+        case 'shipping_type': return <Td key={key} data-dragover={dragOverKey === key ? '' : undefined} align="center" nowrap><ShippingCell ad={ad} /></Td>;
+        case 'views': return <Td key={key} data-dragover={dragOverKey === key ? '' : undefined} align="center" nowrap>{adStats?.views ?? 0}</Td>;
         case 'views_trend': return (
-          <Td key={key} data-dragover={dragOverKey === key ? '' : undefined} align="center" hideNarrow nowrap title="Aufrufe seit dem letzten aufgezeichneten Tag">
+          <Td key={key} data-dragover={dragOverKey === key ? '' : undefined} align="center" nowrap title="Aufrufe seit dem letzten aufgezeichneten Tag">
             {(() => { const t = viewsTrend(ad, statsData); return t == null ? '–' : `${t > 0 ? '+' : ''}${t} Aufrufe`; })()}
           </Td>
         );
-        case 'watchlist': return <Td key={key} data-dragover={dragOverKey === key ? '' : undefined} align="center" hideNarrow nowrap>{adStats?.watchlist ?? 0}</Td>;
-        case 'ka_order': return <Td key={key} data-dragover={dragOverKey === key ? '' : undefined} align="center" hideNarrow nowrap>{adStats?.ka_order ?? '–'}</Td>;
+        case 'watchlist': return <Td key={key} data-dragover={dragOverKey === key ? '' : undefined} align="center" nowrap>{adStats?.watchlist ?? 0}</Td>;
+        case 'ka_order': return <Td key={key} data-dragover={dragOverKey === key ? '' : undefined} align="center" nowrap>{adStats?.ka_order ?? '–'}</Td>;
         case 'created_on': return (
-          <Td key={key} data-dragover={dragOverKey === key ? '' : undefined} align="center" hideNarrow nowrap>
+          <Td key={key} data-dragover={dragOverKey === key ? '' : undefined} align="center" nowrap>
             {ad.created_on ? formatDay(ad.created_on) : '–'}
           </Td>
         );
         case 'updated_on': return (
-          <Td key={key} data-dragover={dragOverKey === key ? '' : undefined} align="center" hideNarrow nowrap>
+          <Td key={key} data-dragover={dragOverKey === key ? '' : undefined} align="center" nowrap>
             {ad.updated_on ? formatDay(ad.updated_on) : '–'}
           </Td>
         );
         case 'expires_at': return (
-          <Td key={key} data-dragover={dragOverKey === key ? '' : undefined} align="center" hideNarrow nowrap title={expiry ? expiryTitle(expiry, ad) : undefined}>
+          <Td key={key} data-dragover={dragOverKey === key ? '' : undefined} align="center" nowrap title={expiry ? expiryTitle(expiry, ad) : undefined}>
             {expiry ? formatKaDate(expiry.date) : '–'}
             {expiry?.source === 'estimate' && <span className={styles.estimateMark}>{ESTIMATE_MARK}</span>}
           </Td>
         );
-        case 'days_online': return <Td key={key} align="center" hideNarrow nowrap>{perf.days ?? '–'}</Td>;
-        case 'views_per_day': return <Td key={key} align="center" hideNarrow nowrap>{perf.viewsPerDay === null ? '–' : formatDecimal1(perf.viewsPerDay)}</Td>;
-        case 'replies': return <Td key={key} align="center" hideNarrow nowrap>{perf.replies}</Td>;
-        case 'watch_rate': return <Td key={key} align="center" hideNarrow nowrap>{perf.watchRate === null ? '–' : formatPercent1(perf.watchRate)}</Td>;
-        case 'reply_rate': return <Td key={key} align="center" hideNarrow nowrap>{perf.replyRate === null ? '–' : formatPercent1(perf.replyRate)}</Td>;
-        case 'ka_suggestion': return <Td key={key} align="center" hideNarrow nowrap>{perf.recommended === null ? '–' : formatEuro(perf.recommended)}</Td>;
+        case 'days_online': return <Td key={key} align="center" nowrap>{perf.days ?? '–'}</Td>;
+        case 'views_per_day': return <Td key={key} align="center" nowrap>{perf.viewsPerDay === null ? '–' : formatDecimal1(perf.viewsPerDay)}</Td>;
+        case 'replies': return <Td key={key} align="center" nowrap>{perf.replies}</Td>;
+        case 'watch_rate': return <Td key={key} align="center" nowrap>{perf.watchRate === null ? '–' : formatPercent1(perf.watchRate)}</Td>;
+        case 'reply_rate': return <Td key={key} align="center" nowrap>{perf.replyRate === null ? '–' : formatPercent1(perf.replyRate)}</Td>;
+        case 'ka_suggestion': return <Td key={key} align="center" nowrap>{perf.recommended === null ? '–' : formatEuro(perf.recommended)}</Td>;
         case 'gap': return (
-          <Td key={key} align="center" hideNarrow nowrap>
+          <Td key={key} align="center" nowrap>
             {perf.gap === null ? '–' : <Badge variant={perf.gapTone === 'red' ? 'danger' : perf.gapTone === 'yellow' ? 'warning' : 'success'}>{formatSignedPercent(perf.gap)}</Badge>}
           </Td>
         );
-        default: return <Td key={key} align="center" hideNarrow nowrap>–</Td>;
+        default: return <Td key={key} align="center" nowrap>–</Td>;
       }
     };
 
@@ -610,7 +601,7 @@ export function AdTable({ ads, selectedFiles, onSelect, selectMode = false, sort
                     onClick={(e) => { e.stopPropagation(); toggleMenu(ad, e); }}
                     title="Aktionen"
                     aria-label="Aktionen"
-                  ><UiIcon name="more" size={14} /></Button>
+                  ><UiIcon name="more" size="xs" /></Button>
 
                   {openMenu === ad.file && menuPos && (
                     <DropdownMenu

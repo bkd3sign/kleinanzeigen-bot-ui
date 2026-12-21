@@ -17,7 +17,7 @@
 .track,
 .seg {
   fill: none;
-  stroke-width: 12;
+  stroke-width: var(--chart-ring-width);
 }
 
 .track {
@@ -43,11 +43,9 @@
 }
 
 .number {
-  font-size: var(--font-size-2xl);
-  font-weight: var(--font-extrabold);
+  @include text-role(2xl, primary, extrabold);
   line-height: var(--leading-none);
   letter-spacing: var(--tracking-display);
-  color: var(--text-primary);
 }
 
 .numberWarm {

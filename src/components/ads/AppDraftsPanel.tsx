@@ -198,7 +198,7 @@ export function AppDraftsPanel() {
         {total > 0 && (
           <Button size="sm" variant="secondary" className={`touchTarget ${styles.toggle}`} aria-expanded={open} aria-controls={listId} onClick={() => setOpen((v) => !v)}>
             {open ? 'Zuklappen' : 'Ansehen'}
-            <span className={open ? styles.chevronOpen : styles.chevron}><UiIcon name="chevronDown" size={14} /></span>
+            <span className={open ? styles.chevronOpen : styles.chevron}><UiIcon name="chevronDown" size="xs" /></span>
           </Button>
         )}
       </div>

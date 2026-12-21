@@ -36,11 +36,11 @@ interface ThumbProps {
 }
 
 const GLYPHS: Record<ThumbVariant, { image: ReactElement; deleted: ReactElement } | null> = {
-  choice: { image: <UiIcon name="image" size={18} strokeWidth={1.75} />, deleted: <UiIcon name="trash" size={18} strokeWidth={1.75} /> },
+  choice: { image: <UiIcon name="image" size="md" strokeWidth={1.75} />, deleted: <UiIcon name="trash" size="md" strokeWidth={1.75} /> },
   draft: { image: <UiIcon name="imageLucide" strokeWidth={1.75} />, deleted: <UiIcon name="trash" strokeWidth={1.75} /> },
   stack: { image: <UiIcon name="imageLucide" strokeWidth={1.75} />, deleted: <UiIcon name="trash" strokeWidth={1.75} /> },
   row: null,
-  card: { image: <UiIcon name="image" size={32} strokeWidth={1.5} />, deleted: <UiIcon name="trash" size={32} strokeWidth={1.5} /> },
+  card: { image: <UiIcon name="image" size="3xl" strokeWidth={1.5} />, deleted: <UiIcon name="trash" size="3xl" strokeWidth={1.5} /> },
   conv: { image: <UiIcon name="imageRound" size={null} />, deleted: <UiIcon name="trashPath" size={null} /> },
   header: { image: <UiIcon name="imageRound" size={null} />, deleted: <UiIcon name="trashPath" size={null} /> },
 };

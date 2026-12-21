@@ -96,8 +96,8 @@ export async function POST(request: NextRequest, context: RouteContext) {
       const flags = originalJob.command.split(/\s+/);
       // The login wall that stopped the account is what the live-view login just solved: the repeat continues instead of waiting for resume.
       const stop = readQueue(workspace).stop;
-      if (originalJob.status === 'login_required' && stop?.reason === 'failed' && stop.detail === 'login') liftLoginStop(workspace);
-      const result = submitPublish(workspace, userId, { ads: selector, files }, {
+      if (originalJob.status === 'login_required' && stop?.reason === 'failed' && stop.detail === 'login') await liftLoginStop(workspace);
+      const result = await submitPublish(workspace, userId, { ads: selector, files }, {
         feesConfirmed: gate.overrode.fees, source: 'manual', log: gate.log, listed, forceVisible,
         keepOld: flags.includes('--keep-old'), verbose: flags.includes('--verbose'), ignoreQuota: gate.overrode.quota || undefined,
       });

@@ -1,8 +1,8 @@
 'use client';
 
-import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react';
-import Link from 'next/link';
-import { adEditHref, formatEuro, formatWeekdayDayMonth, useElementSize, type SalesValueProjection } from '../sdk';
+import { useCallback, useId, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react';
+import { ChartTooltip, SampleLink as Link } from '@/components/ui';
+import { adEditHref, formatEuro, formatWeekdayDayMonth, useChartTip, useElementSize, type SalesValueProjection } from '../sdk';
 import styles from './PriceProjection.module.scss';
 
 // Viewbox units equal CSS pixels (the chart is drawn at its measured box size), so labels keep their size; `height` is the minimum.
@@ -16,7 +16,6 @@ const GRID_LINES = 3;
 const TOOLTIP_CHANGES = 5;
 /** Tooltip width and its distance to the cursor line, in chart pixels. */
 const TOOLTIP_WIDTH = 280;
-const TOOLTIP_GAP = 12;
 const DAY_MS = 86_400_000;
 
 export const dayLabel = (day: number) => formatWeekdayDayMonth(Date.now() + day * DAY_MS);
@@ -40,13 +39,7 @@ export function PriceChart({ projection, horizon, compact = false, bare = false 
   const boxRef = useRef<HTMLDivElement>(null);
   const box = useElementSize(boxRef);
 
-  // A tapped tooltip closes on a tap anywhere outside the chart
-  useEffect(() => {
-    if (active === null) return;
-    const close = (e: globalThis.PointerEvent) => { if (!boxRef.current?.contains(e.target as Node)) setActive(null); };
-    document.addEventListener('pointerdown', close);
-    return () => document.removeEventListener('pointerdown', close);
-  }, [active]);
+  const closeTip = useCallback(() => setActive(null), []);
 
   const { points, floor } = projection;
   const WIDTH = box.width || dims.width;
@@ -83,10 +76,12 @@ export function PriceChart({ projection, horizon, compact = false, bare = false 
     } else if (e.key === 'Escape') setActive(null);
   };
   const shown = active !== null && active <= horizon ? points[active] : null;
-  // Side with room for the whole tooltip; on a narrow chart it spans the box, so it never runs past the screen edge
-  const tipWidth = Math.min(TOOLTIP_WIDTH, WIDTH);
-  const tipX = shown ? x(shown.day) : 0;
-  const tipSide = tipX + TOOLTIP_GAP + tipWidth <= WIDTH ? 'right' : tipX - TOOLTIP_GAP - tipWidth >= 0 ? 'left' : 'full';
+  // Title, totals and up to TOOLTIP_CHANGES price changes; the tooltip spans the box on a narrow chart
+  const tip = useChartTip({
+    boxRef, open: active !== null, close: closeTip,
+    pointX: shown ? x(shown.day) : 0, width: TOOLTIP_WIDTH, boxWidth: WIDTH,
+    top: MARGIN.top, height: 60 + 24 * TOOLTIP_CHANGES, boxHeight: HEIGHT,
+  });
 
   // Leaving the whole box closes the tooltip, so the pointer can move onto it and click an ad
   return (
@@ -142,13 +137,7 @@ export function PriceChart({ projection, horizon, compact = false, bare = false 
       )}
     </svg>
     {shown && (
-      <div
-        className={styles.tooltip}
-        role="status"
-        style={{ '--tip-x': `${tipX}px`, '--tip-y': `${MARGIN.top}px`, '--tip-w': `${tipWidth}px` } as CSSProperties}
-        data-side={tipSide}
-        data-day={shown.date}
-      >
+      <ChartTooltip tip={tip} data-day={shown.date}>
         <div className={styles.tipHead}>
           <span>{shown.day === 0 ? 'Heute' : dayLabel(shown.day)}</span>
           <strong className={styles.tipTotal}>{formatEuro(shown.total)}</strong>
@@ -172,7 +161,7 @@ export function PriceChart({ projection, horizon, compact = false, bare = false 
             )}
           </ul>
         )}
-      </div>
+      </ChartTooltip>
     )}
     </div>
   );

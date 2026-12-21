@@ -1,15 +1,9 @@
 import { getCurrentPrice, projectReposts } from '@/lib/ads/pricing';
+import { addDays, dayKey, localToIso } from '@/lib/format-date';
 import type { AdListItem } from '@/types/ad';
 
-const DAY_MS = 86_400_000;
 /** Enough future reposts for the longest range even at a daily interval. */
 const MAX_STEPS = 60;
-
-/** Local calendar day as `YYYY-MM-DD` (the `price_drop` filter of the ads list uses the same key). */
-export function dayKey(date: Date): string {
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
-}
 
 export interface PriceChange {
   file: string;
@@ -70,9 +64,9 @@ export function salesValueProjection(ads: readonly AdListItem[], days: number, n
   const projected = upcoming(ads);
   if (projected.length === 0) return null;
 
-  // End of each calendar day from today on; a repost on that day counts for it
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const endOfDay = (day: number) => new Date(today.getFullYear(), today.getMonth(), today.getDate() + day + 1).getTime() - 1;
+  // End of each calendar day (app time zone) from today on; a repost on that day counts for it
+  const todayKey = dayKey(now);
+  const endOfDay = (day: number) => Date.parse(localToIso(addDays(todayKey, day + 1), '00:00:00')) - 1;
 
   // Price of every ad on every day, walking its repost dates once
   const prices = projected.map((p) => {
@@ -89,7 +83,7 @@ export function salesValueProjection(ads: readonly AdListItem[], days: number, n
 
   const points = Array.from({ length: days + 1 }, (_, day) => ({
     day,
-    date: dayKey(new Date(today.getTime() + day * DAY_MS + DAY_MS / 2)),
+    date: addDays(todayKey, day),
     total: prices.reduce((sum, row) => sum + row[day], 0),
     changes: day === 0
       ? []

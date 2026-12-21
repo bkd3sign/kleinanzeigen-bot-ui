@@ -4,11 +4,7 @@
 
 .card {
   position: relative;
-  background-color: var(--bg-elevated);
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-card);
-  box-shadow: var(--shadow-card-rest);
-  overflow: hidden;
+  @include card-surface;
 }
 
 /* Table inside another card: keeps the outline, drops fill and shadow */
@@ -30,7 +26,7 @@
   height: 100%;
   width: var(--space-3);
   pointer-events: none;
-  z-index: var(--z-local-4);
+  z-index: var(--z-local-3);
 }
 
 .shadowLeft {
@@ -61,13 +57,13 @@
 .th {
   padding: var(--space-3) clamp(var(--space-2), 2vw, var(--space-5));
   text-align: left;
-  font-size: var(--font-size-xs-plus);
+  font-size: var(--font-size-table-head);
   font-weight: var(--font-bold);
   letter-spacing: var(--tracking-normal);
   text-transform: uppercase;
   color: var(--text-muted);
   background-color: var(--bg-secondary);
-  border-bottom: 1px solid var(--border-color);
+  border-bottom: var(--border-width) solid var(--border-color);
   white-space: nowrap;
 
   /* Phones: two-word headers („ERSTELLT VON“) wrap instead of running past their column */
@@ -77,7 +73,7 @@
 }
 
 .tr {
-  border-bottom: 1px solid var(--border-color);
+  border-bottom: var(--border-width) solid var(--border-color);
   transition: background-color var(--transition-fast);
 
   &:last-child {
@@ -94,8 +90,8 @@
 }
 
 .td {
-  padding: var(--space-3-5) clamp(var(--space-2), 2vw, var(--space-5));
-  font-size: var(--font-size-sm-minus);
+  padding: var(--space-3) clamp(var(--space-2), 2vw, var(--space-5));
+  font-size: var(--font-size-table-cell);
   color: var(--text-secondary);
   vertical-align: middle;
 }
@@ -115,12 +111,6 @@
   .compact .th:last-child,
   .compact .td:last-child {
     padding-right: var(--space-3);
-  }
-}
-
-@media (max-width: 1099px) {
-  .hideMedium {
-    display: none;
   }
 }
 
@@ -191,7 +181,7 @@
 }
 
 .th.stickyEnd {
-  z-index: var(--z-local-3);
+  z-index: var(--z-local-2);
 }
 
 .stickyStart {
@@ -206,23 +196,16 @@
   }
 
   .th.stickyStart {
-    z-index: var(--z-local-3);
+    z-index: var(--z-local-2);
   }
 }
 
 .empty {
-  padding: var(--space-6);
-  text-align: center;
-  font-size: var(--font-size-sm);
-  color: var(--text-muted);
+  @include text-empty;
 }
 
 @media (max-width: 767px) {
   .table colgroup {
-    display: none;
-  }
-
-  .hideNarrow {
     display: none;
   }
 

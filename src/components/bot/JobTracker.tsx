@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useJobs, useCancelJob, useRepeatJob, useResumeJob, JOBS_MAX, JOBS_PAGE } from '@/hooks/useJobs';
 import { useAuth } from '@/hooks/useAuth';
 import { useSort } from '@/hooks/useSort';
@@ -8,7 +8,7 @@ import { useResponderStatus, useMessagingStatus } from '@/hooks/useMessages';
 import { getResponderBadge, canLoadInbox, type ResponderMode } from '@/lib/messaging/responderBadge';
 import { useVncLogin } from '@/hooks/useVncLogin';
 import { useQuery } from '@tanstack/react-query';
-import { Badge, Button, CountBadge, DropdownMenu, MetricGrid, MetricTile, PageLoader, SectionHeading, Segmented, SegmentButton, ShowMoreButton, ShowMoreList, Table, TableActions, TableCard, Td, Th, Tr, UiIcon, showConfirm, useToast } from '@/components/ui';
+import { Badge, Button, CountBadge, EmptyState, MetricGrid, MetricTile, PageLoader, RowMenu, SectionHeading, Segmented, SegmentButton, ShowMoreButton, ShowMoreList, Table, TableCard, Td, Th, Tr, UiIcon, showConfirm, useToast } from '@/components/ui';
 import type { DropdownMenuItem } from '@/components/ui';
 import { isRepeatable } from '@/lib/bot/ads-selector';
 import { repeatErrorMessage } from '@/lib/bot/repeat-error';
@@ -274,11 +274,8 @@ export function JobTracker() {
 
       {view === 'scheduled' ? (
         schedules.length === 0 ? (
-          <div className={styles.empty}>
-            <div className={styles.emptyTitle}>Keine aktiven Zeitpläne</div>
-            <div className={styles.emptyDesc}>
-              Aktiviere Zeitpläne auf der Automatisierung-Seite.
-            </div>
+          <div className={styles.emptyCard}>
+            <EmptyState title="Keine aktiven Zeitpläne" message="Aktiviere Zeitpläne auf der Automatisierung-Seite." />
           </div>
         ) : (
           <ShowMoreList items={schedules}>
@@ -320,16 +317,12 @@ export function JobTracker() {
       ) : view === 'ki_messaging' ? (
         <KiMessagingTable />
       ) : visibleJobs.length === 0 ? (
-        <div className={styles.empty}>
-          <div className={styles.emptyIcon}>
-            <UiIcon name="loaderPath" size={40} strokeWidth={1.5} />
-          </div>
-          <div className={styles.emptyTitle}>
-            {jobs.length === 0 ? 'Noch keine Aufträge ausgeführt' : 'Keine Aufträge in dieser Ansicht'}
-          </div>
-          <div className={styles.emptyDesc}>
-            {jobs.length === 0 ? 'Wähle oben einen Bot-Befehl aus, um loszulegen.' : 'Wähle oben „Alle“, um den ganzen Verlauf zu sehen.'}
-          </div>
+        <div className={styles.emptyCard}>
+          <EmptyState
+            icon={<UiIcon name="loaderPath" size="4xl" strokeWidth={1.5} />}
+            title={jobs.length === 0 ? 'Noch keine Aufträge ausgeführt' : 'Keine Aufträge in dieser Ansicht'}
+            message={jobs.length === 0 ? 'Wähle oben einen Bot-Befehl aus, um loszulegen.' : 'Wähle oben „Alle“, um den ganzen Verlauf zu sehen.'}
+          />
         </div>
       ) : (
         <>
@@ -341,8 +334,8 @@ export function JobTracker() {
                 <Th onSort={() => handleSort('status')} sortIcon={sortIcon('status')}>Status</Th>
                 <Th onSort={() => handleSort('command')} sortIcon={sortIcon('command')}>Befehl</Th>
                 {isAdmin && <Th>Benutzer</Th>}
-                <Th hideNarrow onSort={() => handleSort('job_id')} sortIcon={sortIcon('job_id')}>Job ID</Th>
-                <Th hideNarrow onSort={() => handleSort('duration')} sortIcon={sortIcon('duration')}>Dauer</Th>
+                <Th onSort={() => handleSort('job_id')} sortIcon={sortIcon('job_id')}>Job ID</Th>
+                <Th onSort={() => handleSort('duration')} sortIcon={sortIcon('duration')}>Dauer</Th>
                 <Th onSort={() => handleSort('started_at')} sortIcon={sortIcon('started_at')}>Gestartet</Th>
                 <Th actions>Aktion</Th>
               </tr>
@@ -364,8 +357,8 @@ export function JobTracker() {
                   </Td>
                   <Td nowrap><span className={styles.cmd}>{job.command}</span></Td>
                   {isAdmin && <Td nowrap>{job.user_label || job.user_id || '–'}</Td>}
-                  <Td hideNarrow nowrap mono>{job.job_id}</Td>
-                  <Td hideNarrow nowrap>{formatDuration(job.started_at, job.finished_at)}</Td>
+                  <Td nowrap mono>{job.job_id}</Td>
+                  <Td nowrap>{formatDuration(job.started_at, job.finished_at)}</Td>
                   <Td nowrap title={formatDateTime(job.started_at)}>{formatRelativeTime(job.started_at)}</Td>
                   <Td actions nowrap onClick={(e) => e.stopPropagation()}>
                     <JobActionMenu
@@ -414,52 +407,32 @@ function JobActionMenu({
   showOpenChrome: boolean;
   onOpenChrome: () => void;
 }) {
-  const [menuPos, setMenuPos] = useState<{ top: number; right: number } | null>(null);
-  const menuBtnRef = useRef<HTMLButtonElement>(null);
-
   const items: DropdownMenuItem[] = [
     {
       label: 'Details ansehen',
-      icon: <UiIcon name="eyeFeather" size={14} />,
+      icon: <UiIcon name="eyeFeather" size="xs" />,
       onClick: () => onDetails(job.job_id),
     },
     ...(job.status !== 'running' && job.status !== 'queued' && isRepeatable(job) ? [{
       label: 'Wiederholen',
-      icon: <UiIcon name="rotateCcw" size={14} />,
+      icon: <UiIcon name="rotateCcw" size="xs" />,
       onClick: () => onRepeat(job.job_id, job.command),
     }] : []),
     // Visible mode only: open the bot's display to watch it live.
     ...(showOpenChrome ? [{
       label: 'Chrome öffnen',
-      icon: <UiIcon name="monitor" size={14} />,
+      icon: <UiIcon name="monitor" size="xs" />,
       onClick: () => onOpenChrome(),
     }] : []),
     ...(job.status === 'running' || job.status === 'queued' || job.status === 'waiting_for_user' ? [{
       label: 'Abbrechen',
-      icon: <UiIcon name="closeCircle" size={14} />,
+      icon: <UiIcon name="closeCircle" size="xs" />,
       onClick: () => onCancel(job.job_id, job.command),
       danger: true,
     }] : []),
   ];
 
-  return (
-    <TableActions>
-      <Button
-        ref={menuBtnRef}
-        variant="ghost"
-        size="iconSm"
-        aria-label="Aktionen"
-        onClick={(e) => {
-          e.stopPropagation();
-          const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
-          setMenuPos(menuPos ? null : { top: rect.bottom + 4, right: window.innerWidth - rect.right });
-        }}
-      ><UiIcon name="more" size={16} /></Button>
-      {menuPos && (
-        <DropdownMenu items={items} pos={menuPos} anchorRef={menuBtnRef} onClose={() => setMenuPos(null)} />
-      )}
-    </TableActions>
-  );
+  return <RowMenu items={items} />;
 }
 
 interface AdminUserMessaging {
@@ -505,12 +478,12 @@ function KiMessagingTable() {
 
   if (users.every(u => u.messaging.mode === 'off')) {
     return (
-      <div className={styles.empty}>
-        <div className={styles.emptyIcon}>
-          <UiIcon name="loaderPath" size={40} strokeWidth={1.5} />
-        </div>
-        <div className={styles.emptyTitle}>KI-Nutzung ist deaktiviert</div>
-        <div className={styles.emptyDesc}>Aktiviere den KI-Modus unter Einstellungen → KI-Nachrichten.</div>
+      <div className={styles.emptyCard}>
+        <EmptyState
+          icon={<UiIcon name="loaderPath" size="4xl" strokeWidth={1.5} />}
+          title="KI-Nutzung ist deaktiviert"
+          message="Aktiviere den KI-Modus unter Einstellungen → KI-Nachrichten."
+        />
       </div>
     );
   }

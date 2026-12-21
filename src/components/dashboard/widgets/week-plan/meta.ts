@@ -15,6 +15,6 @@ export const looks: readonly WidgetMeta[] = [
       m: 'Alle 7 Tage in einer Reihe, etwa 4 sichtbar, je Tag die Ereignisse; der Rest zum Wischen.',
       l: 'Alle 7 Tage nebeneinander, je Tag die Ereignisse.',
     },
-    needs: ['ads', 'stats'],
+    data: ['ads', 'ad-stats/current'],
   }),
 ];

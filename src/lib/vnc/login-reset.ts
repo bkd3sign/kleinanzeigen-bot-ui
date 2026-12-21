@@ -21,7 +21,7 @@ export async function resetKleinanzeigenLogin(workspace: string, opts: { restart
   if (isWorkspaceJobRunning(workspace)) throw new LoginResetBlockedError();
   await stopVncLogin(workspace);
   stopSession(workspace);
-  const free = await ensureProfileFreeForLaunch(workspace);
+  const { free } = await ensureProfileFreeForLaunch(workspace);
   // Stopping takes seconds: a job queued meanwhile owns the profile now, and a browser that survived every
   // kill still has the cookie database open — deleting under either would corrupt a run or be undone.
   if (isWorkspaceJobRunning(workspace)) throw new LoginResetBlockedError();

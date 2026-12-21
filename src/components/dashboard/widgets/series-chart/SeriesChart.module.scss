@@ -1,0 +1,86 @@
+@use '../../../../styles/mixins' as *;
+
+/* Fills the card's free height (at least the chart's minimum); the svg is drawn at exactly this size */
+.chartBox {
+  @include chart-box;
+}
+
+/* Fills the free height like the price projection: the chart measures the box, not a fixed height */
+.chartBoxFill {
+  flex: 1;
+  height: auto;
+}
+
+.chart {
+  @include chart-svg;
+}
+
+.grid {
+  @include chart-grid;
+}
+
+.axis {
+  @include chart-axis;
+}
+
+/* Dashes mark what is not a stored value: the cursor line and a line carried across unstored days */
+.cursor,
+.gapLine {
+  stroke-dasharray: 3 3;
+}
+
+// Gradient stops: the series colour comes inline, the strength from the chart tokens
+.areaStopTop { stop-opacity: var(--chart-area-top); }
+.areaStopBottom { stop-opacity: var(--chart-area-bottom); }
+.barStopTop { stop-opacity: var(--chart-bar-top); }
+.barStopBottom { stop-opacity: var(--chart-bar-bottom); }
+
+.cursor {
+  stroke: var(--text-muted);
+  stroke-width: var(--space-px);
+}
+
+/* Dot on the cursor line: elevated fill with the series colour as its ring (like the price projection) */
+.cursorDot {
+  fill: var(--bg-elevated);
+  stroke-width: var(--border-width-heavy);
+}
+
+/* Thin lit edge on the stack top, like the raised KPI tiles */
+.barHighlight {
+  stroke: color-mix(in srgb, var(--on-bright) 30%, transparent);
+  stroke-width: var(--space-px);
+}
+
+.tipLayout {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-0-5);
+}
+
+.tipDate {
+  font-weight: var(--font-semibold);
+}
+
+.tipNote {
+  @include text-caption(muted);
+}
+
+.tipRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.tipSeries {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.tipDot {
+  width: var(--dot-size-md);
+  height: var(--dot-size-md);
+  border-radius: var(--radius-circle);
+}

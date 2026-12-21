@@ -21,7 +21,7 @@ export async function PUT(request: NextRequest) {
     if (!parsed.success) {
       return NextResponse.json({ detail: parsed.error.issues[0]?.message ?? 'Ungültige Eingabe' }, { status: 400 });
     }
-    return NextResponse.json(saveDashboard(user.workspace, parsed.data.layout, parsed.data.seen_widgets));
+    return NextResponse.json(await saveDashboard(user.workspace, parsed.data.layout, parsed.data.seen_widgets, parsed.data.expectedRevision));
   } catch (error) {
     return handleApiError(error);
   }

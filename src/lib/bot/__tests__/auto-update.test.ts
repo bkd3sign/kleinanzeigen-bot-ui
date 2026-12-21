@@ -19,6 +19,7 @@ vi.mock('@/lib/bot/bot-update', () => ({
 
 import { updateBotAfterAppUpdate, autoUpdateChannel } from '../auto-update';
 import { writeInstalledChannel } from '../bot-channel';
+import { getSetting } from '@/lib/store/settings';
 import { botAssetName } from '../release-asset';
 
 const sha = (s: string) => crypto.createHash('sha256').update(s).digest('hex');
@@ -30,10 +31,12 @@ function release(binaryContent: string) {
   return { assets: [{ name: botAssetName(), url: 'https://api.github.com/repos/Second-Hand-Friends/kleinanzeigen-bot/releases/assets/1', size: 1, digest: `sha256:${sha(binaryContent)}` }] };
 }
 const run = (appVersion = '2.80.0') => updateBotAfterAppUpdate({ botDir, botCmd, appVersion, idlePollMs: 0 });
-const recorded = () => { try { return JSON.parse(fs.readFileSync(path.join(botDir, '.temp', 'app-version.json'), 'utf-8')).version; } catch { return null; } };
+const recorded = () => getSetting<string | null>(botDir, 'app.version');
+const savedBotDir = process.env.BOT_DIR;
 
 beforeEach(() => {
   botDir = fs.mkdtempSync(path.join(os.tmpdir(), 'auto-update-'));
+  process.env.BOT_DIR = botDir;
   botCmd = path.join(botDir, 'bot', 'kleinanzeigen-bot');
   fs.mkdirSync(path.dirname(botCmd), { recursive: true });
   fs.writeFileSync(botCmd, 'old-bot');
@@ -47,15 +50,17 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllGlobals();
   delete process.env.BOT_AUTO_SYNC;
+  if (savedBotDir === undefined) delete process.env.BOT_DIR;
+  else process.env.BOT_DIR = savedBotDir;
   fs.rmSync(botDir, { recursive: true, force: true });
 });
 
 describe('autoUpdateChannel', () => {
-  it('stays on stable unless the user chose preview in the app', () => {
+  it('stays on stable unless the user chose preview in the app', async () => {
     expect(autoUpdateChannel(botDir)).toBe('latest');
-    writeInstalledChannel(botDir, 'latest');
+    await writeInstalledChannel(botDir, 'latest');
     expect(autoUpdateChannel(botDir)).toBe('latest');
-    writeInstalledChannel(botDir, 'preview');
+    await writeInstalledChannel(botDir, 'preview');
     expect(autoUpdateChannel(botDir)).toBe('preview');
   });
 });
@@ -77,7 +82,7 @@ describe('updateBotAfterAppUpdate', () => {
   });
 
   it('follows the preview channel the user chose', async () => {
-    writeInstalledChannel(botDir, 'preview');
+    await writeInstalledChannel(botDir, 'preview');
     await run();
     expect(updates.calls[0].channel).toBe('preview');
     expect(String(fetchSpy.mock.calls[0][0])).toMatch(/\/preview$/);

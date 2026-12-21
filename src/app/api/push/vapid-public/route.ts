@@ -12,7 +12,7 @@ export async function GET(request: NextRequest) {
     if (isPushDisabled()) {
       return NextResponse.json({ publicKey: null, disabled: true, multiUser });
     }
-    return NextResponse.json({ publicKey: getVapidKeys().publicKey, disabled: false, multiUser });
+    return NextResponse.json({ publicKey: (await getVapidKeys()).publicKey, disabled: false, multiUser });
   } catch (error) {
     return handleApiError(error);
   }

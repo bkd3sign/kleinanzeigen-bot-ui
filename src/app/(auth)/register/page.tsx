@@ -67,7 +67,7 @@ function RegisterForm() {
           <p className={styles.authMessage}>
             Du benötigst einen Einladungslink, um ein Konto zu erstellen.
           </p>
-          <Button variant="primary" className={styles.authSubmitBtn} onClick={() => router.push('/login')}>
+          <Button variant="primary" className={styles.authSubmitBtn} href="/login">
             Zur Anmeldung
           </Button>
         </div>

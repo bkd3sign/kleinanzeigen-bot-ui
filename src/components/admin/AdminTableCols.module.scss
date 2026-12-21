@@ -1,5 +1,5 @@
 .table {
-  min-width: 500px;
+  min-width: var(--table-min-width);
   table-layout: fixed;
 }
 

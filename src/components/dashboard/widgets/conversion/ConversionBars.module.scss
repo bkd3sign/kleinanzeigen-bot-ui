@@ -1,56 +1,4 @@
-// Figures: the three steps in a row with a chevron between them; narrow cells wrap instead of overflowing.
-.steps {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-1);
-}
-
-.connector {
-  display: inline-flex;
-  flex-direction: column;
-  align-items: center;
-  flex-shrink: 0;
-  color: var(--text-muted);
-}
-
-.rate {
-  font-size: var(--font-size-xs);
-  font-weight: var(--font-semibold);
-  color: var(--text-secondary);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-.step {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  flex: 1 1 0;
-  min-width: 0;
-}
-
-.figure {
-  font-size: var(--font-size-xl-plus);
-  font-weight: var(--font-extrabold);
-  line-height: var(--leading-tight);
-  font-variant-numeric: tabular-nums;
-  color: var(--text-primary);
-}
-
-.stepsLarge .figure {
-  font-size: var(--font-size-2xl);
-}
-
-.stepLabel {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  font-size: var(--font-size-xs);
-  font-weight: var(--font-semibold);
-  color: var(--text-secondary);
-}
+@use '../../../../styles/mixins' as *;
 
 // Count of a bar with its tooltip trigger
 .valueTip {
@@ -74,7 +22,6 @@
 
 .heading {
   margin: 0 0 var(--space-2);
-  font-size: var(--font-size-sm);
+  @include text-note(secondary);
   font-weight: var(--font-semibold);
-  color: var(--text-secondary);
 }

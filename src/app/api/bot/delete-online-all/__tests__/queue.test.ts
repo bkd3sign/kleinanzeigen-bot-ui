@@ -34,10 +34,10 @@ const queued = (ws: string) => readQueue(ws).entries.map((e) => e.file);
 
 let ws: string;
 
-beforeEach(() => {
+beforeEach(async () => {
   ws = fs.mkdtempSync(path.join(os.tmpdir(), 'delete-queue-'));
   m.user = { id: 'u1', role: 'user', workspace: ws };
-  writeQueue(ws, { entries: [entry('downloaded-ads/ad_1/ad_1.yaml'), entry('downloaded-ads/ad_2/ad_2.yaml'), entry('ads/new/new.yaml')], reserved: [] });
+  await writeQueue(ws, { entries: [entry('downloaded-ads/ad_1/ad_1.yaml'), entry('downloaded-ads/ad_2/ad_2.yaml'), entry('ads/new/new.yaml')], reserved: [] });
 });
 
 afterEach(() => fs.rmSync(ws, { recursive: true, force: true }));

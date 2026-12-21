@@ -1,4 +1,5 @@
 import { UiIcon } from '@/components/ui';
+import type { IconSize } from '@/components/ui/UiIcon/UiIcon';
 
 // Icons of the ad action menus (single ⋮ menu and the selection dock's ⋯ menu), so both stay identical.
 
@@ -20,6 +21,6 @@ export const AD_MENU_ICONS = {
 } as const;
 
 /** One menu icon (14px by default); pass `AD_MENU_ICONS.<name>`. */
-export function AdMenuIcon({ paths, size = 14 }: { paths: readonly string[]; size?: number }) {
+export function AdMenuIcon({ paths, size = 'xs' }: { paths: readonly string[]; size?: IconSize }) {
   return <UiIcon paths={paths} size={size} strokeWidth={2} />;
 }

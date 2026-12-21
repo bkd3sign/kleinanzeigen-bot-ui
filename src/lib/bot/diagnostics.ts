@@ -129,6 +129,11 @@ const RULES: Rule[] = [
     hint: () => ORDER_FORM_HINT,
   },
   {
+    test: /Job automatisch abgebrochen: kein Output seit \d+ Minuten \(zuletzt: „(?:ERFOLG: Anzeige mit ID \d+ veröffentlicht|SUCCESS: ad published with ID \d+)“\)/,
+    hint: () => 'Der Bot hat die Veröffentlichung gemeldet und danach keine Ausgabe mehr geliefert. '
+      + 'Vor einem erneuten Veröffentlichen in der Anzeigenliste prüfen, ob die Anzeige online ist, sonst entsteht ein Duplikat.',
+  },
+  {
     test: /möglicherweise bereits vor dem Fehler veröffentlicht|Anzeige ist möglicherweise online|Änderungen könnten online sein/,
     hint: () => 'Die Anzeige ist eventuell trotzdem online. Erst bei Kleinanzeigen unter „Meine Anzeigen“ nachsehen und nicht sofort erneut '
       + 'veröffentlichen, sonst entsteht ein Duplikat. Danach gleicht Live Backup → „Neue Anzeigen“ den Stand ab.',

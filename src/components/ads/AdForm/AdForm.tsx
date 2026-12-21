@@ -16,7 +16,7 @@ import { feeFormState } from '@/lib/ads/ad-warnings';
 import { quotaForCategory } from '@/lib/ads/quota-view';
 import { adCreateSchema, type AdCreateInput, type AdFormValues } from '@/validation/schemas';
 import type { AdIssue } from '@/types/bot';
-import { ActionDock, Badge, Button, DockLabel, DropOverlay, PageContainer, PageHeader, SectionToolbar, SectionsControlContext, UiIcon, useToast, type SectionsCommand } from '@/components/ui';
+import { ActionDock, Badge, Button, DockLabel, DropOverlay, Notice, PageContainer, PageHeader, SectionToolbar, SectionsControlContext, useToast, type SectionsCommand } from '@/components/ui';
 import type { DropdownMenuItem } from '@/components/ui';
 import { AdMenuIcon, AD_MENU_ICONS } from '@/components/ads/adMenuIcons';
 import { filterImageCandidates, formatRejectMessage } from '@/lib/images/formats';
@@ -468,20 +468,23 @@ export function AdForm({
 
       {/* Locked fields banner from template */}
       {lockedFields && lockedFields.length > 0 && (
-        <div className={styles.lockedBanner}>
-          <div className={styles.lockedBannerHeader}>
-            <UiIcon name="lock" size={14} />
-            {templateName
-              ? <>Vorlage: <strong>{templateName}</strong> · {lockedFields.length} gesperrte Felder</>
-              : <>{lockedFields.length} gesperrte Felder aus Vorlage</>
-            }
-          </div>
-          <div className={styles.lockedBannerFields}>
-            {lockedFields.map((f) => (
-              <Badge key={f} variant="info">{LOCKED_FIELD_LABELS[f] ?? f}</Badge>
-            ))}
-          </div>
-        </div>
+        <Notice
+          tone="info"
+          compact
+          className={styles.lockedBanner}
+          extra={(
+            <div className={styles.lockedBannerFields}>
+              {lockedFields.map((f) => (
+                <Badge key={f} variant="info">{LOCKED_FIELD_LABELS[f] ?? f}</Badge>
+              ))}
+            </div>
+          )}
+        >
+          {templateName
+            ? <>Vorlage: <strong>{templateName}</strong> · {lockedFields.length} gesperrte Felder</>
+            : <>{lockedFields.length} gesperrte Felder aus Vorlage</>
+          }
+        </Notice>
       )}
 
       <SectionToolbar
@@ -527,7 +530,7 @@ export function AdForm({
           {/* Card 6: Republication & APR (collapsed if not enabled) */}
           {showsPriceReduction && <PriceReductionSection botInfo={botInfo} onOpenReset={openResetModal} />}
           {!showsPriceReduction && methods.watch('auto_price_reduction.enabled') && (
-            <div className={styles.stackNote}>Die automatische Preisreduktion braucht einen Preis und wird beim Speichern ausgeschaltet.</div>
+            <p className={styles.stackNote}>Die automatische Preisreduktion braucht einen Preis und wird beim Speichern ausgeschaltet.</p>
           )}
 
           {/* Card 7: Bot-Informationen & Metadaten (edit only, collapsed) */}

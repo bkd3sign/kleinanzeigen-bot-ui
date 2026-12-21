@@ -40,7 +40,7 @@ export async function GET(request: NextRequest) {
 export async function DELETE(request: NextRequest) {
   try {
     const user = await getCurrentUser(request);
-    const removed = removeFromQueue(user.workspace, readQueue(user.workspace).entries.map((e) => e.file));
+    const removed = await removeFromQueue(user.workspace, readQueue(user.workspace).entries.map((e) => e.file));
     return NextResponse.json({ ok: true, removed });
   } catch (error) {
     return handleApiError(error);

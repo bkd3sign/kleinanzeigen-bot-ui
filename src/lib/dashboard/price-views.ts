@@ -1,7 +1,7 @@
 import { statsFor } from '@/lib/ads/status';
 import { daysOnline } from '@/lib/dashboard/days-online';
 import type { AdListItem } from '@/types/ad';
-import type { StatsResponse } from '@/types/stats';
+import type { CurrentStats } from '@/types/stats';
 
 export interface PriceViewsPoint {
   file: string;
@@ -42,7 +42,7 @@ export function markOverpriced<T extends { price: number; viewsPerDay: number }>
  * Online ads with a price and stats (activation date known) as price/views-per-day points. Ads without stats, without a
  * price, give-aways and drafts are left out.
  */
-export function priceViewsPoints(ads: readonly AdListItem[], statsData: StatsResponse | undefined, now: number = Date.now()): { points: PriceViewsPoint[]; priceLimit: number | null } {
+export function priceViewsPoints(ads: readonly AdListItem[], statsData: CurrentStats | undefined, now: number = Date.now()): { points: PriceViewsPoint[]; priceLimit: number | null } {
   const items = ads.flatMap((ad) => {
     if (!ad.id || ad.price_type === 'GIVE_AWAY' || !ad.price || ad.price <= 0) return [];
     const stats = statsFor(ad, statsData);

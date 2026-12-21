@@ -12,7 +12,7 @@ const entry = (file: string): QueueEntry => ({
   file, kind: 'new', enqueuedAt: '2026-12-13T09:00:00.000Z', feesConfirmed: false, source: 'manual', inGeneralQuota: false, keepOld: false,
 });
 
-beforeEach(() => {
+beforeEach(async () => {
   ws = fs.mkdtempSync(path.join(os.tmpdir(), 'ad-list-queue-'));
   vi.stubEnv('BOT_DIR', ws);
   vi.stubEnv('BOT_CMD', path.join(ws, 'no-bot'));
@@ -21,7 +21,7 @@ beforeEach(() => {
   for (const name of ['a', 'b', 'c']) fs.writeFileSync(path.join(ws, 'ads', `ad_${name}.yaml`), `title: ${name}\ncategory: 161/173\n`);
   protectionOn(ws);
 });
-afterEach(() => {
+afterEach(async () => {
   vi.unstubAllEnvs();
   fs.rmSync(ws, { recursive: true, force: true });
 });
@@ -38,8 +38,8 @@ describe('markQueued', () => {
   it('marks the waiting files with the planned start of their batch', async () => {
     fs.writeFileSync(path.join(ws, 'config.yaml'), yaml.dump({ publish_limit: { enabled: true, per_window: 5, window_hours: 3, scope: 'account', resume_at_percent: 100 } }));
     const { writeQueue, recordPublished } = await import('@/lib/publish-throttle/store');
-    recordPublished({ at: new Date(Date.now() - 3600_000).toISOString(), workspace: ws, count: 5 });
-    writeQueue(ws, { entries: [entry('ads/ad_a.yaml')], reserved: [] });
+    await recordPublished({ at: new Date(Date.now() - 3600_000).toISOString(), workspace: ws, count: 5 });
+    await writeQueue(ws, { entries: [entry('ads/ad_a.yaml')], reserved: [] });
     const ads = await list();
     expect(ads.get('a')).toMatchObject({ queued: true });
     expect(ads.get('a')?.queued_start_at).toBeTruthy();
@@ -48,7 +48,7 @@ describe('markQueued', () => {
 
   it('a file of a batch that already runs is not waiting', async () => {
     const { writeQueue } = await import('@/lib/publish-throttle/store');
-    writeQueue(ws, { entries: [entry('ads/ad_b.yaml')], reserved: ['ads/ad_a.yaml'], reservedEntries: [entry('ads/ad_a.yaml')] });
+    await writeQueue(ws, { entries: [entry('ads/ad_b.yaml')], reserved: ['ads/ad_a.yaml'], reservedEntries: [entry('ads/ad_a.yaml')] });
     const ads = await list();
     expect(ads.get('a')?.queued).toBeUndefined();
     expect(ads.get('b')?.queued).toBe(true);

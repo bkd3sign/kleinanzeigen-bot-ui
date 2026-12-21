@@ -128,6 +128,40 @@ describe('useDashboardLayout', () => {
     expect(seen.layout).toEqual(STORED);
   });
 
+  it('three rapid saves in one tab each carry the revision of the one before and get no 409', async () => {
+    get.mockReset().mockResolvedValue({ layout: STORED, revision: 4 });
+    let stored = 4;
+    put.mockImplementation(async (_url: string, body: { layout: Layout; expectedRevision: number }) => {
+      if (body.expectedRevision !== stored) throw Object.assign(new Error('stale'), { status: 409 });
+      stored += 1;
+      return { layout: body.layout, revision: stored };
+    });
+    await mount();
+    await act(async () => {
+      seen.save([{ id: 'hero', size: 's' }]);
+      seen.save([{ id: 'hero', size: 'm' }]);
+      seen.save([{ id: 'hero', size: 'l' }]);
+    });
+    await flush();
+    await flush();
+    await flush();
+    expect(put.mock.calls.map(([, body]) => body.expectedRevision)).toEqual([4, 5, 6]);
+    expect(toast).not.toHaveBeenCalled();
+    expect(seen.layout).toEqual([{ id: 'hero', size: 'l' }]);
+  });
+
+  it('a save from a stale second device shows the hint text and reloads what the other device stored', async () => {
+    get.mockReset().mockResolvedValueOnce({ layout: STORED, revision: 1 }).mockResolvedValue({ layout: [{ id: 'status', size: 's' }], revision: 2 });
+    put.mockRejectedValue(Object.assign(new Error('Wurde auf einem anderen Gerät geändert'), { status: 409 }));
+    await mount();
+    await act(async () => { seen.save([{ id: 'hero', size: 'l' }]); });
+    await flush();
+    await flush();
+    expect(put.mock.calls[0][1].expectedRevision).toBe(1);
+    expect(toast).toHaveBeenCalledWith('error', 'Wurde auf einem anderen Gerät geändert');
+    expect(seen.layout).toEqual([{ id: 'status', size: 's' }]);
+  });
+
   it('skips the request when the layout does not change', async () => {
     await mount();
     await act(async () => { seen.save(STORED.map((item) => ({ ...item }))); });

@@ -169,7 +169,7 @@ export function BotInfoSection({ botInfo, file, price, autoPriceReduction, onRes
         onClose={closeReset}
         title="Zähler zurücksetzen"
         description="Gilt ab dem nächsten Repost."
-        icon={<UiIcon name="refreshCw" size={20} />}
+        icon={<UiIcon name="refreshCw" size="lg" />}
         iconTone="danger"
         footer={(
           <>

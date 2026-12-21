@@ -46,7 +46,9 @@ describe('QuotaCard', () => {
     await render();
     expect(card().textContent).toContain('Kontingent');
     expect(card().textContent).toContain('Noch kein Kontingent – es erscheint mit dem ersten Abgleich mit Kleinanzeigen.');
-    expect(bar()).toBeNull();
+    expect(card().textContent).toContain('Beispiel');
+    // The bar that stands there belongs to the sample
+    expect(bar().closest('[aria-hidden="true"][inert]')).not.toBeNull();
   });
 
   it('shows „48 von ca. 100“, the bucket, the free count under the bar and a bar below 80 %', async () => {

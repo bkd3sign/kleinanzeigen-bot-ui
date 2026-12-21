@@ -74,12 +74,16 @@ describe('instrumentation-node', () => {
     vi.doMock('@/lib/maintenance/cleanup', () => ({ startDailyCleanup: vi.fn() }));
     vi.doMock('@/lib/bot/auto-update', () => ({ updateBotAfterAppUpdate: update }));
     vi.doMock('@/lib/bot/bot-update', () => ({ BOT_DIR: '/bot', BOT_CMD: 'bot' }));
+    vi.doMock('@/lib/store/migrate', () => ({ migrateAll: vi.fn(async () => ({})), removeLeftoverTmpEverywhere: vi.fn() }));
+    vi.doMock('@/lib/store/lock', () => ({ lockReliable: () => true }));
+    vi.doMock('@/lib/store/file', () => ({ botDir: () => '/bot' }));
+    vi.doMock('@/lib/push/workspaces', () => ({ allWorkspaces: () => [] }));
     delete (globalThis as { __crashGuardsRegistered?: unknown }).__crashGuardsRegistered;
     const rejection = process.listeners('unhandledRejection');
     const exception = process.listeners('uncaughtException');
     try {
       const { registerNode } = await import('@/instrumentation-node');
-      registerNode();
+      await registerNode();
       await vi.waitFor(() => expect(start).toHaveBeenCalledTimes(1));
       // Cron schedules register at boot, not on the first /api/schedules request
       await vi.waitFor(() => expect(initScheduler).toHaveBeenCalledTimes(1));
@@ -103,12 +107,16 @@ describe('instrumentation-node', () => {
     vi.doMock('@/lib/maintenance/cleanup', () => ({ startDailyCleanup: () => { throw Object.assign(new Error('/srv/bot/x'), { name: 'TypeError' }); } }));
     vi.doMock('@/lib/bot/auto-update', () => ({ updateBotAfterAppUpdate: vi.fn(async () => 'ok') }));
     vi.doMock('@/lib/bot/bot-update', () => ({ BOT_DIR: '/bot', BOT_CMD: 'bot' }));
+    vi.doMock('@/lib/store/migrate', () => ({ migrateAll: vi.fn(async () => ({})), removeLeftoverTmpEverywhere: vi.fn() }));
+    vi.doMock('@/lib/store/lock', () => ({ lockReliable: () => true }));
+    vi.doMock('@/lib/store/file', () => ({ botDir: () => '/bot' }));
+    vi.doMock('@/lib/push/workspaces', () => ({ allWorkspaces: () => [] }));
     delete (globalThis as { __crashGuardsRegistered?: unknown }).__crashGuardsRegistered;
     const rejection = process.listeners('unhandledRejection');
     const exception = process.listeners('uncaughtException');
     try {
       const { registerNode } = await import('@/instrumentation-node');
-      registerNode();
+      await registerNode();
       await vi.waitFor(() => expect(warn).toHaveBeenCalledTimes(2));
       expect(warn).toHaveBeenCalledWith('[push] triggers not started:', 'EACCES');
       expect(warn).toHaveBeenCalledWith('[cleanup] not scheduled:', 'TypeError');
@@ -119,6 +127,8 @@ describe('instrumentation-node', () => {
       vi.doUnmock('../triggers');
       vi.doUnmock('@/lib/bot/scheduler');
       vi.doUnmock('@/lib/maintenance/cleanup');
+      vi.doUnmock('@/lib/store/migrate');
+      vi.doUnmock('@/lib/push/workspaces');
       warn.mockRestore();
     }
   });

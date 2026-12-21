@@ -14,6 +14,6 @@ export const looks: readonly WidgetMeta[] = [
       s: 'Der Ring mit der Gesamtzahl; ein Zustand beim Überfahren oder Antippen.',
       m: 'Großer Ring, daneben eine Legende mit Anzahl, Anteil in % und Links zur gefilterten Anzeigenliste.',
     },
-    needs: ['ads', 'stats'],
+    data: ['ads', 'ad-stats/current'],
   }),
 ];

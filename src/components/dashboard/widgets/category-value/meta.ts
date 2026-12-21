@@ -15,7 +15,7 @@ const CATEGORY_VALUE = firstLook({
     m: 'Kacheln je Kategorie, groß nach Wert.',
     l: 'Die Kacheln wie in M, bis zu 9 Kategorien, je mit Wert und Anteil in %.',
   },
-  needs: ['ads', 'stats'],
+  data: ['ads', 'ad-stats/current'],
 });
 
 /** The looks of this family in board order, its first look first. */

@@ -1,7 +1,7 @@
 'use client';
 
 import { useFormContext } from 'react-hook-form';
-import { Input, Section } from '@/components/ui';
+import { Input, Section, FieldHint } from '@/components/ui';
 import { PlzLocationPicker } from '@/components/shared/PlzLocationPicker';
 import { LockedBadge } from './InfoTip';
 import type { AdCreateInput } from '@/validation/schemas';
@@ -53,9 +53,9 @@ export function LocationContactSection({ defaultCollapsed = false, locked = fals
         {...register('contact_street')}
       />
 
-      <div className={styles.tip}>
+      <FieldHint className={styles.hugField}>
         Tipp: Standardmäßig zeigen wir nur die Postleitzahl und den Ort an.
-      </div>
+      </FieldHint>
 
       <div className={rows.pair}>
         <Input
@@ -74,9 +74,9 @@ export function LocationContactSection({ defaultCollapsed = false, locked = fals
         />
       </div>
 
-      <div className={styles.note}>
+      <FieldHint className={styles.hugField}>
         Hinweis: Telefonnummern werden von Kleinanzeigen für private Konten nicht mehr unterstützt.
-      </div>
+      </FieldHint>
     </Section>
   );
 }

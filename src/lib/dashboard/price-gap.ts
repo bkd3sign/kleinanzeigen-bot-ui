@@ -1,7 +1,6 @@
 import { adValue } from '@/lib/dashboard/category-value';
-import { statsFor } from '@/lib/ads/status';
 import type { AdListItem } from '@/types/ad';
-import type { AdStatsEntry, PriceSuggestion } from '@/types/stats';
+import type { PriceSuggestion } from '@/types/stats';
 
 /** From this gap (percent above Kleinanzeigen's recommendation) an ad counts as priced too high. */
 export const GAP_HIGH_FROM = 10;
@@ -32,14 +31,20 @@ export interface PriceGapRow {
   tone: GapTone;
 }
 
+/** The ad's price against its recommendation; null without a recommendation or a usable pair. */
+export function priceGapOf(ad: AdListItem, suggestion: PriceSuggestion | undefined): PriceGapRow | null {
+  if (!suggestion) return null;
+  const price = adValue(ad);
+  const gap = priceGapPercent(price, suggestion.recommended);
+  return gap === null ? null : { ad, price, suggestion, gap, tone: gapTone(gap) };
+}
+
 /** Ads with a stored recommendation and a price, the ones furthest above it first. */
-export function priceGapRows(ads: readonly AdListItem[], statsData?: { last_updated?: string | null; ads: Record<string, AdStatsEntry> }): PriceGapRow[] {
+export function priceGapRows(ads: readonly AdListItem[], suggestions: Readonly<Record<string, PriceSuggestion>> | undefined): PriceGapRow[] {
   return ads
     .flatMap((ad) => {
-      const suggestion = statsFor(ad, statsData)?.price_suggestion;
-      const price = adValue(ad);
-      const gap = suggestion ? priceGapPercent(price, suggestion.recommended) : null;
-      return suggestion && gap !== null ? [{ ad, price, suggestion, gap, tone: gapTone(gap) }] : [];
+      const row = ad.id ? priceGapOf(ad, suggestions?.[String(ad.id)]) : null;
+      return row ? [row] : [];
     })
     .sort((a, b) => b.gap - a.gap || (a.ad.title || '').localeCompare(b.ad.title || '', 'de'));
 }

@@ -25,7 +25,7 @@ export function BoardEditActions({ editor }: { editor: DashboardEditor }) {
     <>
       {editing && (
         <PageAction onClick={reset} disabled={isSaving}>
-          <UiIcon name="rotateCcw" size={14} />
+          <UiIcon name="rotateCcw" size="xs" />
           Zurücksetzen
         </PageAction>
       )}
@@ -38,7 +38,7 @@ export function BoardEditActions({ editor }: { editor: DashboardEditor }) {
         marker={hasNew}
         aria-label={hasNew ? 'Anpassen – neue Widgets verfügbar' : undefined}
       >
-        <UiIcon name={editing ? 'check' : 'sliders'} size={14} />
+        <UiIcon name={editing ? 'check' : 'sliders'} size="xs" />
         {editing ? 'Fertig' : 'Anpassen'}
       </PageAction>
     </>

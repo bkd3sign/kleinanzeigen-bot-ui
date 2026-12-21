@@ -40,7 +40,7 @@ export function WidgetChrome({ widget, size, looks, isFirst, isLast, showSizes, 
     <div className={styles.chrome}>
       {dragHandlers && (
         <span className={styles.handle} data-drag-handle title="Ziehen zum Verschieben" {...dragHandlers}>
-          <UiIcon name="grip" size={18} strokeWidth={3} />
+          <UiIcon name="grip" size="md" strokeWidth={3} />
         </span>
       )}
       {(showSizes || showLooks) && (

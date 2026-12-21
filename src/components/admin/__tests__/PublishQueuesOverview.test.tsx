@@ -39,6 +39,13 @@ const render = (accounts: PublishQueueAccount[], overview: Record<string, unknow
   return act(async () => { root.render(<QueryClientProvider client={new QueryClient()}><PublishQueuesOverview /></QueryClientProvider>); });
 };
 const press = (label: string) => act(async () => { [...host.querySelectorAll('button')].find((b) => b.textContent === label)?.click(); });
+/** Row menus of the table: one „⋮“ per resumable account. */
+const rowMenus = () => [...host.querySelectorAll<HTMLButtonElement>('button[aria-label="Aktionen"]')];
+/** Opens the „⋮“ of row `index` and picks „Fortsetzen“ from its portal menu. */
+const resumeRow = async (index = 0) => {
+  await act(async () => { rowMenus()[index].click(); });
+  await act(async () => { [...document.body.querySelectorAll('button')].find((b) => b.textContent === 'Fortsetzen')?.click(); });
+};
 const rows = () => [...host.querySelectorAll('tbody tr')].map((tr) => tr.textContent);
 
 beforeEach(() => {
@@ -91,8 +98,9 @@ describe('PublishQueuesOverview', () => {
 
   it('„Fortsetzen“ only on a resumable stop (not on a running or quota-stopped account) and posts the account', async () => {
     await render([account({ user: 'Anna' }), account({ user: 'Ben', user_id: 'u2', stop: 'quota' }), account({ user: 'Cem', user_id: 'u3', stop: 'failed' })]);
-    expect([...host.querySelectorAll('button')].filter((b) => b.textContent === 'Fortsetzen')).toHaveLength(1);
-    await press('Fortsetzen');
+    expect(rowMenus()).toHaveLength(1);
+    expect([...host.querySelectorAll('button')].some((b) => b.textContent === 'Fortsetzen')).toBe(false);
+    await resumeRow();
     expect(mocks.post).toHaveBeenCalledWith('/api/admin/publish-queues', { action: 'resume', workspace: 'u3' });
     expect(mocks.toast).toHaveBeenCalledWith('success', 'Warteschlange von Cem fortgesetzt');
     expect(mocks.invalidate).toHaveBeenCalled();
@@ -100,7 +108,7 @@ describe('PublishQueuesOverview', () => {
 
   it('an account without a user id cannot be resumed from here', async () => {
     await render([account({ user: 'Standard', user_id: null, stop: 'captcha' })]);
-    expect([...host.querySelectorAll('button')].some((b) => b.textContent === 'Fortsetzen')).toBe(false);
+    expect(rowMenus()).toHaveLength(0);
   });
 
   it('„Alle anhalten“ asks first, then pauses every queue and toasts the count', async () => {
@@ -118,8 +126,8 @@ describe('PublishQueuesOverview', () => {
     const [anna, ben] = rows();
     expect(anna).toContain('Vom Admin angehalten');
     expect(ben).toContain('Wartet');
-    expect([...host.querySelectorAll('button')].filter((b) => b.textContent === 'Fortsetzen')).toHaveLength(1);
-    await press('Fortsetzen');
+    expect(rowMenus()).toHaveLength(1);
+    await resumeRow();
     expect(mocks.post).toHaveBeenCalledWith('/api/admin/publish-queues', { action: 'resume', workspace: 'u1' });
     await press('Alle fortsetzen');
     expect(mocks.post).toHaveBeenCalledWith('/api/admin/publish-queues', { action: 'resume-all' });
@@ -134,7 +142,7 @@ describe('PublishQueuesOverview', () => {
   it('a failed action shows the error', async () => {
     mocks.post.mockRejectedValue(new Error('Konto nicht gefunden'));
     await render([account({ stop: 'cancelled' })]);
-    await press('Fortsetzen');
+    await resumeRow();
     expect(mocks.toast).toHaveBeenCalledWith('error', 'Konto nicht gefunden');
   });
 

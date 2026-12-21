@@ -26,7 +26,6 @@ vi.mock('@/hooks/useMessages', async (orig) => ({
   useResponderControl: () => ({ mutate: vi.fn() }),
 }));
 vi.mock('@/components/ui', async (orig) => ({ ...(await orig<typeof import('@/components/ui')>()), useToast: () => ({ toast: vi.fn() }) }));
-vi.mock('@/components/bot/BotBanner', () => ({ BotBanner: () => null }));
 vi.mock('../ChatAdMenu', () => ({ ChatAdMenu: () => null }));
 
 import { ChatView } from '../ChatView';

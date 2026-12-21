@@ -10,7 +10,9 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('@/components/ui', async () => {
   const { TileRemoveButton } = await import('@/components/ui/TileRemoveButton/TileRemoveButton');
+  const { FieldLabel } = await import('@/components/ui/FieldLabel/FieldLabel');
   return {
+    FieldLabel,
     Button: ({ children, variant: _variant, size: _size, ...rest }: React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: string; size?: string }) => <button {...rest}>{children}</button>,
     ImagePreview: () => null,
     Spinner: () => <span data-testid="spinner" />,

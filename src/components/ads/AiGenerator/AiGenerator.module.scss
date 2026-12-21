@@ -29,9 +29,7 @@
   align-items: flex-start;
   gap: var(--space-3);
   padding: var(--space-4) var(--space-5);
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-xl);
-  background: var(--bg-tertiary);
+  @include box-surface(var(--radius-xl), var(--bg-tertiary));
 }
 
 /* Message rows: avatar left (KI) or right (own), the content beside it */
@@ -48,6 +46,7 @@
 
 .avatarBot,
 .avatarUser {
+  @include text-caption(null, semibold);
   display: flex;
   flex-shrink: 0;
   align-items: center;
@@ -55,8 +54,6 @@
   width: var(--space-8);
   height: var(--space-8);
   margin-top: var(--space-1);
-  font-size: var(--font-size-xs);
-  font-weight: var(--font-semibold);
 }
 
 .avatarBot {
@@ -66,9 +63,7 @@
 }
 
 .avatarUser {
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-circle);
-  background: var(--bg-tertiary);
+  @include box-surface(var(--radius-circle), var(--bg-tertiary));
   color: var(--text-secondary);
 }
 
@@ -80,9 +75,7 @@
 }
 
 .welcomeTitle {
-  color: var(--text-primary);
-  font-size: var(--font-size-base);
-  font-weight: var(--font-semibold);
+  @include text-title;
 }
 
 .welcomeDesc {
@@ -96,26 +89,22 @@
   gap: var(--space-2);
   margin-top: var(--space-3);
   padding-top: var(--space-3);
-  border-top: 1px solid var(--border-color);
+  border-top: var(--border-width) solid var(--border-color);
 }
 
 .examplesLabel {
-  color: var(--text-muted);
-  font-size: var(--font-size-xs);
+  @include text-caption(muted);
   font-weight: var(--font-medium);
 }
 
 /* Bot text messages (status, errors) */
 .messageBot {
+  @include text-note(primary);
   align-self: flex-start;
   max-width: 80%;
   padding: var(--space-3) var(--space-4);
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-xl);
-  background: var(--bg-elevated);
-  color: var(--text-primary);
-  font-size: var(--font-size-sm);
-  line-height: var(--leading-relaxed);
+  @include box-surface;
+  line-height: var(--leading-loose);
 }
 
 /* Own messages: the orange bubble of the messages page, photos above the text; never wider than three photos */
@@ -126,13 +115,12 @@
   gap: var(--space-2);
   max-width: min(80%, calc(var(--chat-photos-max) + 2 * var(--space-4)));
   font-size: var(--font-size-sm);
-  line-height: var(--leading-relaxed);
+  line-height: var(--leading-loose);
 }
 
 /* „3 Fotos angehängt“ above the photos */
 .bubbleHead {
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-bold);
+  @include text-note(null, bold);
 }
 
 /* Sent photos as square tiles: the bubble is as wide as its photos, at most three per row */
@@ -162,8 +150,7 @@
 }
 
 .loadingText {
-  color: var(--text-secondary);
-  font-size: var(--font-size-sm);
+  @include text-note(secondary);
 }
 
 /* The newest draft: a lead line and the draft card across the column */
@@ -184,13 +171,12 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-  padding: var(--space-1-5) var(--space-1-5) var(--space-2-5);
-  border-bottom: 1px solid var(--border-color);
+  padding: var(--space-2) var(--space-2) var(--space-2);
+  border-bottom: var(--border-width) solid var(--border-color);
 }
 
 .attachmentsLabel {
-  color: var(--text-secondary);
-  font-size: var(--font-size-xs);
+  @include text-caption(secondary);
   font-weight: var(--font-semibold);
 }
 
@@ -206,7 +192,7 @@
   width: var(--size-64);
   height: var(--size-64);
   overflow: hidden;
-  border: 1px solid var(--border-color);
+  border: var(--border-width) solid var(--border-color);
   border-radius: var(--radius-lg);
   cursor: zoom-in;
 
@@ -229,7 +215,7 @@
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
-  gap: var(--space-1-5);
+  gap: var(--space-2);
   padding: var(--space-2) 0 var(--space-4);
   background: linear-gradient(to top, var(--bg-primary) 70%, transparent);
 }
@@ -237,18 +223,12 @@
 .composer {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1-5);
-  padding: var(--space-1-5);
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-xl);
-  background: var(--bg-elevated);
+  gap: var(--space-2);
+  padding: var(--space-2);
+  @include box-surface(var(--radius-xl));
   box-shadow: var(--shadow-md);
   transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
-
-  &:focus-within {
-    border-color: var(--accent);
-    box-shadow: var(--shadow-accent);
-  }
+  @include field-focus-within;
 }
 
 .composerRow {
@@ -281,12 +261,11 @@
 }
 
 .composerHint {
+  @include text-hint;
   display: flex;
   justify-content: space-between;
   gap: var(--space-3);
   padding: 0 var(--space-2);
-  color: var(--text-muted);
-  font-size: var(--font-size-xs);
 }
 
 .composerKeys {
@@ -296,13 +275,10 @@
 }
 
 .kbd {
-  padding: 0 var(--space-1-5);
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-sm);
-  background: var(--bg-tertiary);
-  color: var(--text-secondary);
+  @include text-micro(secondary);
+  padding: 0 var(--space-2);
+  @include box-surface(var(--radius-sm), var(--bg-tertiary));
   font-family: inherit;
-  font-size: var(--font-size-2xs);
 }
 
 @media (max-width: 767px) {

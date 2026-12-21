@@ -106,3 +106,11 @@ export interface PushMessage {
   /** A deferred stop is dropped at delivery when the stop no longer holds (`quota-stop`: the account's queue has no quota stop any more). */
   deferCheck?: { kind: 'quota-stop'; workspace: string } | { kind: 'quota-warn'; workspace: string; threshold: number };
 }
+
+/** A message that waits for the end of a device's quiet window. */
+export interface DeferredPush {
+  endpoint: string;
+  key: string;
+  msg: PushMessage;
+  queuedAt: string;
+}

@@ -87,14 +87,14 @@ export function ImagePreview({ src, onClose, images, initialIndex = 0 }: ImagePr
           onClick={zoomOut}
           disabled={!isZoomed}
           aria-label="Verkleinern"
-        ><UiIcon name="minus" size={20} /></Button>
+        ><UiIcon name="minus" size="lg" /></Button>
         <Button
           variant="darkSecondary"
           size="icon"
           onClick={zoomIn}
           disabled={scale >= MAX_SCALE}
           aria-label="Vergrößern"
-        ><UiIcon name="plus" size={20} /></Button>
+        ><UiIcon name="plus" size="lg" /></Button>
       </div>
 
       {isGallery && (
@@ -104,7 +104,7 @@ export function ImagePreview({ src, onClose, images, initialIndex = 0 }: ImagePr
           className={`${styles.navBtn} ${styles.navBtnPrev}`}
           onClick={e => { e.stopPropagation(); navigate('prev'); }}
           aria-label="Vorheriges Bild"
-        ><UiIcon name="chevronLeft" size={28} /></Button>
+        ><UiIcon name="chevronLeft" size="2xl" /></Button>
       )}
 
       {isGallery && (
@@ -114,7 +114,7 @@ export function ImagePreview({ src, onClose, images, initialIndex = 0 }: ImagePr
           className={`${styles.navBtn} ${styles.navBtnNext}`}
           onClick={e => { e.stopPropagation(); navigate('next'); }}
           aria-label="Nächstes Bild"
-        ><UiIcon name="chevronRight" size={28} /></Button>
+        ><UiIcon name="chevronRight" size="2xl" /></Button>
       )}
 
       {isGallery && (

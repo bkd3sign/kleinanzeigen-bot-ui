@@ -11,11 +11,11 @@ interface ThemeSwitcherProps {
   iconClassName?: string;
 }
 
-/** Icon of a theme choice (also the theme row of the phone menu). */
+/** Icon of a theme choice (also used by the phone drawer's theme control). */
 export const THEME_ICON: Record<Theme, UiIconName> = { light: 'sun', dark: 'moon', system: 'monitor' };
 
 /** Name of a theme choice in labels. */
-export const THEME_LABEL: Record<Theme, string> = { light: 'Light-Mode', dark: 'Dark-Mode', system: 'System' };
+const THEME_LABEL: Record<Theme, string> = { light: 'Light-Mode', dark: 'Dark-Mode', system: 'System' };
 
 export function ThemeSwitcher({ className, iconClassName }: ThemeSwitcherProps) {
   const { theme, next, animating, toggle } = useThemeToggle();

@@ -1,4 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { seedDataset } from '@/lib/store/__tests__/seed';
+import { emptyAiStats } from '@/lib/store/function-datasets';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
@@ -103,9 +105,9 @@ describe('addPendingReply pushes', () => {
   it('limit hold pushes once (bundled tag)', async () => {
     rules(`mode: auto\n${PROTECTION}`);
     const now = Date.now();
-    fs.writeFileSync(path.join(workspace, '.ai-stats.json'), JSON.stringify({
+    seedDataset(workspace, 'ai-stats', { ...emptyAiStats(),
       aiSentMessages: Array.from({ length: 10 }, (_, i) => ({ conversationId: `other-${i}`, text: 'x', sentAt: now - i * 60_000, kind: 'ai' })),
-    }));
+    });
     serve('c1');
     startResponder(workspace, 'auto');
     await vi.waitFor(() => expect(pending()).toHaveLength(1));
@@ -118,9 +120,9 @@ describe('addPendingReply pushes', () => {
   it('burst of 10 limit holds → one notification with count 10 (same tag replaces the earlier ones on the device)', async () => {
     rules(`mode: auto\n${PROTECTION}`);
     const now = Date.now();
-    fs.writeFileSync(path.join(workspace, '.ai-stats.json'), JSON.stringify({
+    seedDataset(workspace, 'ai-stats', { ...emptyAiStats(),
       aiSentMessages: Array.from({ length: 10 }, (_, i) => ({ conversationId: `other-${i}`, text: 'x', sentAt: now - i * 60_000, kind: 'ai' })),
-    }));
+    });
     const ids = Array.from({ length: 10 }, (_, i) => `c${i}`);
     serve(...ids);
     startResponder(workspace, 'auto');

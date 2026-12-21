@@ -172,7 +172,7 @@ export function CameraModal({ open, onClose, onDone }: CameraModalProps) {
             {state !== 'live' && <div className={styles.starting}><Spinner size="md" /></div>}
             <div className={styles.controls}>
               <Button variant="darkSecondary" size="icon" className={styles.flipBtn} onClick={flip} aria-label="Kamera wechseln" disabled={state !== 'live'}>
-                <UiIcon name="refreshPair" size={22} />
+                <UiIcon name="refreshPair" size="xl" />
               </Button>
               {/* Not `disabled` while a shot is taken: a disabled button drops the keyboard focus, and the next Enter would hit another control. */}
               <Button variant="bare" className={styles.shutter} onClick={shoot} aria-label="Foto aufnehmen" aria-busy={capturing} disabled={state !== 'live'} />

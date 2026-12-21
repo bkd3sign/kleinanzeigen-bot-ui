@@ -1,4 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { seedDataset } from '@/lib/store/__tests__/seed';
+import { emptyAiStats } from '@/lib/store/function-datasets';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
@@ -113,9 +115,9 @@ describe('responder after the pre-send sleep', () => {
     startResponder(workspace, 'auto');
     await vi.waitFor(() => expect(sleepGate.calls).toBe(1));
     const now = Date.now();
-    fs.writeFileSync(path.join(workspace, '.ai-stats.json'), JSON.stringify({
+    seedDataset(workspace, 'ai-stats', { ...emptyAiStats(),
       aiSentMessages: Array.from({ length: 10 }, (_, i) => ({ conversationId: `other-${i}`, text: 'x', sentAt: now - i * 60_000, kind: 'ai' })),
-    }));
+    });
     await releaseSleeps();
     expect(gateway.sendMessage).not.toHaveBeenCalled();
     expect(getResponderStatus(workspace).pendingReplies).toEqual([
@@ -133,7 +135,7 @@ describe('responder after the pre-send sleep', () => {
 
   it('does not send the out-of-office note when the responder was stopped during its delay', async () => {
     fs.writeFileSync(path.join(workspace, '.messaging-rules.yaml'), 'mode: out_of_office\nout_of_office_message: Bin im Urlaub.\n');
-    fs.writeFileSync(path.join(workspace, '.ai-stats.json'), JSON.stringify({ oooActivatedAt: Date.now() - 60_000 }));
+    seedDataset(workspace, 'ai-stats', { ...emptyAiStats(), oooActivatedAt: Date.now() - 60_000 });
     startResponder(workspace, 'out_of_office');
     await vi.waitFor(() => expect(sleepGate.calls).toBe(1));
     stopResponder(workspace);

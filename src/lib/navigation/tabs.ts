@@ -11,10 +11,14 @@ export const MOBILE_TABS: ReadonlyArray<{ id: TabId; label: string; href: string
 /** The „System“ tab does not navigate: it opens the header menu (window event, Header listens). */
 export const TOGGLE_MENU_EVENT = 'app:toggle-menu';
 
-function matches(pathname: string, href: string): boolean {
-  return pathname === href || pathname.startsWith(`${href}/`);
+/** An open drawer closes itself from outside the menu (swipe): the profile menu inside listens and folds. */
+export const CLOSE_MENU_EVENT = 'app:close-menu';
+
+/** True on the section's page and its sub-pages (/ads, /ads/edit/…). */
+export function isSection(pathname: string | null, href: string): boolean {
+  return !!pathname && (pathname === href || pathname.startsWith(`${href}/`));
 }
 
 export function tabForPath(pathname: string): TabId | null {
-  return MOBILE_TABS.find((tab) => matches(pathname, tab.href))?.id ?? null;
+  return MOBILE_TABS.find((tab) => isSection(pathname, tab.href))?.id ?? null;
 }

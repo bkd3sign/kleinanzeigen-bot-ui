@@ -205,7 +205,7 @@ export function CategoryPicker({
           autoComplete="off"
           disabled={disabled}
         />
-        <UiIcon name="caretDownPoly" size={12} className={styles.chevron} />
+        <UiIcon name="caretDownPoly" size="xs-minus" className={styles.chevron} />
       </div>
 
       <Modal

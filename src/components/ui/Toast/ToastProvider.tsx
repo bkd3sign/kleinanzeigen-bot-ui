@@ -173,7 +173,6 @@ export function ToastProvider({ children }: ToastProviderProps): ReactElement {
                   </Button>
                 )}
                 <CloseButton
-                  size="sm"
                   className={styles.closeBtn}
                   onClick={() => handleDismiss(t.id)}
                   aria-label="Dismiss"

@@ -21,7 +21,9 @@ vi.mock('@/lib/vnc/lifecycle', () => ({ getVncKioskPort: () => undefined, isVncK
 vi.mock('../responder', () => ({ startResponder: vi.fn() }));
 
 import { ensureSession } from '../gateway';
-import { MessagingPausedError, readProtectionState, writeProtectionState, emptyLoginGuard } from '../protection';
+import { MessagingPausedError, readProtectionState } from '../protection';
+import { emptyLoginGuard } from '@/lib/store/function-datasets';
+import { seedDataset } from '@/lib/store/__tests__/seed';
 
 let workspace: string;
 const writeRules = (yamlText: string) => fs.writeFileSync(path.join(workspace, '.messaging-rules.yaml'), yamlText);
@@ -45,7 +47,7 @@ describe('ensureSession automatic logins', () => {
 
   it('waits out the cooldown after a failed automatic login', async () => {
     writeRules('mode: auto\nprotection:\n  auto_relogin: true\n');
-    writeProtectionState(workspace, { loginGuard: { ...emptyLoginGuard(), failures: 1, lastFailureAt: Date.now() }, unlimitedConversations: [] });
+    seedDataset(workspace, 'messaging-protection', { loginGuard: { ...emptyLoginGuard(), failures: 1, lastFailureAt: Date.now() }, unlimitedConversations: [] });
     const err = await ensureSession(workspace, { automatic: true }).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(MessagingPausedError);
     expect((err as MessagingPausedError).reason).toBe('login_failed');
@@ -64,7 +66,7 @@ describe('ensureSession automatic logins', () => {
     writeRules('mode: auto\n');
     const today = new Date();
     const day = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
-    writeProtectionState(workspace, { loginGuard: { ...emptyLoginGuard(), day, attemptsToday: 3 }, unlimitedConversations: [] });
+    seedDataset(workspace, 'messaging-protection', { loginGuard: { ...emptyLoginGuard(), day, attemptsToday: 3 }, unlimitedConversations: [] });
     await expect(ensureSession(workspace, { automatic: true })).rejects.toMatchObject({ reason: 'daily_limit' });
     expect(ensureProfileFreeForLaunch).not.toHaveBeenCalled();
   });

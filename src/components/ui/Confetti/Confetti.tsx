@@ -3,7 +3,8 @@
 import { useEffect, useRef } from 'react';
 import styles from './Confetti.module.scss';
 
-const COLORS = ['#ff6b6b', '#ffd93d', '#6bcb77', '#4d96ff', '#c77dff', '#ff9f1c'];
+/** Colour tokens of the pieces, read from the stylesheet when the burst starts (the canvas cannot use `var()`). */
+const COLOR_TOKENS = ['--red', '--yellow', '--green', '--blue', '--purple', '--orange'];
 const COUNT = 90;
 const DURATION = 2200;
 
@@ -32,6 +33,9 @@ export function Confetti() {
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
+    const style = getComputedStyle(document.documentElement);
+    const colors = COLOR_TOKENS.map((token) => style.getPropertyValue(token).trim());
+
     canvas.width = window.innerWidth;
     canvas.height = window.innerHeight;
 
@@ -48,7 +52,7 @@ export function Confetti() {
         vy: Math.sin(angle) * speed - 6,
         w: 7 + Math.random() * 9,
         h: 3 + Math.random() * 4,
-        color: COLORS[Math.floor(Math.random() * COLORS.length)],
+        color: colors[Math.floor(Math.random() * colors.length)],
         rot: Math.random() * Math.PI * 2,
         rotSpeed: (Math.random() - 0.5) * 0.25,
         alpha: 1,

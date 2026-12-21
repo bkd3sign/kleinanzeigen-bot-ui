@@ -28,7 +28,7 @@ export default function AiGeneratorPage() {
   if (!isAiAvailable) {
     return (
       <EmptyState
-        icon={<UiIcon name="bolt" size={48} strokeWidth={1.5} />}
+        icon={<UiIcon name="bolt" size="4xl" strokeWidth={1.5} />}
         title="KI-Funktion nicht verfügbar"
         message={`Für die KI-Anzeigenerstellung fehlt ein OpenRouter API-Key. ${aiKeyHint(user?.role === 'admin')} Kostenlose Modelle gibt es auf openrouter.ai.`}
       />

@@ -27,12 +27,12 @@ const entry = (file: string): QueueEntry => ({
 });
 const post = (body: unknown) => POST(new NextRequest('http://localhost/api/publish-queue/remove', { method: 'POST', body: JSON.stringify(body) }));
 
-beforeEach(() => {
+beforeEach(async () => {
   ws = fs.mkdtempSync(path.join(os.tmpdir(), 'pq-remove-'));
   process.env.BOT_DIR = ws;
   h.user.value = { id: 'u1', role: 'user', workspace: ws };
 });
-afterEach(() => {
+afterEach(async () => {
   delete process.env.BOT_DIR;
   fs.rmSync(ws, { recursive: true, force: true });
 });
@@ -44,7 +44,7 @@ describe('POST /api/publish-queue/remove', () => {
   });
 
   it('removes the named entries and returns the removed count', async () => {
-    writeQueue(ws, { entries: [entry('ads/a.yaml'), entry('ads/b.yaml')], reserved: ['ads/r.yaml'] });
+    await writeQueue(ws, { entries: [entry('ads/a.yaml'), entry('ads/b.yaml')], reserved: ['ads/r.yaml'] });
     const body = await (await post({ files: ['ads/a.yaml', 'ads/unknown.yaml', 'ads/r.yaml'] })).json();
     expect(body).toEqual({ ok: true, removed: 1 });
     expect(readQueue(ws)).toMatchObject({ entries: [{ file: 'ads/b.yaml' }], reserved: ['ads/r.yaml'] });

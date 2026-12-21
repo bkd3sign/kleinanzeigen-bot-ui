@@ -20,7 +20,7 @@ const LATER = '31.12.2026';
 let dir: string;
 const notify = vi.fn();
 
-beforeEach(() => {
+beforeEach(async () => {
   dir = makeTmpBotDir();
   ads.list = [];
   ads.stats = {};
@@ -31,7 +31,7 @@ beforeEach(() => {
   vi.setSystemTime(NOW);
 });
 
-afterEach(() => {
+afterEach(async () => {
   vi.useRealTimers();
   vi.doUnmock('../send');
   fs.rmSync(dir, { recursive: true, force: true });
@@ -39,7 +39,7 @@ afterEach(() => {
 });
 
 async function setup(subscribe = true) {
-  if (subscribe) (await import('../store')).upsertSubscription(dir, rec('https://fcm.googleapis.com/a'));
+  if (subscribe) await (await import('../store')).upsertSubscription(dir, rec('https://fcm.googleapis.com/a'));
   return { check: (await import('../expiry-check')).checkExpiringAds, state: await import('../state') };
 }
 
@@ -125,7 +125,7 @@ describe('checkExpiringAds', () => {
   it('checks every workspace with its own subscriptions (multi-user)', async () => {
     writeUsers(dir, ['a', 'b']);
     const store = await import('../store');
-    store.upsertSubscription(path.join(dir, 'users', 'a'), rec('https://fcm.googleapis.com/a'));
+    await store.upsertSubscription(path.join(dir, 'users', 'a'), rec('https://fcm.googleapis.com/a'));
     online(1);
     const { check } = await setup(false);
     await check(NOW);

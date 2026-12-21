@@ -1,8 +1,8 @@
 'use client';
 
-import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react';
-import Link from 'next/link';
-import { adEditHref, formatInt, isCold, useElementSize, type AgeInterestPoint } from '../sdk';
+import { useCallback, useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react';
+import { ChartTooltip, SampleLink as Link } from '@/components/ui';
+import { adEditHref, formatInt, isCold, useChartTip, useElementSize, type AgeInterestPoint } from '../sdk';
 import styles from '../scatter/ScatterChart.module.scss';
 
 // Viewbox units equal CSS pixels (the chart is drawn at its measured box size), so labels keep their size.
@@ -13,6 +13,8 @@ const DOT_RADIUS = 5;
 const COMPACT_DOT_RADIUS = 3.5;
 /** Pick radius of the pointer, shared with the price-views scatter. */
 const HIT_DISTANCE = 24;
+/** Height of the dot tooltip (title, two rows), for keeping it inside the chart. */
+const TIP_HEIGHT = 90;
 
 interface ChartProps {
   points: AgeInterestPoint[];
@@ -41,13 +43,7 @@ export function AgeInterestChart({ points, compact = false, coldFrom, metric = '
   const coldGradId = useId();
   const current = METRICS.find((m) => m.key === metric) ?? METRICS[0];
 
-  // A tapped tooltip closes on a tap anywhere outside the chart
-  useEffect(() => {
-    if (active === null) return;
-    const close = () => setActive(null);
-    window.addEventListener('pointerdown', close);
-    return () => window.removeEventListener('pointerdown', close);
-  }, [active]);
+  const closeTip = useCallback(() => setActive(null), []);
 
   const { maxDays, maxValue } = useMemo(() => {
     const days = Math.max(...points.map((p) => p.daysOnline));
@@ -92,10 +88,12 @@ export function AgeInterestChart({ points, compact = false, coldFrom, metric = '
     }
   };
 
-  // Side with room for the whole tooltip; on a narrow chart it spans the box
-  const tipWidth = 200;
-  const tipX = shown ? x(shown.daysOnline) : 0;
-  const tipSide = tipX + tipWidth + 12 <= WIDTH ? 'right' : tipX - tipWidth - 12 >= 0 ? 'left' : 'full';
+  // A tap on the chart closes the tooltip again; a narrow chart makes it span the box
+  const tip = useChartTip({
+    boxRef, open: active !== null, close: closeTip, dismiss: 'any',
+    pointX: shown ? x(shown.daysOnline) : 0, width: 200, boxWidth: WIDTH,
+    top: shown ? y(current.value(shown)) - 70 : 0, height: TIP_HEIGHT, boxHeight: HEIGHT,
+  });
   return (
     <div
       ref={boxRef}
@@ -151,11 +149,7 @@ export function AgeInterestChart({ points, compact = false, coldFrom, metric = '
         ))}
       </svg>
       {shown && (
-        <div
-          className={styles.tooltip}
-          style={{ '--tip-x': `${tipSide === 'right' ? tipX + 12 : tipSide === 'left' ? tipX - tipWidth - 12 : 0}px`, '--tip-y': `${Math.max(8, y(current.value(shown)) - 70)}px`, '--tip-w': `${tipWidth}px` } as CSSProperties}
-          data-side={tipSide}
-        >
+        <ChartTooltip tip={tip} className={styles.tipLayout}>
           <Link href={adEditHref(shown.file)} className={styles.tipLink}>
             <span className={styles.tipTitle}>{shown.title || 'Ohne Titel'}</span>
           </Link>
@@ -175,7 +169,7 @@ export function AgeInterestChart({ points, compact = false, coldFrom, metric = '
             <span>Nachrichten</span>
             <span>{formatInt(shown.replies)}</span>
           </div>
-        </div>
+        </ChartTooltip>
       )}
     </div>
   );

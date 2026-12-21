@@ -1,8 +1,10 @@
 'use client';
 
 import { memo, useMemo, useState, type CSSProperties } from 'react';
-import { ChartLegend, FieldHint, Panel } from '@/components/ui';
-import { formatInt, useAdStats, weekdayActivity, type DailyKey, type WeekdayActivity as WeekdayAverage, type WidgetSize } from '../sdk';
+import { ChartLegend, Panel } from '@/components/ui';
+import { formatInt, useData, weekdayActivity, type DailyKey, type DailyTotal, type WeekdayActivity as WeekdayAverage, type WidgetSize } from '../sdk';
+import { useSampleOf } from '../sample/ads';
+import { SAMPLE } from './sample';
 import styles from './WeekdayActivity.module.scss';
 
 export type WeekdayActivityLook = 'cells' | 'columns';
@@ -64,12 +66,14 @@ function CellList({ days, heat }: { days: readonly WeekdayAverage[]; heat: Heat 
 
 /** Views per weekday: the average gain on that weekday over the days the sync recorded, shaded by how busy it is. */
 export const WeekdayActivity = memo(function WeekdayActivity({ size, look = 'cells' }: { size: WidgetSize; look?: WeekdayActivityLook }) {
-  const { data: statsData } = useAdStats();
+  const { data: stored, isLoading, isError } = useData<DailyTotal[]>('ad-stats', 'totals');
   const [picked, setPicked] = useState<number | null>(null);
-  const { days, basisDays } = useMemo(() => weekdayActivity(statsData?.daily ?? []), [statsData]);
+  const { data: sample, panel } = useSampleOf(SAMPLE, stored, [{ isLoading, isError }]);
+  const totals = sample?.dailyTotals ?? stored;
+  const { days, basisDays } = useMemo(() => weekdayActivity(totals ?? []), [totals]);
   const series = useMemo<Series[]>(
-    () => (size === 'l' ? SERIES.map((s) => ({ ...s, days: weekdayActivity(statsData?.daily ?? [], s.key).days })) : []),
-    [size, statsData],
+    () => (size === 'l' ? SERIES.map((s) => ({ ...s, days: weekdayActivity(totals ?? [], s.key).days })) : []),
+    [size, totals],
   );
   const heat = heatOf(days);
   const { busiest, quietest } = heat;
@@ -121,9 +125,7 @@ export const WeekdayActivity = memo(function WeekdayActivity({ size, look = 'cel
   );
 
   let body;
-  if (basisDays === 0) {
-    body = <FieldHint>Noch kein Verlauf – er entsteht mit jedem Abgleich mit Kleinanzeigen.</FieldHint>;
-  } else if (look === 'columns') {
+  if (look === 'columns') {
     body = (
       <>
         <ul className={`${styles.columns} ${size === 'l' ? styles.columnsWide : ''}`}>
@@ -201,7 +203,12 @@ export const WeekdayActivity = memo(function WeekdayActivity({ size, look = 'cel
   }
 
   return (
-    <Panel title="Aktivität je Wochentag" desc="Aufrufe im Schnitt je Wochentag" footer={footer}>
+    <Panel
+      title="Aktivität je Wochentag"
+      desc="Aufrufe im Schnitt je Wochentag"
+      footer={footer}
+      sample={panel}
+    >
       {body}
     </Panel>
   );

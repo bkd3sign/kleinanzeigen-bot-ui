@@ -1,0 +1,26 @@
+@use '../../../styles/mixins' as *;
+
+// Full-width system bar above the header; centered content on the hairline bottom border.
+.banner {
+  /* Above the frosted band under the header, which is fixed to the top of the viewport and would hide the bar */
+  position: relative;
+  z-index: var(--z-sticky);
+  display: flex;
+  justify-content: center;
+  padding-top: var(--safe-top);
+  background: var(--bg-elevated);
+  border-bottom: var(--border-width) solid var(--border-color);
+}
+
+.link {
+  @include text-note(warning, medium);
+  display: flex;
+  align-items: center;
+  min-height: var(--hit-area);
+  padding: 0 var(--space-4);
+  text-decoration: none;
+
+  &:hover {
+    text-decoration: underline;
+  }
+}

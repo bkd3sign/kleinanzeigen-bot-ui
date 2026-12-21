@@ -1,9 +1,11 @@
+import { AsyncLocalStorage } from 'async_hooks';
 import fs from 'fs';
 import { BOT_LINE_START, perAdOutcomes, reportedBatchFailures } from '@/lib/bot/batch-result';
 import { HELD_REASONS, adsCount } from '@/lib/publish-queue-text';
 import { PAYMENT_STOP_LINE } from '@/lib/bot/diagnostics';
 import path from 'path';
 import { startJob, recordSkippedJob, jobs } from '@/lib/bot/jobs';
+import { profileLockHeld } from '@/lib/bot/browser-cleanup';
 import { QUEUE_NOTE_SOURCE } from '@/lib/bot/ads-selector';
 import { buildFlags } from '@/lib/bot/flags';
 import { lastAttemptOutput, RESUMED_LINE } from '@/lib/bot/last-attempt';
@@ -21,12 +23,12 @@ import { getUserWorkspace, loadUsers } from '@/lib/yaml/users';
 import { accountInputs, ownerOf, queueWorkspaces } from './accounts';
 import { entryOf, rejectReasonOf } from './entries';
 import { paidScheduledAds } from './fees';
-import { captchaResumeAt, planRelease, quotaStopHolds, type AccountInput, type Release } from './plan';
+import { captchaHeld, captchaResumeAt, planRelease, quotaStopHolds, type AccountInput, type Release } from './plan';
 import { quotaSkippedLine, paidSkippedLine } from './lines';
 import { AD_PUBLISHED, publishedFiles, settlePublished } from './published';
 import { refreshQuotaForRelease, type QuotaNumbers } from './quota-brake';
 import { readPublishLimit } from './settings';
-import { readPublishLog, readQueue, removeFromQueue, writeQueue } from './store';
+import { readPublishLog, readQueue, removeFromQueue, updateQueue } from './store';
 
 export interface BatchOptions {
   /** Request lines for the top of the first job's log. */
@@ -41,6 +43,8 @@ export interface BatchOptions {
   waiting?: { count: number; nextStartAt?: string };
   /** The batch counts against the user's cap of waiting jobs (the protection is off, so nothing else keeps one batch per account). */
   capped?: boolean;
+  /** Checked on the stored queue under the lock that reserves the files: true means the account is held and nothing is taken. */
+  held?: (state: QueueState) => boolean;
 }
 
 /** Marks an entry rebuilt after a failed start as the oldest, so it is taken first. */
@@ -92,27 +96,33 @@ export function returningEntries(workspace: string, state: QueueState, files: st
  * A release takes only files that are still queued; a restart (explicit `command`) runs files that are already reserved.
  * When a start fails, the files of every job not yet started go back to the queue front and the error is thrown.
  */
-export function startReleasedBatch(workspace: string, userId: string, files: string[], opts: BatchOptions): Job[] {
-  const state = readQueue(workspace);
-  const byFile = new Map(state.entries.map((e) => [toNFC(e.file), e]));
-  const taken = new Set(files.map(toNFC).filter((f) => opts.command !== undefined || byFile.has(f)));
-  if (taken.size === 0) return [];
-  const reservedBefore = new Set(state.reserved.map(toNFC));
+export async function startReleasedBatch(workspace: string, userId: string, files: string[], opts: BatchOptions): Promise<Job[]> {
+  // Decided under the queue lock on the state stored at that moment, so two releases can never take the same file.
+  const reservation = await updateQueue(workspace, (state) => {
+    const byFile = new Map(state.entries.map((e) => [toNFC(e.file), e]));
+    const taken = new Set(files.map(toNFC).filter((f) => opts.command !== undefined || byFile.has(f)));
+    if (taken.size === 0 || opts.held?.(state)) return { result: null };
+    const reservedBefore = new Set(state.reserved.map(toNFC));
+    const takenEntries = [...taken].flatMap((f) => byFile.get(f) ?? []);
+    return {
+      state: {
+        ...state,
+        entries: state.entries.filter((e) => !taken.has(toNFC(e.file))),
+        reserved: [...new Set([...reservedBefore, ...taken])],
+        reservedEntries: [...(state.reservedEntries ?? []), ...takenEntries],
+        ...(reservedBefore.size === 0 ? { reservedAt: new Date().toISOString() } : state.reservedAt ? { reservedAt: state.reservedAt } : {}),
+      },
+      result: { byFile, taken },
+    };
+  });
+  if (!reservation) return [];
+  const { byFile, taken } = reservation;
 
   const groups = new Map<boolean, string[]>();
   for (const file of taken) {
     const keepOld = !opts.command && byFile.get(file)?.keepOld === true;
     groups.set(keepOld, [...(groups.get(keepOld) ?? []), file]);
   }
-
-  const takenEntries = [...taken].flatMap((f) => byFile.get(f) ?? []);
-  writeQueue(workspace, {
-    ...state,
-    entries: state.entries.filter((e) => !taken.has(toNFC(e.file))),
-    reserved: [...new Set([...reservedBefore, ...taken])],
-    reservedEntries: [...(state.reservedEntries ?? []), ...takenEntries],
-    ...(reservedBefore.size === 0 ? { reservedAt: new Date().toISOString() } : state.reservedAt ? { reservedAt: state.reservedAt } : {}),
-  });
 
   const started: Job[] = [];
   try {
@@ -127,13 +137,15 @@ export function startReleasedBatch(workspace: string, userId: string, files: str
     }
   } catch (err) {
     const back = new Set([...groups.values()].flat().filter((f) => !started.some((j) => j.files?.some((p) => toNFC(p) === f))));
-    const current = readQueue(workspace);
-    writeQueue(workspace, {
-      ...current,
-      reserved: current.reserved.filter((f) => !back.has(toNFC(f))),
-      // With the protection off nothing waits: a batch that failed to start is not queued for a later release.
-      entries: readPublishLimit().enabled ? [...returningEntries(workspace, current, [...back], false), ...current.entries] : current.entries,
-    });
+    await updateQueue(workspace, (current) => ({
+      state: {
+        ...current,
+        reserved: current.reserved.filter((f) => !back.has(toNFC(f))),
+        // With the protection off nothing waits: a batch that failed to start is not queued for a later release.
+        entries: readPublishLimit().enabled ? [...returningEntries(workspace, current, [...back], false), ...current.entries] : current.entries,
+      },
+      result: undefined,
+    }));
     throw err;
   }
   return started;
@@ -174,8 +186,8 @@ const STOP_RANK: Record<QueueStop['reason'], number> = { quota: 1, failed: 2, ca
 interface RuntimeState {
   timer?: NodeJS.Timeout;
   initialized?: boolean;
-  /** A release is running; a release asked for meanwhile (a job ending while its batch starts) runs once afterwards. */
-  releasing?: boolean;
+  /** The release that is running; a release asked for meanwhile waits for it, one asked for from inside it (a job ending while its batch starts) runs once afterwards. */
+  releasing?: Promise<void>;
   rerun?: boolean;
   /** Jobs whose end was already processed (a job can be reported by two paths). */
   handled: Set<string>;
@@ -220,7 +232,7 @@ interface Recheck {
  * Kleinanzeigen's rules name as paid stops them; a scheduled ad (nobody can answer) also stops for local estimates, a manual ad does not.
  * No live question is asked (the release is synchronous). Removes what it drops from the queue.
  */
-function recheck(workspace: string, files: string[], known?: ListedAd[], keepBroken = false): Recheck {
+async function recheck(workspace: string, files: string[], known?: ListedAd[], keepBroken = false): Promise<Recheck> {
   const listed = known ?? buildAdList(workspace, { migrate: false }).ads;
   const byFile = new Map(listed.map((ad) => [toNFC(ad.item.file), ad]));
   const queued = new Map(readQueue(workspace).entries.map((e) => [toNFC(e.file), e]));
@@ -252,7 +264,7 @@ function recheck(workspace: string, files: string[], known?: ListedAd[], keepBro
       notes.push(paidSkippedLine(paid));
     }
   }
-  if (gone.length > 0) removeFromQueue(workspace, gone);
+  if (gone.length > 0) await removeFromQueue(workspace, gone);
   return { dropped: gone.length, notes };
 }
 
@@ -292,13 +304,13 @@ interface ReleaseOptions {
   ignoreHold?: 'all';
 }
 
-function doRelease(opts: ReleaseOptions): Map<string, AccountRelease> {
+async function doRelease(opts: ReleaseOptions): Promise<Map<string, AccountRelease>> {
   const now = opts.now ?? new Date();
   const nowMs = now.getTime();
   const base = readPublishLimit();
   const off = !base.enabled;
   const settings = opts.unlimited ? { ...base, perWindow: null } : base;
-  const publishLog = readPublishLog();
+  // The log is read together with the account view (below), never earlier: a batch that ends while the release awaits moves its slots from `reserved` into the log.
   const caller = opts.caller;
   const notes = new Map<string, string[]>();
   const holdIgnored = (workspace: string) => opts.ignoreHold === 'all' || (caller?.ignoreHold === true && caller.workspace === workspace);
@@ -309,13 +321,14 @@ function doRelease(opts: ReleaseOptions): Map<string, AccountRelease> {
   let waitingBehindBatch: Release[];
   for (;;) {
     const all = view();
-    if (!off) reconcileQuotaStops(all, base.resumeAtPercent, notes, caller);
+    const publishLog = readPublishLog();
+    if (!off) await reconcileQuotaStops(all, base.resumeAtPercent, notes, caller);
     const inputs = all.map((a) => (busy(a) ? { ...a, queue: { ...a.queue, entries: [] } } : a));
     releases = planRelease(inputs, settings, now, publishLog);
     let dropped = false;
     for (const r of releases) {
       if (r.files.length === 0 || (opts.only !== undefined && r.workspace !== opts.only)) continue;
-      const result = recheck(r.workspace, r.files, caller?.workspace === r.workspace ? caller.listed : undefined, off);
+      const result = await recheck(r.workspace, r.files, caller?.workspace === r.workspace ? caller.listed : undefined, off);
       if (result.dropped === 0) continue;
       dropped = true;
       notes.set(r.workspace, [...(notes.get(r.workspace) ?? []), ...result.notes]);
@@ -346,14 +359,19 @@ function doRelease(opts: ReleaseOptions): Map<string, AccountRelease> {
     const skipped = opts.only !== undefined && release.workspace !== opts.only;
     const mine = caller?.workspace === release.workspace ? caller : undefined;
     const accountNotes = notes.get(release.workspace) ?? [];
-    if (release.files.length > 0 && !skipped) {
+    // A stop, pause or captcha hold set between the plan and this start (the release awaited meanwhile) holds the account: the next release plans again.
+    // A quota stop is no such hold: the plan already decides per ad which ads it lets through.
+    // The same check runs again under the lock that reserves the files, so a hold set right now cannot be overtaken.
+    const holds = (q: QueueState): boolean => !off && ((q.stop !== undefined && q.stop.reason !== 'quota') || q.adminPaused !== undefined || captchaHeld(q, base.scope === 'shared'));
+    const heldNow = holds(readQueue(release.workspace));
+    if (release.files.length > 0 && !skipped && !heldNow) {
       const resumed = runtime().resumeNotes.get(release.workspace);
       const lines = [...(mine?.options.log ?? []), ...accountNotes, ...(resumed ? [resumed] : [])];
       const waiting = readQueue(release.workspace).entries.length - release.files.length;
       runtime().hold.delete(release.workspace);
       try {
-        started = startReleasedBatch(release.workspace, mine?.userId ?? ownerOf(release.workspace), release.files, {
-          ...mine?.options, capped: off && mine !== undefined, log: lines.length > 0 ? lines : undefined, waiting: { count: waiting, nextStartAt: release.nextStartAt },
+        started = await startReleasedBatch(release.workspace, mine?.userId ?? ownerOf(release.workspace), release.files, {
+          ...mine?.options, capped: off && mine !== undefined, held: holds, log: lines.length > 0 ? lines : undefined, waiting: { count: waiting, nextStartAt: release.nextStartAt },
         });
       } catch (err) {
         failedStart = true;
@@ -378,8 +396,9 @@ function doRelease(opts: ReleaseOptions): Map<string, AccountRelease> {
 
   if (opts.unlimited) {
     // The window was ignored for one account; the timer still follows the normal limits of everyone.
+    const afterLog = readPublishLog();
     const after = view().map((a) => (isBusy(a, nowMs, opts.ignoreHold === 'all') ? { ...a, queue: { ...a.queue, entries: [] } } : a));
-    armTimer(planRelease(after, base, now, readPublishLog()), nowMs);
+    armTimer(planRelease(after, base, now, afterLog), nowMs);
   } else {
     armTimer(releases, nowMs, off);
   }
@@ -389,26 +408,35 @@ function doRelease(opts: ReleaseOptions): Map<string, AccountRelease> {
   return results;
 }
 
+/** Marks the async context of a running release, so a release asked for from inside it is told apart from a concurrent one. */
+const releaseContext = new AsyncLocalStorage<true>();
+
 /**
  * The one release for every entry point: plans over ALL accounts (the shared budget needs them) and starts every account's batch, never a second
  * one while the account has a batch running. Re-checks the ads right before they start and arms the timer for the next start.
  * A start failure of the caller's own batch is thrown after the other accounts were served; other accounts' failures are logged.
  * A release asked for while one runs (a job that ends the moment it starts) is made once more afterwards, never nested.
  */
-export function releaseAccounts(opts: ReleaseOptions = {}): Map<string, AccountRelease> {
+export async function releaseAccounts(opts: ReleaseOptions = {}): Promise<Map<string, AccountRelease>> {
   const state = runtime();
   if (state.releasing) {
-    state.rerun = true;
-    return new Map();
+    if (releaseContext.getStore()) {
+      state.rerun = true;
+      return new Map();
+    }
+    await state.releasing;
+    return releaseAccounts(opts);
   }
-  state.releasing = true;
+  let finished!: () => void;
+  state.releasing = new Promise<void>((resolve) => { finished = resolve; });
   try {
-    return doRelease(opts);
+    return await releaseContext.run(true, () => doRelease(opts));
   } finally {
-    state.releasing = false;
+    state.releasing = undefined;
+    finished();
     if (state.rerun) {
       state.rerun = false;
-      releaseNow('timer');
+      await releaseNow('timer');
     }
   }
 }
@@ -417,9 +445,9 @@ export function releaseAccounts(opts: ReleaseOptions = {}): Map<string, AccountR
  * Starts what the limits release now for every account (timer, a resumed stop, changed settings). `resume` without an account also ignores every
  * failure pause; `ignore-limit` bypasses the time window for the given account only (and its failure pause). Never throws: callers are timers, job hooks and routes that must go on.
  */
-export function releaseNow(reason: ReleaseReason, workspace?: string): Map<string, AccountRelease> {
+export async function releaseNow(reason: ReleaseReason, workspace?: string): Promise<Map<string, AccountRelease>> {
   try {
-    return releaseAccounts({
+    return await releaseAccounts({
       workspace,
       ...(reason === 'resume' && !workspace ? { ignoreHold: 'all' as const } : {}),
       ...(reason === 'ignore-limit' && workspace ? { unlimited: true, only: workspace, ignoreHold: 'all' as const } : {}),
@@ -437,23 +465,24 @@ const RESUMABLE: readonly QueueStop['reason'][] = HELD_REASONS;
  * The user's resume: lifts the account's own captcha, cancelled and failed stops and its own captcha hold, resets its failure counter and failure pause.
  * Other accounts keep theirs. Starts nothing; the limits still apply to the release that follows.
  */
-export function resumeAccount(workspace: string): void {
-  const state = readQueue(workspace);
-  const lifted = state.stop !== undefined && RESUMABLE.includes(state.stop.reason);
-  if (lifted || state.captchaHold || state.captchaAutoResumed) {
-    writeQueue(workspace, { ...state, ...(lifted ? { stop: undefined, failures: undefined } : {}), captchaHold: undefined, captchaAutoResumed: undefined });
-  }
-  setFailures(workspace, 0);
+export async function resumeAccount(workspace: string): Promise<void> {
+  await updateQueue(workspace, (state) => {
+    const lifted = state.stop !== undefined && RESUMABLE.includes(state.stop.reason);
+    if (!lifted && !state.captchaHold && !state.captchaAutoResumed) return { result: undefined };
+    return { state: { ...state, ...(lifted ? { stop: undefined, failures: undefined } : {}), captchaHold: undefined, captchaAutoResumed: undefined }, result: undefined };
+  });
+  await setFailures(workspace, 0);
   runtime().hold.delete(workspace);
 }
 
 /** Lifts the captcha stops and captcha holds of the given accounts. */
-function liftCaptcha(workspaces: Iterable<string>): void {
+async function liftCaptcha(workspaces: Iterable<string>): Promise<void> {
   for (const ws of workspaces) {
-    const state = readQueue(ws);
-    const stopped = state.stop?.reason === 'captcha';
-    if (!stopped && !state.captchaHold && !state.captchaAutoResumed) continue;
-    writeQueue(ws, { ...state, ...(stopped ? { stop: undefined, failures: undefined } : {}), captchaHold: undefined, captchaAutoResumed: undefined });
+    await updateQueue(ws, (state) => {
+      const stopped = state.stop?.reason === 'captcha';
+      if (!stopped && !state.captchaHold && !state.captchaAutoResumed) return { result: undefined };
+      return { state: { ...state, ...(stopped ? { stop: undefined, failures: undefined } : {}), captchaHold: undefined, captchaAutoResumed: undefined }, result: undefined };
+    });
   }
 }
 
@@ -468,23 +497,28 @@ function addResumeNote(workspace: string, line: string): void {
  * The one automatic resume of an account's captcha stop (or shared hold) when its time has come: lifts exactly that stop, marks the account as resumed
  * once (its next captcha stops it for good) and releases what the limits allow. A captcha that was resolved or lifted meanwhile does nothing.
  */
-function resumeAfterCaptchaPause(workspace: string): void {
+async function resumeAfterCaptchaPause(workspace: string): Promise<void> {
   try {
     const settings = readPublishLimit();
     if (!settings.enabled || !fs.existsSync(workspace)) return;
-    const state = readQueue(workspace);
-    const due = captchaResumeAt(state, settings.scope === 'shared', settings.captchaResumeHours);
-    if (!due || Date.parse(due) > Date.now()) {
+    const resumed = await updateQueue(workspace, (state) => {
+      const due = captchaResumeAt(state, settings.scope === 'shared', settings.captchaResumeHours);
+      if (!due || Date.parse(due) > Date.now()) return { result: null };
+      const ownStop = state.stop?.reason === 'captcha';
+      return {
+        state: { ...state, ...(ownStop ? { stop: undefined, failures: undefined } : { captchaHold: undefined }), captchaAutoResumed: true },
+        result: { waiting: state.entries.length > 0 },
+      };
+    });
+    if (!resumed) {
       armCaptchaResumes();
       return;
     }
-    const ownStop = state.stop?.reason === 'captcha';
-    writeQueue(workspace, { ...state, ...(ownStop ? { stop: undefined, failures: undefined } : { captchaHold: undefined }), captchaAutoResumed: true });
-    if (state.entries.length > 0) addResumeNote(workspace, '[Limit] Captcha-Pause abgelaufen – Warteschlange läuft weiter');
+    if (resumed.waiting) addResumeNote(workspace, '[Limit] Captcha-Pause abgelaufen – Warteschlange läuft weiter');
   } catch (err) {
     console.warn(`[publish-throttle] captcha resume failed for ${workspace}:`, reasonOf(err));
   }
-  releaseNow('timer');
+  await releaseNow('timer');
 }
 
 /**
@@ -511,7 +545,7 @@ function armCaptchaResumes(): void {
     if (timers.has(workspace)) continue;
     const timer = setTimeout(() => {
       timers.delete(workspace);
-      resumeAfterCaptchaPause(workspace);
+      resumeAfterCaptchaPause(workspace).catch((err) => console.warn(`[publish-throttle] captcha resume failed for ${workspace}:`, reasonOf(err)));
     }, Math.min(MAX_TIMER_MS, Math.max(MIN_TIMER_MS, at - Date.now())));
     timer.unref?.();
     timers.set(workspace, { at, timer });
@@ -519,24 +553,26 @@ function armCaptchaResumes(): void {
 }
 
 /** The admin's resume of one account: like the user's, and in shared scope it lifts the captcha stop and hold of every account (the admin lifts it for everyone). */
-export function resumeAccountAsAdmin(workspace: string): void {
-  resumeAccount(workspace);
-  liftCaptcha(readPublishLimit().scope === 'shared' ? queueWorkspaces(workspace) : [workspace]);
+export async function resumeAccountAsAdmin(workspace: string): Promise<void> {
+  await resumeAccount(workspace);
+  await liftCaptcha(readPublishLimit().scope === 'shared' ? queueWorkspaces(workspace) : [workspace]);
 }
 
 /** The admin's resume-all: lifts every captcha stop and captcha hold. */
-export function liftAllCaptchaStops(): void {
-  liftCaptcha(queueWorkspaces());
+export async function liftAllCaptchaStops(): Promise<void> {
+  await liftCaptcha(queueWorkspaces());
 }
 
 /**
  * After the user logged in again: lifts only the account's own login stop (`failed` with the login detail), resets its failure counter and failure pause.
  * Every other stop, also a captcha stop or hold, stays.
  */
-export function liftLoginStop(workspace: string): void {
-  const state = readQueue(workspace);
-  if (state.stop?.reason === 'failed' && state.stop.detail === 'login') writeQueue(workspace, { ...state, stop: undefined, failures: undefined });
-  setFailures(workspace, 0);
+export async function liftLoginStop(workspace: string): Promise<void> {
+  await updateQueue(workspace, (state) => ({
+    state: state.stop?.reason === 'failed' && state.stop.detail === 'login' ? { ...state, stop: undefined, failures: undefined } : undefined,
+    result: undefined,
+  }));
+  await setFailures(workspace, 0);
   runtime().hold.delete(workspace);
 }
 
@@ -552,14 +588,16 @@ function ownedWorkspaces(): string[] {
  * Shared scope: a captcha that `source` hit holds every other account too. Each existing account gets the hold stamp; an account that had none is newly held.
  * Returns the accounts that newly got the hold.
  */
-function stampCaptchaHold(source: string, final = false): string[] {
+async function stampCaptchaHold(source: string, final = false): Promise<string[]> {
   const since = new Date().toISOString();
   const fresh: string[] = [];
   for (const ws of ownedWorkspaces()) {
     if (path.resolve(ws) === path.resolve(source)) continue;
-    const state = readQueue(ws);
-    if (!state.captchaHold && state.stop?.reason !== 'captcha') fresh.push(ws);
-    writeQueue(ws, { ...state, captchaHold: { since, source, ...(final || state.captchaAutoResumed ? { final: true as const } : {}) } });
+    const newlyHeld = await updateQueue(ws, (state) => ({
+      state: { ...state, captchaHold: { since, source, ...(final || state.captchaAutoResumed ? { final: true as const } : {}) } },
+      result: !state.captchaHold && state.stop?.reason !== 'captcha',
+    }));
+    if (newlyHeld) fresh.push(ws);
   }
   return fresh;
 }
@@ -568,22 +606,20 @@ function stampCaptchaHold(source: string, final = false): string[] {
  * Admin pause-all: every account that has a workspace gets the admin pause, also an account with nothing queued (its next publish waits too). It is held like a stop
  * but is separate from `stop`: resume and a lifted captcha never touch it. Returns how many accounts hold it afterwards.
  */
-export function pauseAllQueues(): number {
+export async function pauseAllQueues(): Promise<number> {
   const since = new Date().toISOString();
   const targets = ownedWorkspaces();
   for (const ws of targets) {
-    const state = readQueue(ws);
-    if (!state.adminPaused) writeQueue(ws, { ...state, adminPaused: { since } });
+    await updateQueue(ws, (state) => ({ state: state.adminPaused ? undefined : { ...state, adminPaused: { since } }, result: undefined }));
   }
   return targets.length;
 }
 
 
 /** Lifts the admin pause of one account, or of every account without `workspace`. The only way it ends. Starts nothing: the release follows. */
-export function resumeAdminPause(workspace?: string): void {
+export async function resumeAdminPause(workspace?: string): Promise<void> {
   for (const ws of workspace ? [workspace] : queueWorkspaces()) {
-    const state = readQueue(ws);
-    if (state.adminPaused) writeQueue(ws, { ...state, adminPaused: undefined });
+    await updateQueue(ws, (state) => ({ state: state.adminPaused ? { ...state, adminPaused: undefined } : undefined, result: undefined }));
   }
 }
 
@@ -591,27 +627,31 @@ export function resumeAdminPause(workspace?: string): void {
  * Puts still-reserved files back into the queue with the entries they had; files whose ad is gone are dropped. Normally at the front; files the bot
  * rejected (`rejected`) go behind the waiting entries and are dropped after the third rejection. Returns how many were dropped.
  */
-function requeueFront(workspace: string, files: string[], keepOld: boolean, rejected = false): number {
-  const state = readQueue(workspace);
-  const reserved = new Set(state.reserved.map(toNFC));
-  const back = new Set(files.map(toNFC).filter((f) => reserved.has(f)));
-  if (back.size === 0) return 0;
-  const returned = returningEntries(workspace, state, [...back], keepOld, rejected);
-  const kept = returned.filter((e) => (e.rejections ?? 0) < MAX_REJECTIONS);
-  writeQueue(workspace, {
-    ...state,
-    reserved: state.reserved.filter((f) => !back.has(toNFC(f))),
-    entries: rejected ? [...state.entries, ...kept] : [...kept, ...state.entries],
+async function requeueFront(workspace: string, files: string[], keepOld: boolean, rejected = false): Promise<number> {
+  return updateQueue(workspace, (state) => {
+    const reserved = new Set(state.reserved.map(toNFC));
+    const back = new Set(files.map(toNFC).filter((f) => reserved.has(f)));
+    if (back.size === 0) return { result: 0 };
+    const returned = returningEntries(workspace, state, [...back], keepOld, rejected);
+    const kept = returned.filter((e) => (e.rejections ?? 0) < MAX_REJECTIONS);
+    return {
+      state: {
+        ...state,
+        reserved: state.reserved.filter((f) => !back.has(toNFC(f))),
+        entries: rejected ? [...state.entries, ...kept] : [...kept, ...state.entries],
+      },
+      result: returned.length - kept.length,
+    };
   });
-  return returned.length - kept.length;
 }
 
 /** Frees the reserved slots of files that will not run again (the protection is off): they are neither queued again nor stopped. */
-function releaseReserved(workspace: string, files: string[]): void {
-  const state = readQueue(workspace);
+async function releaseReserved(workspace: string, files: string[]): Promise<void> {
   const gone = new Set(files.map(toNFC));
-  if (!state.reserved.some((f) => gone.has(toNFC(f)))) return;
-  writeQueue(workspace, { ...state, reserved: state.reserved.filter((f) => !gone.has(toNFC(f))) });
+  await updateQueue(workspace, (state) => ({
+    state: state.reserved.some((f) => gone.has(toNFC(f))) ? { ...state, reserved: state.reserved.filter((f) => !gone.has(toNFC(f))) } : undefined,
+    result: undefined,
+  }));
 }
 
 const ENDED: JobStatus[] = ['completed', 'completed_with_errors', 'failed', 'login_required'];
@@ -620,18 +660,22 @@ const ENDED: JobStatus[] = ['completed', 'completed_with_errors', 'failed', 'log
  * Stops the account's queue for `reason`. A stop is replaced only by a higher-ranked one (captcha > cancelled > failed > quota), never by an equal or lower one;
  * true when the stop was newly set. A new stop starts the failure count over.
  */
-function stopQueue(workspace: string, reason: QueueStop['reason'], extra?: { used: number; limit: number } | { detail: NonNullable<QueueStop['detail']> } | { final: true }): boolean {
-  const state = readQueue(workspace);
-  if (state.stop && STOP_RANK[state.stop.reason] >= STOP_RANK[reason]) return false;
-  writeQueue(workspace, { ...state, failures: undefined, stop: { reason, since: new Date().toISOString(), ...extra } });
-  return true;
+async function stopQueue(workspace: string, reason: QueueStop['reason'], extra?: { used: number; limit: number } | { detail: NonNullable<QueueStop['detail']> } | { final: true }): Promise<boolean> {
+  return updateQueue(workspace, (state) => applyStop(state, reason, extra));
+}
+
+/** The queue with `reason` as its stop (state undefined when an equal or higher-ranked stop is already set). */
+function applyStop(state: QueueState, reason: QueueStop['reason'], extra?: { used: number; limit: number } | { detail: NonNullable<QueueStop['detail']> } | { final: true }): { state?: QueueState; result: boolean } {
+  if (state.stop && STOP_RANK[state.stop.reason] >= STOP_RANK[reason]) return { result: false };
+  return { state: { ...state, failures: undefined, stop: { reason, since: new Date().toISOString(), ...extra } }, result: true };
 }
 
 /** Clears a quota stop, sends the one resume push and leaves the log line for the account's next job. Never touches another kind of stop. */
-function liftQuotaStop(workspace: string, used: number, limit: number): boolean {
-  const state = readQueue(workspace);
-  if (state.stop?.reason !== 'quota') return false;
-  writeQueue(workspace, { ...state, stop: undefined });
+async function liftQuotaStop(workspace: string, used: number, limit: number): Promise<boolean> {
+  const lifted = await updateQueue(workspace, (state) => (
+    state.stop?.reason === 'quota' ? { state: { ...state, stop: undefined }, result: true } : { result: false }
+  ));
+  if (!lifted) return false;
   runtime().resumeNotes.set(workspace, `[Kontingent] ${used} von ${limit} – fortgesetzt`);
   notifyQuotaResume(workspace, used, limit);
   return true;
@@ -643,7 +687,7 @@ function liftQuotaStop(workspace: string, used: number, limit: number): boolean 
  * longer justify is lifted. Unknown numbers do neither, and a higher-ranked stop is left alone. The caller's own account gets no log line here: the
  * caller reports its full quota itself.
  */
-function reconcileQuotaStops(accounts: AccountInput[], resumeAtPercent: number, notes: Map<string, string[]>, caller?: CallerBatch): void {
+async function reconcileQuotaStops(accounts: AccountInput[], resumeAtPercent: number, notes: Map<string, string[]>, caller?: CallerBatch): Promise<void> {
   for (const account of accounts) {
     const { workspace, queue, freeQuota, quotaPercent } = account;
     if (freeQuota === null || quotaPercent === null) continue;
@@ -656,8 +700,8 @@ function reconcileQuotaStops(accounts: AccountInput[], resumeAtPercent: number, 
     const snapshot = generalQuotaSnapshot(workspace, caller?.workspace === workspace ? caller.listed : undefined);
     if (!snapshot) continue;
     if (holding) {
-      liftQuotaStop(workspace, snapshot.used, snapshot.limit);
-    } else if (stopQueue(workspace, 'quota', { used: snapshot.used, limit: snapshot.limit })) {
+      await liftQuotaStop(workspace, snapshot.used, snapshot.limit);
+    } else if (await stopQueue(workspace, 'quota', { used: snapshot.used, limit: snapshot.limit })) {
       runtime().resumeNotes.delete(workspace);
       if (caller?.workspace !== workspace) notes.set(workspace, [...(notes.get(workspace) ?? []), quotaSkippedLine(snapshot.used, snapshot.limit, resumeAtPercent)]);
       notifyQuotaStop(workspace, snapshot.used, snapshot.limit);
@@ -669,10 +713,10 @@ function reconcileQuotaStops(accounts: AccountInput[], resumeAtPercent: number, 
  * A fresh sync of another path (the open app's stats request, refresh, the scheduler's skip-time sync) just wrote new quota numbers: a quota
  * stop of the account is re-evaluated on them at once, and what the budget allows starts. Nothing for an account without a quota stop.
  */
-export function reevaluateQuota(workspace: string): void {
+export async function reevaluateQuota(workspace: string): Promise<void> {
   try {
     if (!readPublishLimit().enabled) return;
-    if (readQueue(workspace).stop?.reason === 'quota') releaseNow('timer', workspace);
+    if (readQueue(workspace).stop?.reason === 'quota') await releaseNow('timer', workspace);
   } catch (err) {
     console.warn('[publish-throttle] quota re-evaluation failed:', reasonOf(err));
   }
@@ -693,7 +737,7 @@ async function refreshThenRelease(): Promise<void> {
   } catch (err) {
     console.warn('[publish-throttle] quota refresh before release failed:', reasonOf(err));
   }
-  releaseNow('timer');
+  await releaseNow('timer');
 }
 
 /**
@@ -705,7 +749,7 @@ export async function checkQuotaNow(workspace: string, options: { force?: boolea
   try {
     const { freeQuota, quotaPercent, used, limit } = numbers;
     if (freeQuota !== null && quotaPercent !== null && used !== null && limit !== null && !quotaStopHolds(numbers, readPublishLimit().resumeAtPercent)) {
-      if (liftQuotaStop(workspace, used, limit)) releaseNow('timer');
+      if (await liftQuotaStop(workspace, used, limit)) await releaseNow('timer');
     }
   } catch (err) {
     console.warn('[publish-throttle] quota check failed:', reasonOf(err));
@@ -734,39 +778,47 @@ async function quotaTick(): Promise<void> {
   }
 }
 
-function setFailures(workspace: string, failures: number): void {
-  const state = readQueue(workspace);
-  if ((state.failures ?? 0) === failures) return;
-  writeQueue(workspace, { ...state, failures: failures > 0 ? failures : undefined });
+async function setFailures(workspace: string, failures: number): Promise<void> {
+  await updateQueue(workspace, (state) => ({
+    state: (state.failures ?? 0) === failures ? undefined : { ...state, failures: failures > 0 ? failures : undefined },
+    result: undefined,
+  }));
 }
 
 /** A run that failed as a whole: pause the account (5 min, then 15 min), and stop it with one push after the third run in a row. */
-function countFailure(workspace: string): void {
-  const failures = (readQueue(workspace).failures ?? 0) + 1;
-  if (failures >= FAILURES_UNTIL_STOP) {
-    if (stopQueue(workspace, 'failed', { detail: 'failures' })) notifyPublishFailedStop(workspace, 'repeated');
+async function countFailure(workspace: string): Promise<void> {
+  // Counted on the stored value, so two failures reported at once are two failures.
+  const outcome = await updateQueue(workspace, (state) => {
+    const failures = (state.failures ?? 0) + 1;
+    if (failures >= FAILURES_UNTIL_STOP) {
+      const stop = applyStop(state, 'failed', { detail: 'failures' });
+      return { state: stop.state, result: { failures, stopped: stop.result } };
+    }
+    return { state: { ...state, failures }, result: { failures, stopped: false } };
+  });
+  if (outcome.failures >= FAILURES_UNTIL_STOP) {
+    if (outcome.stopped) notifyPublishFailedStop(workspace, 'repeated');
     else runtime().hold.set(workspace, Date.now() + FAILURE_HOLD_MS[FAILURE_HOLD_MS.length - 1]);
     return;
   }
-  setFailures(workspace, failures);
-  runtime().hold.set(workspace, Date.now() + FAILURE_HOLD_MS[failures - 1]);
+  runtime().hold.set(workspace, Date.now() + FAILURE_HOLD_MS[outcome.failures - 1]);
 }
 
 /** Settles a finished (or abandoned) batch, decides what happens to the account, and starts what comes next. */
-function endBatch(job: Job, files: string[], stuckAtMfa: boolean): void {
+async function endBatch(job: Job, files: string[], stuckAtMfa: boolean): Promise<void> {
   const workspace = job.workspace;
   // The last attempt decides: a captcha of an earlier attempt, solved or retried, is not a reason to stop.
   const attempt = lastAttemptOutput(job);
   const published = publishedFiles(workspace, files, job.started_at, attempt);
   // A run that ended without an error posted what it had to post: files it left no trace for count as published too, so the captcha protection sees them.
-  settlePublished(workspace, job.status === 'completed' ? files : published);
+  await settlePublished(workspace, job.status === 'completed' ? files : published);
   const done = new Set(published.map(toNFC));
   // A job that freed its reservation at the MFA wait (protection off) no longer owns its files: whoever holds them now is another batch.
   const left = job.reservation_released ? [] : files.filter((f) => !done.has(toNFC(f)));
   // Switched off: nothing is requeued, held or stopped, and no push goes out; what did not run is simply not run again.
   if (!readPublishLimit().enabled) {
-    releaseReserved(workspace, left);
-    releaseNow('timer');
+    await releaseReserved(workspace, left);
+    await releaseNow('timer');
     return;
   }
 
@@ -789,31 +841,31 @@ function endBatch(job: Job, files: string[], stuckAtMfa: boolean): void {
 
   // Anything that did not get its turn goes back to the queue.
   if (job.status !== 'completed') {
-    const dropped = requeueFront(workspace, left, job.command.includes('--keep-old'), rejectedAds);
+    const dropped = await requeueFront(workspace, left, job.command.includes('--keep-old'), rejectedAds);
     if (dropped > 0) job.output += `\n[Prüfung] ${adsCount(dropped)} nach ${MAX_REJECTIONS} Fehlversuchen aus der Warteschlange genommen\n`;
   }
-  if (published.length > 0 || job.status === 'completed' || rejectedAds) setFailures(workspace, 0);
+  if (published.length > 0 || job.status === 'completed' || rejectedAds) await setFailures(workspace, 0);
 
   if (captcha) {
     const shared = readPublishLimit().scope === 'shared';
     // After the one automatic resume the next captcha stops the account for good.
     const final = readQueue(workspace).captchaAutoResumed === true;
     // The push goes to the accounts this event newly holds (the one that hit it and, in shared scope, the others), once.
-    if (stopQueue(workspace, 'captcha', final ? { final: true } : undefined)) {
+    if (await stopQueue(workspace, 'captcha', final ? { final: true } : undefined)) {
       // Each recipient is told when its own pause ends on its own (nothing when the stop is final or the cooldown is off).
       const hours = readPublishLimit().captchaResumeHours;
-      notifyCaptchaStop(workspace, shared ? stampCaptchaHold(workspace, final) : [], (ws) => captchaResumeAt(readQueue(ws), shared, hours));
+      notifyCaptchaStop(workspace, shared ? await stampCaptchaHold(workspace, final) : [], (ws) => captchaResumeAt(readQueue(ws), shared, hours));
     }
   } else if (userCancelled) {
-    stopQueue(workspace, 'cancelled');
+    await stopQueue(workspace, 'cancelled');
   } else if (needsUser) {
     const kind = PAYMENT_PAUSE.test(attempt) || paymentStop ? 'payment' : 'login';
-    if (stopQueue(workspace, 'failed', { detail: kind })) notifyPublishFailedStop(workspace, kind);
+    if (await stopQueue(workspace, 'failed', { detail: kind })) notifyPublishFailedStop(workspace, kind);
     else runtime().hold.set(workspace, Date.now() + FAILURE_HOLD_MS[0]);
   } else if (published.length === 0 && !rejectedAds && job.status !== 'completed') {
-    countFailure(workspace);
+    await countFailure(workspace);
   }
-  releaseNow('timer');
+  await releaseNow('timer');
   // The post-job sync brings fresh numbers: a quota stop is re-checked once they are in.
   if (readQueue(workspace).stop?.reason === 'quota') void checkQuotaNow(workspace);
 }
@@ -837,13 +889,13 @@ function hasLiveJob(workspace: string, statuses: JobStatus[]): boolean {
 function watchMfa(job: Job): void {
   const state = runtime();
   if (state.mfaTimers.has(job.job_id)) return;
-  const check = () => {
+  const check = async () => {
     state.mfaTimers.delete(job.job_id);
     try {
       if (job.status !== 'mfa_required' || job.mfa_required !== true || !fs.existsSync(job.workspace)) return;
       // Without the protection nothing waits on this job: free a reservation taken while it was on, keep watching (switching it on again abandons the job) and let a late code restart the run.
       if (!readPublishLimit().enabled) {
-        freeMfaReservation(job);
+        await freeMfaReservation(job);
         arm();
         return;
       }
@@ -854,14 +906,14 @@ function watchMfa(job: Job): void {
       if (remember(job.job_id)) {
         // The job gave up: a code entered later must not start its files again; they are queued or held by a newer batch by then.
         job.mfa_required = false;
-        endBatch(job, job.files ?? [], true);
+        await endBatch(job, job.files ?? [], true);
       }
     } catch (err) {
       console.warn('[publish-throttle] MFA timeout failed:', reasonOf(err));
     }
   };
   const arm = () => {
-    const timer = setTimeout(check, MFA_STUCK_MS);
+    const timer = setTimeout(() => { void check(); }, MFA_STUCK_MS);
     timer.unref?.();
     state.mfaTimers.set(job.job_id, timer);
   };
@@ -869,29 +921,31 @@ function watchMfa(job: Job): void {
 }
 
 /** Protection off: frees the reservation of a job that waits for an MFA code, once, and marks the job so nothing releases or restarts files it no longer owns. */
-function freeMfaReservation(job: Job): void {
+async function freeMfaReservation(job: Job): Promise<void> {
   if (job.reservation_released || !job.files || !fs.existsSync(job.workspace)) return;
-  releaseReserved(job.workspace, job.files);
+  await releaseReserved(job.workspace, job.files);
   job.reservation_released = true;
 }
 /** The protection was just switched off: every publish job still waiting for an MFA code frees its reservation now instead of at its next watchdog tick. */
-export function freeWaitingMfaReservations(): void {
+export async function freeWaitingMfaReservations(): Promise<void> {
   for (const job of jobs.values()) {
-    if (job.command.split(/\s+/)[0] === 'publish' && job.status === 'mfa_required' && job.mfa_required === true) freeMfaReservation(job);
+    if (job.command.split(/\s+/)[0] === 'publish' && job.status === 'mfa_required' && job.mfa_required === true) await freeMfaReservation(job);
   }
 }
 
 
-function handleJobEnd(job: Job): void {
+async function handleJobEnd(job: Job): Promise<void> {
   if (job.command.split(/\s+/)[0] !== 'publish' || !job.files?.length) return;
   if (job.status === 'mfa_required') {
-    if (!readPublishLimit().enabled) freeMfaReservation(job);
+    if (!readPublishLimit().enabled) await freeMfaReservation(job);
     watchMfa(job);
     return;
   }
+  // A job that handed its files to a successor batch (MFA restart) owns nothing: its end must not settle or requeue them.
+  if (job.reservation_released) return;
   // A deleted user's workspace must not be written to again (this would recreate its folder).
   if (!ENDED.includes(job.status) || !fs.existsSync(job.workspace) || !remember(job.job_id)) return;
-  endBatch(job, job.files, false);
+  await endBatch(job, job.files, false);
 }
 
 /**
@@ -899,9 +953,9 @@ function handleJobEnd(job: Job): void {
  * queue front, stops the queue after a captcha, a cancel, a login wall or three failures in a row, and starts what the budget allows next.
  * Never throws into the queue.
  */
-export function onPublishJobFinished(job: Job): void {
+export async function onPublishJobFinished(job: Job): Promise<void> {
   try {
-    handleJobEnd(job);
+    await handleJobEnd(job);
   } catch (err) {
     console.warn('[publish-throttle] job end failed:', reasonOf(err));
   }
@@ -911,7 +965,7 @@ export function onPublishJobFinished(job: Job): void {
  * Server start (idempotent): a batch that was cut by a restart has no job any more. The ads published since it started are settled, the rest returns to
  * the queue front (no captcha is assumed). Live quota numbers are fetched first, then the release starts what the limits allow and sets the timer.
  */
-export function initPublishThrottle(): void {
+export async function initPublishThrottle(): Promise<void> {
   const state = runtime();
   if (state.initialized) return;
   state.initialized = true;
@@ -920,10 +974,12 @@ export function initPublishThrottle(): void {
       try {
         const { reserved, reservedAt } = readQueue(workspace);
         if (reserved.length === 0 || hasLiveJob(workspace, ['queued', 'running', 'waiting_for_user', 'mfa_required'])) continue;
+        // A detached bot process survived the app restart and still holds the browser profile: its batch is running, the reservation is real.
+        if (profileLockHeld(workspace)) continue;
         // Without the time the batch began nothing can be told as published: everything goes back to the front.
-        if (reservedAt) settlePublished(workspace, publishedFiles(workspace, reserved, reservedAt));
-        if (readPublishLimit().enabled) requeueFront(workspace, readQueue(workspace).reserved, false);
-        else releaseReserved(workspace, readQueue(workspace).reserved);
+        if (reservedAt) await settlePublished(workspace, publishedFiles(workspace, reserved, reservedAt));
+        if (readPublishLimit().enabled) await requeueFront(workspace, readQueue(workspace).reserved, false);
+        else await releaseReserved(workspace, readQueue(workspace).reserved);
       } catch (err) {
         console.warn(`[publish-throttle] restart recovery failed for ${workspace}:`, reasonOf(err));
       }

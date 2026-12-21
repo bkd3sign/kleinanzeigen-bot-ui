@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useFormContext } from 'react-hook-form';
-import { Input, Select, Textarea, Button, Segmented, SegmentButton, Section } from '@/components/ui';
+import { Input, Select, Textarea, Button, Segmented, SegmentButton, Section, FieldHint, Notice } from '@/components/ui';
 import type { AiAdHints } from '@/lib/ads/ai-ad-hints';
 import type { CatalogStatus } from '@/hooks/useCatalogStatus';
 import { CatalogStatusHint } from './CatalogStatusHint';
@@ -486,9 +486,9 @@ export function DetailsSection({ adFile, isEdit = false, initialFiles, pendingFi
         })}
         onFocus={(e) => { titleAtFocus.current = e.target.value; }}
       />
-      <div className={styles.tip}>
+      <FieldHint className={styles.hugField}>
         Tipp: Mit einem aussagekräftigen Titel verkaufst du besser.
-      </div>
+      </FieldHint>
 
       {/* Category */}
       {/* Field, hints and chips */}
@@ -588,9 +588,9 @@ export function DetailsSection({ adFile, isEdit = false, initialFiles, pendingFi
             onDropHandlerReady={onDropHandlerReady}
             onBusyChange={onImagesBusyChange}
           />
-          <div className={styles.tipImages}>
+          <FieldHint className={styles.hugBlock}>
             Tipp: Bis zu {MAX_AD_IMAGES} Bilder. Drag & Drop zum Sortieren. Klick für Vorschau.
-          </div>
+          </FieldHint>
         </>
       )}
 
@@ -657,7 +657,7 @@ export function DetailsSection({ adFile, isEdit = false, initialFiles, pendingFi
           />
         </div>
       )}
-      {feeFooter && <p className={styles.feeHint} role="status">{feeFooterLine(feeFooter)}</p>}
+      {feeFooter && <FieldHint status tone="warning" className={styles.hugField}>{feeFooterLine(feeFooter)}</FieldHint>}
 
       {/* Price hint from AI */}
       {priceShown && priceHint && (priceHint.suggestion || priceHint.market_low) && (
@@ -706,9 +706,9 @@ export function DetailsSection({ adFile, isEdit = false, initialFiles, pendingFi
       {shippingShown && showShipping && packageSizesShown && (
         <>
           {shippingOptions.length === 0 && legacyShippingCosts != null && (
-            <p className={styles.migrationBanner} role="alert">
+            <Notice tone="warning" role="alert" compact className={styles.groupNotice}>
               Individueller Versand ({formatEuro2(legacyShippingCosts)}) wird von Kleinanzeigen nicht mehr unterstützt. Bitte wähle eine Paketgröße — der alte Versandpreis wird beim Speichern entfernt.
-            </p>
+            </Notice>
           )}
           <ShippingPicker
             selectedOptions={shippingOptions}
@@ -774,7 +774,7 @@ function PriceHintBox({
         )}
       </div>
       {priceHint.condition_note && (
-        <div className={styles.priceHintNote}>{priceHint.condition_note}</div>
+        <p className={styles.priceHintNote}>{priceHint.condition_note}</p>
       )}
     </div>
   );

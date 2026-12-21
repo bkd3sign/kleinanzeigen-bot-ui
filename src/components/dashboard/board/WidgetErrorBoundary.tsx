@@ -29,8 +29,8 @@ export class WidgetErrorBoundary extends Component<WidgetErrorBoundaryProps, { f
   render(): ReactNode {
     if (!this.state.failed) return this.props.children;
     return (
-      <Panel title={this.props.title}>
-        <FieldHint>{this.props.title} konnte nicht geladen werden.</FieldHint>
+      <Panel title={this.props.title} desc="Beim Darstellen ist ein Fehler aufgetreten.">
+        <FieldHint>{this.props.title} konnte nicht angezeigt werden.</FieldHint>
       </Panel>
     );
   }

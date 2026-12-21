@@ -13,27 +13,16 @@
   gap: var(--space-4);
   width: max-content;
   max-width: calc(100vw - var(--space-4));
-  padding: var(--dock-pad-y) var(--space-1-5) var(--dock-pad-y) var(--space-4);
+  padding: var(--dock-pad-y) var(--space-2) var(--dock-pad-y) var(--space-4);
   background: var(--dock-dark-bg);
   backdrop-filter: blur(var(--blur-lg));
   -webkit-backdrop-filter: blur(var(--blur-lg));
-  border: 1px solid var(--dock-dark-border);
+  border: var(--border-width) solid var(--dock-dark-border);
   border-radius: var(--radius-full);
   box-shadow: var(--dock-dark-shadow);
   color: var(--dock-dark-text);
   transform: translateX(-50%);
   animation: dockIn var(--duration-slower) var(--ease-out);
-}
-
-@keyframes dockIn {
-  from {
-    opacity: 0;
-    transform: translate(-50%, 24px);
-  }
-  to {
-    opacity: 1;
-    transform: translate(-50%, 0);
-  }
 }
 
 .count {
@@ -80,7 +69,7 @@
     width: auto;
     max-width: none;
     gap: var(--space-2);
-    padding: var(--dock-pad-y) var(--dock-pad-y) var(--dock-pad-y) var(--space-3-5);
+    padding: var(--dock-pad-y) var(--dock-pad-y) var(--dock-pad-y) var(--space-3);
     transform: none;
     animation-name: dockInMobile;
   }
@@ -122,16 +111,5 @@
       height: var(--dock-icon-size);
       padding: 0;
     }
-  }
-}
-
-@keyframes dockInMobile {
-  from {
-    opacity: 0;
-    transform: translateY(24px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
   }
 }

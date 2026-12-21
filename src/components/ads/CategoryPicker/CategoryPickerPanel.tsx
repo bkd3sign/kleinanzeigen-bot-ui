@@ -147,16 +147,16 @@ function LevelColumn({ column, className, onEnter, onPickLeaf }: LevelColumnProp
               onClick={() => (option.leaf !== null ? onPickLeaf(option.leaf) : onEnter(option.prefix))}
             >
               <span className={styles.optionLabel}>
-                <UiIcon paths={categoryIconPaths(option.prefix, option.label)} size={14} strokeWidth={1.7} className={styles.optionIcon} />
+                <UiIcon paths={categoryIconPaths(option.prefix, option.label)} size="xs" strokeWidth={1.7} className={styles.optionIcon} />
                 <span className={styles.optionName}>{option.label}</span>
               </span>
               {option.count !== null && (
                 <span className={styles.optionMeta}>
                   <span className={styles.optionCount} aria-hidden="true">{option.count}</span>
-                  <UiIcon name="chevronRightLine" size={14} strokeWidth={1.8} className={styles.optionChevron} />
+                  <UiIcon name="chevronRightLine" size="xs" strokeWidth={1.8} className={styles.optionChevron} />
                 </span>
               )}
-              {isLeaf && option.active && <UiIcon name="checkPath" size={14} strokeWidth={2.5} className={styles.optionIconActive} />}
+              {isLeaf && option.active && <UiIcon name="checkPath" size="xs" strokeWidth={2.5} className={styles.optionIconActive} />}
             </Button>
           );
         })}
@@ -198,7 +198,7 @@ function HitRow({ hit, query, id, pending, highlighted, onSelect }: HitRowProps)
           </span>
         )}
       </span>
-      {pending && <UiIcon name="checkPath" size={14} strokeWidth={2.5} className={styles.optionIconActive} />}
+      {pending && <UiIcon name="checkPath" size="xs" strokeWidth={2.5} className={styles.optionIconActive} />}
     </Button>
   );
 }
@@ -274,11 +274,11 @@ export function CategoryPickerPanel({
 
       <nav className={styles.crumbBar} aria-label="Kategoriepfad">
         <Button variant="outline" size="iconSm" className={cx('touchTarget', styles.crumbBack)} aria-label={BACK_LABEL} disabled={!canGoBack} onClick={onBack}>
-          <UiIcon name="chevronLeft" size={14} />
+          <UiIcon name="chevronLeft" size="xs" />
         </Button>
         {!search && crumbs.map((crumb, i) => (
           <span key={crumb.prefix} className={styles.crumbItem}>
-            {i > 0 && <UiIcon name="chevronRight" size={12} />}
+            {i > 0 && <UiIcon name="chevronRight" size="xs-minus" />}
             {i === crumbs.length - 1 ? (
               <span className={styles.crumbCurrent} aria-current="true">{crumb.label}</span>
             ) : (
@@ -299,7 +299,7 @@ export function CategoryPickerPanel({
                 search.groups.map((group) => (
                   <div key={group.topId} role="group" aria-label={group.label} className={styles.hitGroup}>
                     <div className={styles.groupHeader} aria-hidden="true">
-                      <UiIcon paths={categoryIconPaths(group.topId, group.label)} size={14} strokeWidth={1.7} className={styles.optionIcon} />
+                      <UiIcon paths={categoryIconPaths(group.topId, group.label)} size="xs" strokeWidth={1.7} className={styles.optionIcon} />
                       <span>{group.label}</span>
                       <span className={styles.groupCount}>· {group.hits.length}</span>
                     </div>

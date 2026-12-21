@@ -1,3 +1,5 @@
+import { dayKey } from '@/lib/format-date';
+
 /** Storage rules of the install hint: shown from the second day of use on, snoozed 14 days, or never again. */
 const VISITS_KEY = 'pwa-visits';
 const SNOOZE_KEY = 'pwa-install-hint-snooze-until';
@@ -8,15 +10,8 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 interface Visits {
   count: number;
-  /** Local calendar day of the last counted visit, `YYYY-MM-DD`. */
+  /** Calendar day (app time zone) of the last counted visit, `YYYY-MM-DD`. */
   last: string;
-}
-
-function dayKey(now: number): string {
-  const d = new Date(now);
-  const month = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${d.getFullYear()}-${month}-${day}`;
 }
 
 function readVisits(): Visits {
@@ -35,7 +30,7 @@ function readVisits(): Visits {
 /** Counts this visit once per local day; returns the total. */
 export function recordVisit(now = Date.now()): number {
   const visits = readVisits();
-  const today = dayKey(now);
+  const today = dayKey(new Date(now));
   if (visits.last === today) return visits.count;
   const next: Visits = { count: visits.count + 1, last: today };
   try {

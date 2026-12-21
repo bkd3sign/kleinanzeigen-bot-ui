@@ -1,11 +1,11 @@
-import fs from 'fs';
 import path from 'path';
+import { getSetting, setSetting } from '@/lib/store/settings';
 import { loadCatAttrsData } from '@/lib/ads/normalize-attributes';
 import { consumerGoodsLimit } from '@/lib/ads/quota-view';
 import { reasonOf } from '@/lib/log/reason';
 import { generalQuotaSnapshot } from '@/lib/stats/quota';
 import { sendPush } from './send';
-import { atomicWritePrivate, readSubscriptions } from './store';
+import { readSubscriptions } from './store';
 import type { PushMessage, PushSubscriptionRecord, QuotaWarn } from './types';
 import { DEFAULT_QUOTA_WARN } from './types';
 import { isPushDisabled } from './vapid';
@@ -14,25 +14,14 @@ import { isPushDisabled } from './vapid';
 // (goods + vehicle parts) of the same snapshot the publish quota brake uses. What a device was told lives per endpoint in one file: the usage falling
 // below the percent re-arms the warning, a repeated sync alone never warns again.
 
-const MEMORY_FILE = '.push-quota-warn.json';
-const memoryFile = (ws: string): string => path.join(ws, MEMORY_FILE);
+const MEMORY_KEY = 'push.quotaWarn';
 
 /** endpoint -> the percent the device was already told about. */
 type Memory = Record<string, number>;
 
-function readMemory(ws: string): Memory {
-  try {
-    const parsed = JSON.parse(fs.readFileSync(memoryFile(ws), 'utf-8')) as unknown;
-    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as Memory) : {};
-  } catch {
-    return {};
-  }
-}
+const readMemory = (ws: string): Memory => getSetting<Memory>(ws, MEMORY_KEY);
 
-function writeMemory(ws: string, memory: Memory): void {
-  if (Object.keys(memory).length === 0) fs.rmSync(memoryFile(ws), { force: true });
-  else atomicWritePrivate(memoryFile(ws), JSON.stringify(memory, null, 2));
-}
+const writeMemory = (ws: string, memory: Memory): Promise<unknown> => setSetting(ws, MEMORY_KEY, memory);
 
 export interface QuotaUsage { used: number; limit: number; price: string | null }
 
@@ -87,11 +76,11 @@ export async function checkQuotaWarning(ws: string): Promise<void> {
         memory[device.endpoint] = percent;
         toSend.push(device);
       }
-      if (JSON.stringify(memory) !== before) writeMemory(ws, memory);
+      if (JSON.stringify(memory) !== before) await writeMemory(ws, memory);
       for (const device of toSend) await sendPush(ws, messageFor(ws, usage, settingOf(device).percent), { endpoint: device.endpoint });
       return;
     }
-    if (JSON.stringify(memory) !== before) writeMemory(ws, memory);
+    if (JSON.stringify(memory) !== before) await writeMemory(ws, memory);
   } catch (err) {
     console.warn('[push] quota warning:', reasonOf(err));
   }

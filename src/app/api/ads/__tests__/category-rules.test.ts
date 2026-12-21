@@ -101,6 +101,12 @@ describe('POST /api/ads', () => {
     expect(ad).not.toHaveProperty('shipping_options');
   });
 
+  it('completes a parent category with its picker value', async () => {
+    const res = await create({ ...form, category: '161/405', type: 'OFFER', special_attributes: { typ_s: 'smartwatches', condition_s: 'new', marke_s: 'apple', farbe_s: 'blau', versand_s: 'nein' }, shipping_type: 'PICKUP', shipping_options: undefined, sell_directly: false });
+    expect(res.status).toBeLessThan(300);
+    expect(read('ads/ad_katze_entlaufen/ad_katze_entlaufen.yaml').category).toBe('161/405/smartwatches');
+  });
+
   it('an offer-only category stores an offer', async () => {
     const res = await create({ ...form, category: AQUARIUM, special_attributes: {}, shipping_type: 'PICKUP', shipping_options: undefined, sell_directly: false });
     expect(res.status).toBeLessThan(300);

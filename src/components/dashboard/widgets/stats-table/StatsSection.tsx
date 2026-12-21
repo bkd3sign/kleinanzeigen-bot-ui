@@ -4,13 +4,16 @@ import React, { useState, useCallback, useEffect, useMemo } from 'react';
 import { Badge, FieldHint, PageLoader, Panel, SearchField, ShowMoreList, Table, TableCard, Td, Th, Tr, UiIcon } from '@/components/ui';
 import type { BadgeVariant, UiIconName } from '@/components/ui';
 import {
-  adValue, daysOnline, formatDay, formatDecimal1, formatEuro, formatInt, formatPercent1, formatSignedPercent, loadAdHistory, parseKaDate, priceGapRows, useSort,
-  type AdListItem, type AdStatsEntry, type AdStatsHistoryEntry, type GapTone, type WidgetSize,
+  adValue, daysOnline, formatDay, formatDecimal1, formatEuro, formatInt, formatPercent1, formatSignedPercent, loadAdHistory, parseKaDate, priceGapRows, useData, useSort,
+  type AdChainRound, type AdChainRow, type AdHistory, type AdListItem, type AdStatsHistoryEntry, type CurrentStats, type GapTone, type PriceSuggestion, type WidgetSize,
 } from '../sdk';
+import { useSampleOf } from '../sample/ads';
+import { SAMPLE } from './sample';
+import { ChainRounds } from './ChainRounds';
+import { DetailPanel, FIGURE_HEADS, HistoryBodyRow, HistoryHeadRow, HistoryTable, RepostRow } from './HistoryTable';
 import styles from './StatsSection.module.scss';
 
 interface StatsSectionProps {
-  stats: Record<string, AdStatsEntry>;
   adNames?: Record<string, string>;
   /** The ads, for the price gap column of the large table. */
   ads?: AdListItem[];
@@ -47,6 +50,14 @@ interface StatsRow {
   gap: number | null;
   gapTone: GapTone;
   gapTitle?: string;
+  /** Gone for good: shown with its last title, no history and no link. */
+  deleted: boolean;
+  /** How often the ad was published again; 0 for an ad that never was. */
+  reposts: number;
+  /** The figures of every round of a reposted ad; empty for an ad that never was. */
+  rounds: AdChainRound[];
+  /** Views, watchlist and messages over all rounds. */
+  chainTotals: { views: number; watchlist: number; replies: number } | null;
 }
 
 type SortKey = 'title' | 'state' | 'replies' | 'views' | 'watchlist' | 'days' | 'viewsPerDay' | 'watchRate' | 'replyRate' | 'images' | 'price' | 'recommended' | 'gap' | 'activated_at' | 'expires_at';
@@ -64,7 +75,7 @@ function compareDMY(a: string | null, b: string | null): number {
   return at - bt;
 }
 
-const STATE_ORDER: Record<string, number> = { active: 0, paused: 1 };
+const STATE_ORDER: Record<string, number> = { active: 0, paused: 1, deleted: 3 };
 
 /** Numeric compare where rows without the figure sort last, ties fall back to the title. */
 const compareNum = (a: number | null, b: number | null, aTitle: string, bTitle: string): number => {
@@ -112,7 +123,7 @@ const compareStatsFn = (a: StatsRow, b: StatsRow, key: SortKey): number => {
 
 function stateBadgeVariant(state: string): BadgeVariant {
   if (state === 'active') return 'success';
-  if (state === 'paused') return 'muted';
+  if (state === 'paused' || state === 'deleted') return 'muted';
   if (state === 'expired') return 'danger';
   return 'warning';
 }
@@ -121,12 +132,26 @@ function stateLabel(state: string): string {
   if (state === 'active') return 'Aktiv';
   if (state === 'paused') return 'Pausiert';
   if (state === 'expired') return 'Abgelaufen';
+  if (state === 'deleted') return 'Gelöscht';
   return state;
 }
 
 function StatusDot({ state }: { state: string }) {
   return <span className={styles.statusDot} data-state={state} data-tone={stateBadgeVariant(state)} title={stateLabel(state)} role="img" aria-label={stateLabel(state)} />;
 }
+
+/** What an opened row shows: the round table of a reposted ad, then its recent history (not for a gone ad). */
+function RowDetails({ row }: { row: StatsRow }) {
+  return (
+    <DetailPanel>
+      {row.chainTotals && <ChainRounds rounds={row.rounds} totals={row.chainTotals} />}
+      {!row.deleted && <AdStatsHistory adId={row.adId} />}
+    </DetailPanel>
+  );
+}
+
+/** A row opens when it has a history to show or rounds to list; a gone ad without reposts has neither. */
+const opensDetails = (row: StatsRow): boolean => !row.deleted || row.reposts > 0;
 
 const METRIC_LABEL = { views: 'Aufrufe', watchlist: 'Merkliste', replies: 'Nachrichten' } as const;
 
@@ -140,20 +165,20 @@ function ListMetric({ metric, value, icon }: { metric: keyof typeof METRIC_LABEL
   );
 }
 
-function AdStatsHistory({ adId, size }: { adId: string; size: StatsSectionProps['size'] }) {
-  const withDates = size === 'l';
+function AdStatsHistory({ adId }: { adId: string }) {
   const [history, setHistory] = useState<Array<[string, AdStatsHistoryEntry]> | null>(null);
+  const [reposts, setReposts] = useState<readonly string[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     setLoading(true);
     loadAdHistory(adId)
-      .then((history) => {
+      .then((loaded: AdHistory) => {
         const cutoff = Date.now() - HISTORY_DAYS * 24 * 60 * 60 * 1000;
-        const entries = Object.entries(history)
+        setHistory(Object.entries(loaded.history)
           .filter(([date]) => new Date(date).getTime() >= cutoff)
-          .sort(([a], [b]) => b.localeCompare(a));
-        setHistory(entries);
+          .sort(([a], [b]) => a.localeCompare(b)));
+        setReposts(loaded.reposts);
       })
       .catch(() => setHistory([]))
       .finally(() => setLoading(false));
@@ -168,83 +193,55 @@ function AdStatsHistory({ adId, size }: { adId: string; size: StatsSectionProps[
     );
   }
 
+  // Newest first; a line sits where an ad was published again, between the days of its new and its old id
+  // (a repost before the first shown day or outside the window has no line)
+  const rows = [...history].reverse().flatMap(([date, entry], i, newestFirst) => {
+    const row = (
+      <HistoryBodyRow key={date} first={formatDay(date)} figures={[entry.replies, entry.views, entry.watchlist]} />
+    );
+    const older = newestFirst[i + 1]?.[0];
+    const repost = older === undefined ? undefined : reposts.find((day) => day <= date && day > older);
+    return repost ? [row, <RepostRow key={`repost-${repost}`} date={repost} />] : [row];
+  });
+
   return (
-    <div className={styles.historyScroll}>
-      <Table className={`${styles.historyTable} ${withDates ? '' : styles.sizeM}`}>
-        <colgroup>
-          <col className={styles.colTitle} />
-          <col className={styles.colStatus} />
-          {withDates && <col className={styles.colNum} />}
-          {withDates && <col className={styles.colNum} />}
-          <col className={styles.colNum} />
-          <col className={styles.colNum} />
-          <col className={styles.colNum} />
-          {withDates && <col className={styles.colNum} />}
-          {withDates && <col className={styles.colNum} />}
-          {withDates && <col className={styles.colNum} />}
-          {withDates && <col className={styles.colNum} />}
-          {withDates && <col className={styles.colNum} />}
-          {withDates && <col className={styles.colNum} />}
-          {withDates && <col className={styles.colDate} />}
-          {withDates && <col className={styles.colDate} />}
-        </colgroup>
-        <thead>
-          <tr>
-            <Th colSpan={2}>Datum</Th>
-            {withDates && <Th />}
-            {withDates && <Th />}
-            <Th align="center">Nachr.</Th>
-            <Th align="center">Aufrufe</Th>
-            <Th align="center">Merkliste</Th>
-            {withDates && <Th />}
-            {withDates && <Th />}
-            {withDates && <Th />}
-            {withDates && <Th />}
-            {withDates && <Th />}
-            {withDates && <Th />}
-            {withDates && <Th />}
-            {withDates && <Th>Endet am</Th>}
-          </tr>
-        </thead>
-        <tbody>
-          {history.map(([date, entry]) => (
-            <Tr key={date}>
-              <Td colSpan={2}>{formatDay(date)}</Td>
-              {withDates && <Td />}
-              {withDates && <Td />}
-              <Td align="center">{entry.replies}</Td>
-              <Td align="center">{entry.views}</Td>
-              <Td align="center">{entry.watchlist}</Td>
-              {withDates && <Td />}
-              {withDates && <Td />}
-              {withDates && <Td />}
-              {withDates && <Td />}
-              {withDates && <Td />}
-              {withDates && <Td />}
-              {withDates && <Td />}
-              {withDates && <Td>{entry.expires_at ?? '–'}</Td>}
-            </Tr>
-          ))}
-        </tbody>
-      </Table>
-    </div>
+    <HistoryTable kind="days" head={<HistoryHeadRow first="Datum" figures={FIGURE_HEADS} />}>
+      {rows}
+    </HistoryTable>
   );
 }
 
-export function StatsSection({ stats, adNames, ads, size: requestedSize, look = 'table' }: StatsSectionProps) {
+export function StatsSection({ adNames: storedNames, ads: storedAds, size: requestedSize, look = 'table' }: StatsSectionProps) {
   // The table look always shows every column: a narrow cell scrolls it sideways instead of dropping columns.
   const size = look === 'table' ? 'l' : requestedSize;
   const withDates = look === 'table';
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [query, setQuery] = useState('');
+  const { data: storedStats, isLoading: statsLoading, isError: statsError } = useData<CurrentStats>('ad-stats', 'current');
+  const { data: storedSuggestions } = useData<Record<string, PriceSuggestion>>('price-suggestions', 'latest');
+  const { data: storedChains, isLoading: chainsLoading, isError: chainsError } = useData<AdChainRow[]>('ad-stats', 'chains');
+  // Without a single synced ad (and no gone one) the card draws the sample account
+  const { data: sample, panel } = useSampleOf(
+    SAMPLE,
+    { synced: Object.keys(storedStats?.ads ?? {}).length, gone: (storedChains ?? []).filter((c) => c.deleted).length },
+    [{ isLoading: statsLoading, isError: statsError }, { isLoading: chainsLoading, isError: chainsError }],
+  );
+  const adNames = sample?.names ?? storedNames;
+  const ads = sample?.ads ?? storedAds;
+  const suggestions = sample?.suggestions ?? storedSuggestions;
+  const chains = sample?.chains ?? storedChains;
+  const stats = sample ? sample.stats.ads : storedStats?.ads;
 
-  const gapRows = useMemo(() => new Map(priceGapRows(ads ?? [], { ads: stats }).map((g) => [String(g.ad.id), g])), [ads, stats]);
+  const gapRows = useMemo(() => new Map(priceGapRows(ads ?? [], suggestions).map((g) => [String(g.ad.id), g])), [ads, suggestions]);
   const adsById = useMemo(() => new Map((ads ?? []).filter((ad) => ad.id != null).map((ad) => [String(ad.id), ad])), [ads]);
-  const rows = useMemo<StatsRow[]>(() =>
-    Object.entries(stats).map(([adId, s]) => {
+  const chainOfId = useMemo(() => new Map((chains ?? []).filter((c) => !c.deleted).flatMap((c) => c.ids.map((id) => [id, c] as const))), [chains]);
+  const rows = useMemo<StatsRow[]>(() => [
+    ...Object.entries(stats ?? {}).map(([adId, s]) => {
       const g = gapRows.get(adId);
       const ad = adsById.get(adId);
       const days = daysOnline(s.activated_at);
+      // A chain's rounds, totals and badge sit on its newest id; an old id kept online in parallel is a plain row
+      const chain = chainOfId.get(adId)?.id === adId ? chainOfId.get(adId) : undefined;
       return {
         adId,
         title: adNames?.[adId] ?? s.title ?? ad?.title ?? adId,
@@ -264,26 +261,47 @@ export function StatsSection({ stats, adNames, ads, size: requestedSize, look = 
         gap: g?.gap ?? null,
         gapTone: g?.tone ?? 'green',
         gapTitle: g ? `${formatEuro(g.price)} · Kleinanzeigen empfiehlt ${formatEuro(g.suggestion.recommended)}` : undefined,
+        deleted: false,
+        reposts: chain?.reposts ?? 0,
+        rounds: chain?.rounds ?? [],
+        chainTotals: chain ? { views: chain.views, watchlist: chain.watchlist, replies: chain.replies } : null,
       };
     }),
-    [stats, adNames, gapRows, adsById],
-  );
+    // A mapped repost is one chain row under its live id; a gone chain is always shown.
+    ...(chains ?? []).filter((c) => c.deleted).map((c): StatsRow => ({
+      adId: c.id,
+      title: c.title,
+      state: 'deleted',
+      replies: c.replies,
+      views: c.views,
+      watchlist: c.watchlist,
+      activated_at: null,
+      expires_at: null,
+      days: null,
+      viewsPerDay: null,
+      watchRate: null,
+      replyRate: null,
+      images: null,
+      price: null,
+      recommended: null,
+      gap: null,
+      gapTone: 'green',
+      deleted: true,
+      reposts: c.reposts,
+      rounds: c.rounds,
+      chainTotals: c.reposts > 0 ? { views: c.views, watchlist: c.watchlist, replies: c.replies } : null,
+    })),
+  ], [stats, adNames, gapRows, adsById, chains, chainOfId]);
 
   const needle = query.trim().toLowerCase();
   const found = useMemo(() => (needle ? rows.filter((r) => r.title.toLowerCase().includes(needle)) : rows), [rows, needle]);
-  const { sorted, handleSort, sortIcon } = useSort<StatsRow, SortKey>(found, 'title', compareStatsFn);
+  const { sorted: sortedRows, handleSort, sortIcon } = useSort<StatsRow, SortKey>(found, 'title', compareStatsFn);
+  // Gone ads always come after the live ones, whatever the key and direction; each group keeps its sorted order.
+  const sorted = useMemo(() => [...sortedRows.filter((r) => !r.deleted), ...sortedRows.filter((r) => r.deleted)], [sortedRows]);
 
   const toggle = useCallback((adId: string) => {
     setExpandedId(prev => (prev === adId ? null : adId));
   }, []);
-
-  if (rows.length === 0) {
-    return (
-      <Panel title="Anzeigen auf Kleinanzeigen">
-        <FieldHint>Daten werden nach dem nächsten Bot-Lauf verfügbar.</FieldHint>
-      </Panel>
-    );
-  }
 
   const compact = look === 'list' && size === 's';
   // Table: the search sits beside the title on l, on its own line on m, and s has none.
@@ -296,8 +314,9 @@ export function StatsSection({ stats, adNames, ads, size: requestedSize, look = 
   return (
     <Panel
       title="Anzeigen auf Kleinanzeigen"
-      desc={compact ? undefined : 'Status, Aufrufe und Laufzeit je Anzeige – ein Klick auf eine Zeile zeigt die letzten 14 Tage'}
-      aside={searchInHead ? search : undefined}
+      desc={compact ? 'Status und Aufrufe je Anzeige' : 'Status, Aufrufe und Laufzeit je Anzeige – ein Klick auf eine Zeile zeigt die letzten 14 Tage'}
+      aside={searchInHead && !panel ? search : undefined}
+      sample={panel}
     >
       {!searchInHead && search}
       {sorted.length === 0 ? (
@@ -308,7 +327,7 @@ export function StatsSection({ stats, adNames, ads, size: requestedSize, look = 
             <ul id={listId} className={size === 'l' ? `${styles.compactList} ${styles.listTwoColumns}` : styles.compactList} data-columns={size === 'l' ? 2 : 1}>
               {shown.map((row) => (
                 <li key={row.adId} className={`${styles.compactItem} ${expandedId === row.adId ? `${styles.compactItemOpen} ${size === 'l' ? styles.compactItemSpan : ''}` : ''}`}>
-                  <button type="button" className={styles.compactRow} aria-expanded={expandedId === row.adId} onClick={() => toggle(row.adId)}>
+                  <button type="button" className={styles.compactRow} aria-expanded={expandedId === row.adId} disabled={!opensDetails(row)} onClick={() => toggle(row.adId)}>
                     <StatusDot state={row.state} />
                     <span className={styles.compactTitle} title={row.title}>{row.title}</span>
                     <ListMetric metric="views" value={row.views} icon={compact ? undefined : 'eye'} />
@@ -317,7 +336,7 @@ export function StatsSection({ stats, adNames, ads, size: requestedSize, look = 
                   </button>
                   {expandedId === row.adId && (
                     <div className={styles.compactHistory}>
-                      <AdStatsHistory adId={row.adId} size={size} />
+                      <RowDetails row={row} />
                     </div>
                   )}
                 </li>
@@ -365,12 +384,13 @@ export function StatsSection({ stats, adNames, ads, size: requestedSize, look = 
                 <tbody>
                   {shown.map((row) => (
                     <React.Fragment key={row.adId}>
-                      <Tr clickable onClick={() => toggle(row.adId)}>
+                      <Tr clickable={opensDetails(row)} onClick={opensDetails(row) ? () => toggle(row.adId) : undefined}>
                         <Td strong truncate title={row.title}>{row.title}</Td>
                         <Td>
                           <Badge variant={stateBadgeVariant(row.state)}>
                             {stateLabel(row.state)}
                           </Badge>
+                          {row.reposts > 0 && <> <Badge variant="info" compact>{row.reposts}×</Badge></>}
                         </Td>
                         {withDates && <Td align="center" title={row.activated_at ?? undefined}>{row.days ?? '–'}</Td>}
                         {withDates && <Td align="center">{row.viewsPerDay === null ? '–' : formatDecimal1(row.viewsPerDay)}</Td>}
@@ -394,7 +414,7 @@ export function StatsSection({ stats, adNames, ads, size: requestedSize, look = 
                         <Tr plain className={styles.historyExpandRow}>
                           <Td colSpan={withDates ? 15 : 5} flush>
                             <div className={styles.historyExpandCell}>
-                              <AdStatsHistory adId={row.adId} size={size} />
+                              <RowDetails row={row} />
                             </div>
                           </Td>
                         </Tr>

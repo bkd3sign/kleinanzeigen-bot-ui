@@ -7,8 +7,8 @@
   display: flex;
   align-items: flex-start;
   justify-content: flex-end;
-  width: var(--space-11);
-  height: var(--space-11);
+  width: var(--hit-area);
+  height: var(--hit-area);
   padding: 0;
   border: none;
   background: transparent;
@@ -56,16 +56,16 @@
 /* Small tiles: an 18 px disc with an 8 px × (hit area stays 44 px) */
 .removeSm {
   &::after {
-    width: var(--space-4-5);
-    height: var(--space-4-5);
+    width: var(--space-4);
+    height: var(--space-4);
     margin: var(--space-0-5);
   }
 
   &::before {
     top: var(--space-0-5);
     right: var(--space-0-5);
-    width: var(--space-4-5);
-    height: var(--space-4-5);
+    width: var(--space-4);
+    height: var(--space-4);
     background-size: var(--space-2) var(--space-2);
   }
 }

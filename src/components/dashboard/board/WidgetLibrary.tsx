@@ -65,8 +65,8 @@ export function WidgetLibrary({ widgets, data, placedIds, unseen, dragProps, onA
       onClick={() => setCollapsed((value) => !value)}
     >
       {/* Beside the board the library folds to the right, above it (tablets, phones) it folds up */}
-      <span className={styles.arrowBeside}><UiIcon name={collapsed ? 'chevronLeft' : 'chevronRight'} size={14} /></span>
-      <span className={styles.arrowAbove}><UiIcon name={collapsed ? 'chevronDown' : 'chevronUp'} size={14} /></span>
+      <span className={styles.arrowBeside}><UiIcon name={collapsed ? 'chevronLeft' : 'chevronRight'} size="xs" /></span>
+      <span className={styles.arrowAbove}><UiIcon name={collapsed ? 'chevronDown' : 'chevronUp'} size="xs" /></span>
     </Button>
   );
 

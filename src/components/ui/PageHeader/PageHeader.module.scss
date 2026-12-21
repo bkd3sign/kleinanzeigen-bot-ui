@@ -1,3 +1,5 @@
+@use '../../../styles/mixins' as *;
+
 /* Page head */
 .head {
   display: flex;
@@ -8,7 +10,7 @@
 
 .headDivided .row {
   padding-bottom: var(--space-6);
-  border-bottom: 1px solid var(--border-color);
+  border-bottom: var(--border-width) solid var(--border-color);
 }
 
 .row {
@@ -25,32 +27,18 @@
   flex-direction: column;
   align-items: flex-start;
   gap: var(--space-2);
-  flex: 1 1 320px;
+  flex: 1 1 var(--size-320);
   min-width: 0;
-  max-width: 672px;
+  max-width: var(--size-672);
 }
 
 .eyebrow {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1-5);
-  padding: var(--space-0-5) var(--space-2-5);
   margin-bottom: var(--space-0-5);
-  border-radius: var(--radius-full);
-  background: var(--accent-muted);
-  border: 1px solid var(--accent-muted);
-  color: var(--accent);
-  font-size: var(--font-size-2xs);
-  font-weight: var(--font-semibold);
-  letter-spacing: var(--tracking-normal);
-  text-transform: uppercase;
+  @include eyebrow-pill;
 }
 
 .eyebrowDot {
-  width: var(--space-1-5);
-  height: var(--space-1-5);
-  border-radius: var(--radius-full);
-  background: var(--accent);
+  @include eyebrow-dot;
 }
 
 .title {
@@ -72,9 +60,7 @@
 
 .subtitle {
   margin: 0;
-  color: var(--text-secondary);
-  font-size: var(--font-size-sm);
-  line-height: var(--leading-relaxed);
+  @include text-lead;
 }
 
 .titleDisplay + .subtitle {
@@ -98,9 +84,8 @@
   align-items: center;
   gap: var(--space-2) var(--space-6);
   padding: var(--space-2) 0 var(--space-4);
-  border-bottom: 1px solid var(--border-color);
-  color: var(--text-secondary);
-  font-size: var(--font-size-xs);
+  border-bottom: var(--border-width) solid var(--border-color);
+  @include text-caption(secondary);
 }
 
 @media (max-width: 560px) {

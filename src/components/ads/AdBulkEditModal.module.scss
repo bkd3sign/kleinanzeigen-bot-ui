@@ -10,7 +10,7 @@
   @media (max-width: 560px) {
     --card-pad-y: var(--space-2);
     --form-gap: var(--card-gap);
-    gap: var(--space-2-5);
+    gap: var(--space-2);
   }
 }
 
@@ -30,44 +30,24 @@
 }
 
 .dangerZoneDesc {
-  font-size: var(--font-size-xs);
-  color: var(--text-muted);
-  line-height: var(--leading-relaxed);
-  margin-bottom: var(--space-3);
+  @include text-desc;
+  margin: 0 0 var(--space-3);
 }
 
-.aprJumpHint {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1-5);
-  padding: var(--space-3);
-  background-color: var(--warning-bg);
-  border: 1px solid var(--warning-border);
-  border-radius: var(--radius-xl);
-  font-size: var(--font-size-sm);
-  color: var(--text-primary);
-}
-
+// Chevron and label of the disclosure link on one line
 .aprJumpToggle {
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
-  background: none;
-  border: none;
-  padding: 0;
-  font: inherit;
-  font-size: var(--font-size-xs);
-  font-weight: var(--font-semibold);
-  color: var(--accent);
-  cursor: pointer;
-
-  &:hover { text-decoration: underline; }
 }
 
+// Affected ads inside the notice: a full row under the toggle
 .aprJumpList {
   display: flex;
+  flex: 1 1 100%;
   flex-direction: column;
   gap: var(--space-1);
+  min-width: 0;
 }
 
 .aprJumpRow {
@@ -75,15 +55,17 @@
   align-items: baseline;
   justify-content: space-between;
   gap: var(--space-2);
-  font-size: var(--font-size-xs);
-  color: var(--text-secondary);
+  @include text-caption(secondary);
 }
 
+// Title shrinks with an ellipsis; the price stays on one line at the right edge
 .aprJumpRowTitle {
+  min-width: 0;
   @include truncate;
 }
 
 .aprJumpRowPrice {
+  flex-shrink: 0;
   font-family: var(--font-mono);
   font-weight: var(--font-semibold);
   color: var(--text-warning);

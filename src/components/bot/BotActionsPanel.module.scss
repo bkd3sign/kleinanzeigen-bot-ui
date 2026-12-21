@@ -10,9 +10,7 @@
 
 /* Group cards (collapsible) */
 .group {
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-lg);
-  background: var(--bg-secondary);
+  @include box-surface(var(--radius-lg), var(--bg-secondary));
   overflow: hidden;
 }
 
@@ -24,9 +22,7 @@
   padding: var(--space-3) var(--space-4);
   background: transparent;
   border: none;
-  color: var(--text-primary);
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-semibold);
+  @include text-title-sm;
   cursor: pointer;
   transition: background var(--transition-fast);
   font-family: inherit;
@@ -74,8 +70,7 @@
 }
 
 .commandDesc {
-  font-size: var(--font-size-xs);
-  color: var(--text-muted);
+  @include text-desc;
   margin: 0;
 }
 
@@ -98,16 +93,7 @@
 }
 
 .customInput {
-  min-width: 160px;
-}
-
-.checkRow {
-  display: flex;
-  align-items: center;
-  gap: var(--space-1);
-  cursor: pointer;
-  font-size: var(--font-size-xs);
-  color: var(--text-secondary);
+  min-width: var(--menu-min-width);
 }
 
 /* Status area */
@@ -121,13 +107,7 @@
   font-family: var(--font-mono);
   font-size: var(--font-size-sm);
   padding: var(--space-3);
-  background: var(--bg-tertiary);
-  border-radius: var(--radius-md);
+  @include box-surface(var(--radius-md), var(--bg-tertiary));
   white-space: pre-wrap;
   word-break: break-all;
-}
-
-@keyframes fadeIn {
-  from { opacity: 0; }
-  to { opacity: 1; }
 }

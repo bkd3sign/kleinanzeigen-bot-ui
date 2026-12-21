@@ -93,22 +93,17 @@ interface ThProps extends Omit<ThHTMLAttributes<HTMLTableCellElement>, 'align' |
   /** Action column head: fixed width, centred. */
   actions?: boolean;
   align?: Align;
-  hideNarrow?: boolean;
-  /** Hidden below 1100px: a column that only fits wide cards. */
-  hideMedium?: boolean;
   sticky?: Sticky;
 }
 
 // The action column always sticks to the right edge, so scrolled tables keep their ⋮ reachable.
-export function Th({ onSort, sortIcon, actions, align = 'start', hideNarrow, hideMedium, sticky = actions ? 'end' : undefined, className, children, ...rest }: ThProps) {
+export function Th({ onSort, sortIcon, actions, align = 'start', sticky = actions ? 'end' : undefined, className, children, ...rest }: ThProps) {
   return (
     <th
       className={cx(
         styles.th,
         actions && styles.thActions,
         ALIGN_CLASS[align],
-        hideNarrow && styles.hideNarrow,
-        hideMedium && styles.hideMedium,
         sticky && styles.sticky,
         sticky === 'start' && styles.stickyStart,
         sticky === 'end' && styles.stickyEnd,
@@ -154,9 +149,6 @@ interface TdProps extends Omit<TdHTMLAttributes<HTMLTableCellElement>, 'align'> 
   /** Action column: fixed width, centred, holds the ⋮ button. */
   actions?: boolean;
   align?: Align;
-  hideNarrow?: boolean;
-  /** Hidden below 1100px (the head's `hideMedium` must match). */
-  hideMedium?: boolean;
   /** Single line with ellipsis (needs a fixed table layout or max-width to bite). */
   truncate?: boolean;
   nowrap?: boolean;
@@ -165,7 +157,7 @@ interface TdProps extends Omit<TdHTMLAttributes<HTMLTableCellElement>, 'align'> 
   sticky?: Sticky;
 }
 
-export function Td({ strong, mono, actions, align = 'start', hideNarrow, hideMedium, truncate, nowrap, flush, sticky = actions ? 'end' : undefined, className, ...rest }: TdProps) {
+export function Td({ strong, mono, actions, align = 'start', truncate, nowrap, flush, sticky = actions ? 'end' : undefined, className, ...rest }: TdProps) {
   return (
     <td
       className={cx(
@@ -174,8 +166,6 @@ export function Td({ strong, mono, actions, align = 'start', hideNarrow, hideMed
         mono && styles.tdMono,
         actions && styles.tdActions,
         ALIGN_CLASS[align],
-        hideNarrow && styles.hideNarrow,
-        hideMedium && styles.hideMedium,
         truncate && styles.truncate,
         nowrap && styles.nowrap,
         flush && styles.tdFlush,

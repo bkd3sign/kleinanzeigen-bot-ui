@@ -48,7 +48,7 @@ const entry = (file: string): QueueEntry => ({
 const get = () => GET(new NextRequest('http://localhost/api/admin/publish-queues'));
 const post = (body: unknown) => POST(new NextRequest('http://localhost/api/admin/publish-queues', { method: 'POST', body: JSON.stringify(body) }));
 
-beforeEach(() => {
+beforeEach(async () => {
   ws = fs.mkdtempSync(path.join(os.tmpdir(), 'pq-admin-'));
   other = fs.mkdtempSync(path.join(os.tmpdir(), 'pq-admin-other-'));
   process.env.BOT_DIR = ws;
@@ -63,7 +63,7 @@ beforeEach(() => {
   h.quota.value = null;
   h.jobs.clear();
 });
-afterEach(() => {
+afterEach(async () => {
   delete process.env.BOT_DIR;
   fs.rmSync(ws, { recursive: true, force: true });
   fs.rmSync(other, { recursive: true, force: true });
@@ -78,8 +78,8 @@ describe('GET /api/admin/publish-queues', () => {
   });
 
   it('lists accounts with their queue state and never ad files', async () => {
-    writeQueue(ws, { entries: [entry('ads/secret-title.yaml'), entry('ads/b.yaml')], reserved: [] });
-    writeQueue(other, { entries: [entry('ads/c.yaml')], reserved: [], stop: { reason: 'captcha', since: '2026-12-13T10:00:00.000Z' } });
+    await writeQueue(ws, { entries: [entry('ads/secret-title.yaml'), entry('ads/b.yaml')], reserved: [] });
+    await writeQueue(other, { entries: [entry('ads/c.yaml')], reserved: [], stop: { reason: 'captcha', since: '2026-12-13T10:00:00.000Z' } });
     const res = await get();
     const text = JSON.stringify(await res.clone().json());
     expect(text).not.toContain('secret-title');
@@ -96,13 +96,13 @@ describe('GET /api/admin/publish-queues', () => {
   });
 
   it('tells what a failed stop waits for', async () => {
-    writeQueue(other, { entries: [entry('ads/c.yaml')], reserved: [], stop: { reason: 'failed', detail: 'payment', since: '2026-12-13T10:00:00.000Z' } });
+    await writeQueue(other, { entries: [entry('ads/c.yaml')], reserved: [], stop: { reason: 'failed', detail: 'payment', since: '2026-12-13T10:00:00.000Z' } });
     const accounts = (await (await get()).json()).accounts as { stop?: string; stop_detail?: string }[];
     expect(accounts).toEqual([expect.objectContaining({ stop: 'failed', stop_detail: 'payment' })]);
   });
 
   it('shows an account the admin paused, also when nothing waits there', async () => {
-    writeQueue(other, { entries: [], reserved: [], adminPaused: { since: '2026-12-13T10:00:00.000Z' } });
+    await writeQueue(other, { entries: [], reserved: [], adminPaused: { since: '2026-12-13T10:00:00.000Z' } });
     const accounts = (await (await get()).json()).accounts as { waiting: number; admin_paused?: boolean }[];
     expect(accounts).toEqual([expect.objectContaining({ waiting: 0, admin_paused: true })]);
   });
@@ -110,11 +110,11 @@ describe('GET /api/admin/publish-queues', () => {
   it('counts published ads per account in the window and reports running batches and the captcha auto resume', async () => {
     protectionOn(ws, { per_window: 20, window_hours: 2, captcha_resume_hours: 6 });
     const recent = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
-    recordPublished({ at: recent(10), workspace: ws, count: 5 });
-    recordPublished({ at: recent(30), workspace: other, count: 3 });
-    recordPublished({ at: recent(300), workspace: ws, count: 9 });
-    writeQueue(ws, { entries: [entry('ads/secret-title.yaml')], reserved: ['ads/running-title.yaml', 'ads/b.yaml'] });
-    writeQueue(other, { entries: [entry('ads/c.yaml')], reserved: [], stop: { reason: 'captcha', since: new Date().toISOString() } });
+    await recordPublished({ at: recent(10), workspace: ws, count: 5 });
+    await recordPublished({ at: recent(30), workspace: other, count: 3 });
+    await recordPublished({ at: recent(300), workspace: ws, count: 9 });
+    await writeQueue(ws, { entries: [entry('ads/secret-title.yaml')], reserved: ['ads/running-title.yaml', 'ads/b.yaml'] });
+    await writeQueue(other, { entries: [entry('ads/c.yaml')], reserved: [], stop: { reason: 'captcha', since: new Date().toISOString() } });
     const res = await get();
     const body = await res.clone().json();
     expect(JSON.stringify(body)).not.toContain('title');
@@ -130,14 +130,14 @@ describe('GET /api/admin/publish-queues', () => {
   it('shared scope: a full window names when the oldest counted publish leaves it', async () => {
     protectionOn(ws, { per_window: 10, window_hours: 2 });
     const oldest = new Date(Date.now() - 60 * 60_000);
-    recordPublished({ at: oldest.toISOString(), workspace: ws, count: 4 });
-    recordPublished({ at: new Date(Date.now() - 10 * 60_000).toISOString(), workspace: other, count: 6 });
+    await recordPublished({ at: oldest.toISOString(), workspace: ws, count: 4 });
+    await recordPublished({ at: new Date(Date.now() - 10 * 60_000).toISOString(), workspace: other, count: 6 });
     const body = await (await get()).json();
     expect(body.window).toEqual({ used: 10, limit: 10, free_at: new Date(oldest.getTime() + 2 * 3_600_000).toISOString() });
   });
   it('a batch that alone fills the shared window still names when a slot frees', async () => {
     protectionOn(ws, { per_window: 5, window_hours: 2 });
-    writeQueue(ws, { entries: [], reserved: ['a.yaml', 'b.yaml', 'c.yaml', 'd.yaml', 'e.yaml'] });
+    await writeQueue(ws, { entries: [], reserved: ['a.yaml', 'b.yaml', 'c.yaml', 'd.yaml', 'e.yaml'] });
     const before = Date.now();
     const { window } = await (await get()).json();
     expect(window).toMatchObject({ used: 5, limit: 5 });
@@ -146,8 +146,8 @@ describe('GET /api/admin/publish-queues', () => {
 
   it('per-account scope counts published plus reserved files per account', async () => {
     protectionOn(ws, { per_window: 20, scope: 'account', window_hours: 2 });
-    recordPublished({ at: new Date(Date.now() - 10 * 60_000).toISOString(), workspace: ws, count: 12 });
-    writeQueue(ws, { entries: [], reserved: ['a.yaml', 'b.yaml', 'c.yaml', 'd.yaml'] });
+    await recordPublished({ at: new Date(Date.now() - 10 * 60_000).toISOString(), workspace: ws, count: 12 });
+    await writeQueue(ws, { entries: [], reserved: ['a.yaml', 'b.yaml', 'c.yaml', 'd.yaml'] });
     const accounts = (await (await get()).json()).accounts as { window_used?: number }[];
     expect(accounts).toEqual([expect.objectContaining({ window_used: 16 })]);
   });
@@ -157,10 +157,10 @@ describe('GET /api/admin/publish-queues', () => {
     h.users = { ...h.users, u3: { ws: third, email: 'three@example.com', display_name: 'Drei' } };
     protectionOn(ws, { per_window: 5, window_hours: 2 });
     // u2 (other) waits behind the full window; u1 (ws) holds a stop and no start; u3 runs now.
-    recordPublished({ at: new Date(Date.now() - 10 * 60_000).toISOString(), workspace: ws, count: 5 });
-    writeQueue(other, { entries: [entry('ads/c.yaml')], reserved: [] });
-    writeQueue(ws, { entries: [], reserved: [], adminPaused: { since: '2026-12-13T10:00:00.000Z' } });
-    writeQueue(third, { entries: [], reserved: ['x.yaml'] });
+    await recordPublished({ at: new Date(Date.now() - 10 * 60_000).toISOString(), workspace: ws, count: 5 });
+    await writeQueue(other, { entries: [entry('ads/c.yaml')], reserved: [] });
+    await writeQueue(ws, { entries: [], reserved: [], adminPaused: { since: '2026-12-13T10:00:00.000Z' } });
+    await writeQueue(third, { entries: [], reserved: ['x.yaml'] });
     h.jobs.set('r', { workspace: third, command: 'publish --ads=due', status: 'running' });
     try {
       const accounts = (await (await get()).json()).accounts as { user: string; next_start_at?: string }[];
@@ -172,14 +172,14 @@ describe('GET /api/admin/publish-queues', () => {
   });
 
   it('without a limit there is no window count', async () => {
-    writeQueue(ws, { entries: [entry('ads/a.yaml')], reserved: [] });
+    await writeQueue(ws, { entries: [entry('ads/a.yaml')], reserved: [] });
     const [account] = (await (await get()).json()).accounts as { window_used?: number }[];
     expect(account.window_used).toBeUndefined();
   });
 
   it('takes the run state from the account\'s publish jobs, not from its reserved files', async () => {
-    writeQueue(ws, { entries: [], reserved: ['a.yaml'] });
-    writeQueue(other, { entries: [], reserved: ['b.yaml'] });
+    await writeQueue(ws, { entries: [], reserved: ['a.yaml'] });
+    await writeQueue(other, { entries: [], reserved: ['b.yaml'] });
     const stateOf = async () => ((await (await get()).json()).accounts as { run_state?: string; running_count: number }[]);
     expect(await stateOf()).toEqual([expect.objectContaining({ running_count: 1 }), expect.objectContaining({ running_count: 1 })]);
     expect((await stateOf()).every((a) => a.run_state === undefined)).toBe(true);
@@ -204,7 +204,7 @@ describe('GET /api/admin/publish-queues', () => {
 
   it('adds the general quota when known and lists an account with quota but nothing waiting', async () => {
     h.quota.value = { free: 4, percent: 96, used: 96, limit: 100 };
-    writeQueue(other, { entries: [entry('ads/c.yaml')], reserved: [] });
+    await writeQueue(other, { entries: [entry('ads/c.yaml')], reserved: [] });
     const accounts = (await (await get()).json()).accounts as { user: string; waiting: number; quota?: unknown }[];
     expect(accounts).toEqual(expect.arrayContaining([
       expect.objectContaining({ user: 'Eins', waiting: 0, quota: { used: 96, limit: 100 } }),

@@ -2,8 +2,10 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
+import yaml from 'js-yaml';
 import { NextRequest } from 'next/server';
 import { queueEntry, setLimit, stopOf, writeAd } from '../../__tests__/queue-fixtures';
+
 
 const h = vi.hoisted(() => ({
   user: { value: null as null | { id: string; role: string; workspace: string } },
@@ -47,7 +49,7 @@ let other: string;
 const post = (body?: unknown) => POST(new NextRequest('http://localhost/api/publish-queue/ignore-limit', { method: 'POST', body: body === undefined ? undefined : JSON.stringify(body) }));
 const startedFiles = (n: number): string[] => (h.startJob.mock.calls[n][5] as { files: string[] }).files;
 
-beforeEach(() => {
+beforeEach(async () => {
   vi.useFakeTimers();
   vi.setSystemTime(NOW);
   ws = fs.mkdtempSync(path.join(os.tmpdir(), 'pq-ignore-'));
@@ -62,7 +64,7 @@ beforeEach(() => {
   }));
   setLimit(ws, 5, 'shared');
 });
-afterEach(() => {
+afterEach(async () => {
   clearTimeout((globalThis as { __publishThrottle?: { timer?: NodeJS.Timeout } }).__publishThrottle?.timer);
   vi.useRealTimers();
   delete process.env.BOT_DIR;
@@ -83,7 +85,7 @@ describe('POST /api/publish-queue/ignore-limit', () => {
   });
 
   it('answers 409 while a captcha stop holds the account', async () => {
-    writeQueue(ws, { entries: [queueEntry(writeAd(ws, 'a'))], reserved: [], stop: stopOf('captcha') });
+    await writeQueue(ws, { entries: [queueEntry(writeAd(ws, 'a'))], reserved: [], stop: stopOf('captcha') });
     const res = await post();
     expect(res.status).toBe(409);
     expect(await res.json()).toMatchObject({ error: 'Captcha-Stopp zuerst fortsetzen' });
@@ -91,15 +93,20 @@ describe('POST /api/publish-queue/ignore-limit', () => {
   });
 
   it('answers 409 in shared scope when the account carries the hold of another account\'s captcha', async () => {
-    writeQueue(ws, { entries: [queueEntry(writeAd(ws, 'a'))], reserved: [], captchaHold: { since: '2026-12-13T10:00:00.000Z', source: other } });
+    await writeQueue(ws, { entries: [queueEntry(writeAd(ws, 'a'))], reserved: [], captchaHold: { since: '2026-12-13T10:00:00.000Z', source: other } });
     expect((await post()).status).toBe(409);
     expect(h.startJob).not.toHaveBeenCalled();
   });
-
+  it('starts despite a leftover captcha stop when the protection is off (hand-edited config)', async () => {
+    fs.writeFileSync(path.join(ws, 'config.yaml'), yaml.dump({ publish_limit: { enabled: false, per_window: 5, window_hours: 3, scope: 'shared', resume_at_percent: 100 } }));
+    await writeQueue(ws, { entries: [queueEntry(writeAd(ws, 'a'))], reserved: [], stop: stopOf('captcha') });
+    const body = await (await post()).json();
+    expect(body).toEqual({ ok: true, started: 1, waiting: 0 });
+  });
   it('starts past a full window, but only as many ads as the quota has free slots', async () => {
     const files = ['a', 'b', 'c'].map((n) => writeAd(ws, n));
-    writeQueue(ws, { entries: files.map((f) => queueEntry(f, true)), reserved: [] });
-    recordPublished({ at: '2026-12-13T11:00:00.000Z', workspace: ws, count: 5 });
+    await writeQueue(ws, { entries: files.map((f) => queueEntry(f, true)), reserved: [] });
+    await recordPublished({ at: '2026-12-13T11:00:00.000Z', workspace: ws, count: 5 });
     h.free = 2;
     const body = await (await post()).json();
     expect(body).toEqual({ ok: true, started: 2, waiting: 1 });
@@ -109,7 +116,7 @@ describe('POST /api/publish-queue/ignore-limit', () => {
   });
 
   it('starts nothing while the quota has no free slot', async () => {
-    writeQueue(ws, { entries: [queueEntry(writeAd(ws, 'a'), true)], reserved: [] });
+    await writeQueue(ws, { entries: [queueEntry(writeAd(ws, 'a'), true)], reserved: [] });
     h.free = 0;
     expect(await (await post()).json()).toEqual({ ok: true, started: 0, waiting: 1 });
     expect(h.startJob).not.toHaveBeenCalled();
@@ -117,17 +124,17 @@ describe('POST /api/publish-queue/ignore-limit', () => {
 
   it('ignores a captcha stop of another account in account scope', async () => {
     setLimit(ws, 5, 'account');
-    writeQueue(ws, { entries: [queueEntry(writeAd(ws, 'a'))], reserved: [] });
-    writeQueue(other, { entries: [queueEntry(writeAd(other, 'b'))], reserved: [], stop: stopOf('captcha') });
+    await writeQueue(ws, { entries: [queueEntry(writeAd(ws, 'a'))], reserved: [] });
+    await writeQueue(other, { entries: [queueEntry(writeAd(other, 'b'))], reserved: [], stop: stopOf('captcha') });
     expect((await (await post()).json()).started).toBe(1);
     expect(h.startJob.mock.calls[0][1]).toBe(ws);
   });
 
   it('lets an admin target the account of a user', async () => {
     setLimit(ws, 5, 'account');
-    writeQueue(ws, { entries: [queueEntry(writeAd(ws, 'a'))], reserved: [] });
+    await writeQueue(ws, { entries: [queueEntry(writeAd(ws, 'a'))], reserved: [] });
     const file = writeAd(other, 'b');
-    writeQueue(other, { entries: [queueEntry(file)], reserved: [] });
+    await writeQueue(other, { entries: [queueEntry(file)], reserved: [] });
     const body = await (await post({ workspace: 'u2' })).json();
     expect(body).toEqual({ ok: true, started: 1, waiting: 0 });
     expect(h.startJob.mock.calls).toHaveLength(1);

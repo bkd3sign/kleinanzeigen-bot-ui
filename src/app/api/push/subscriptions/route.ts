@@ -9,6 +9,7 @@ import {
   updateSubscription,
   upsertSubscription,
 } from '@/lib/push/store';
+import { isValidTimeZone } from '@/lib/format-date';
 import { isPushDisabled } from '@/lib/push/vapid';
 import { isAllowedPushEndpoint } from '@/lib/push/endpoint';
 import {
@@ -41,14 +42,7 @@ const subscribeSchema = z.object({
 });
 
 const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Uhrzeit im Format HH:MM');
-const timeZone = z.string().refine((tz) => {
-  try {
-    new Intl.DateTimeFormat('en-GB', { timeZone: tz });
-    return true;
-  } catch {
-    return false;
-  }
-}, 'Ungültige Zeitzone');
+const timeZone = z.string().refine(isValidTimeZone, 'Ungültige Zeitzone');
 
 const prefsSchema = z.object(Object.fromEntries(PUSH_TYPES.map((t) => [t, z.boolean().optional()]))).strict();
 
@@ -128,9 +122,9 @@ export async function POST(request: NextRequest) {
       badge: source?.badge ?? { ...DEFAULT_BADGE_SOURCES },
       quota_warn: source?.quota_warn ?? { ...DEFAULT_QUOTA_WARN },
     };
-    upsertSubscription(user.workspace, record);
-    if (old) removeSubscription(user.workspace, old.endpoint);
-    removeEndpointFromOtherWorkspaces(endpoint, user.workspace);
+    await upsertSubscription(user.workspace, record);
+    if (old) await removeSubscription(user.workspace, old.endpoint);
+    await removeEndpointFromOtherWorkspaces(endpoint, user.workspace);
     return NextResponse.json(publicRecord(record));
   } catch (error) {
     return handleApiError(error);
@@ -147,7 +141,7 @@ export async function PATCH(request: NextRequest) {
     if (user.role !== 'admin' && prefs && ADMIN_ONLY_PUSH_TYPES.some((t) => t in prefs)) {
       return NextResponse.json({ detail: 'Diese Benachrichtigung ist nur für Administratoren' }, { status: 403 });
     }
-    const updated = updateSubscription(user.workspace, endpoint, { prefs, quiet, badge, quota_warn });
+    const updated = await updateSubscription(user.workspace, endpoint, { prefs, quiet, badge, quota_warn });
     if (!updated) return NextResponse.json({ detail: 'Gerät nicht gefunden' }, { status: 404 });
     return NextResponse.json(publicRecord(updated));
   } catch (error) {
@@ -161,7 +155,7 @@ export async function DELETE(request: NextRequest) {
     if (isPushDisabled()) return DISABLED();
     const parsed = deleteSchema.safeParse(await readBody(request));
     if (!parsed.success) return invalid(parsed.error);
-    return NextResponse.json({ removed: removeSubscription(user.workspace, parsed.data.endpoint) });
+    return NextResponse.json({ removed: await removeSubscription(user.workspace, parsed.data.endpoint) });
   } catch (error) {
     return handleApiError(error);
   }

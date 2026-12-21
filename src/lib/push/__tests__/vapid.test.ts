@@ -11,12 +11,12 @@ vi.mock('web-push', () => ({
 
 let dir: string;
 
-beforeEach(() => {
+beforeEach(async () => {
   dir = makeTmpBotDir();
   vi.resetModules();
 });
 
-afterEach(() => {
+afterEach(async () => {
   fs.rmSync(dir, { recursive: true, force: true });
   delete process.env.BOT_DIR;
   delete process.env.PUSH_VAPID_SUBJECT;
@@ -26,20 +26,21 @@ afterEach(() => {
 describe('vapid', () => {
   it('generates once and reuses', async () => {
     const v = await import('../vapid');
-    const first = v.getVapidKeys();
+    const first = await v.getVapidKeys();
     expect(first.publicKey).toBeTruthy();
     expect(first.privateKey).toBeTruthy();
-    const file = path.join(dir, 'push-vapid.json');
+    const file = path.join(dir, '.data', 'push-vapid.json');
     expect(fs.statSync(file).mode & 0o777).toBe(0o600);
     vi.resetModules();
-    const again = (await import('../vapid')).getVapidKeys();
+    const again = await (await import('../vapid')).getVapidKeys();
     expect(again).toEqual(first);
   });
 
   it('regenerates when the file is unreadable', async () => {
     const v = await import('../vapid');
-    fs.writeFileSync(path.join(dir, 'push-vapid.json'), 'garbage');
-    expect(v.getVapidKeys().publicKey).toBeTruthy();
+    fs.mkdirSync(path.join(dir, '.data'), { recursive: true });
+    fs.writeFileSync(path.join(dir, '.data', 'push-vapid.json'), 'garbage');
+    expect((await v.getVapidKeys()).publicKey).toBeTruthy();
   });
 
   it('subject falls back to repo url', async () => {

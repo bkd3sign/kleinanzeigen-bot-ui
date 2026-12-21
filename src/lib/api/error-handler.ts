@@ -2,6 +2,8 @@ import { GatewayBlockedError } from '@/lib/messaging/protection';
 import { NextResponse } from 'next/server';
 import { ZodError } from 'zod';
 import { ApiError } from '@/lib/security/validation';
+import { StaleRevisionError } from '@/lib/store/types';
+import { STALE_REVISION_TEXT } from './stale-revision';
 
 /**
  * Convert caught errors to proper HTTP responses.
@@ -16,6 +18,10 @@ export function handleApiError(error: unknown, fallbackDetail = 'Interner Server
       return NextResponse.json({ detail: error.message, blocked }, { status: error.statusCode });
     }
     return NextResponse.json({ detail: error.message }, { status: error.statusCode });
+  }
+  // A revisioned setting was changed from another device since this client read it
+  if (error instanceof StaleRevisionError) {
+    return NextResponse.json({ detail: STALE_REVISION_TEXT, revision: error.actual }, { status: 409 });
   }
   // Bad input from the client: a failed schema parse (an unparseable body arrives as an ApiError 400)
   if (error instanceof ZodError) {

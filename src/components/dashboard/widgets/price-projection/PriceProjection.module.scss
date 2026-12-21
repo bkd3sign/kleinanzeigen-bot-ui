@@ -12,19 +12,14 @@
 /* Day under the pointer: vertical line plus a dot on the sum */
 .cursor {
   stroke: var(--text-muted);
-  stroke-width: 1;
+  stroke-width: var(--space-px);
   stroke-dasharray: 3 3;
 }
 
 .cursorDot {
   fill: var(--bg-elevated);
   stroke: var(--accent);
-  stroke-width: 3;
-}
-
-/* Day tooltip: on the side of the cursor line with room for it, else across the whole chart (never past the screen edge) */
-.tooltip {
-  @include chart-tooltip;
+  stroke-width: var(--border-width-heavy);
 }
 
 .tipHead {
@@ -35,8 +30,7 @@
 }
 
 .tipTotal {
-  color: var(--text-primary);
-  font-size: var(--font-size-sm);
+  @include text-note(primary);
 }
 
 .tipList {
@@ -45,7 +39,7 @@
   gap: var(--space-1);
   margin: var(--space-2) 0 0;
   padding: var(--space-2) 0 0;
-  border-top: 1px solid var(--border-color);
+  border-top: var(--border-width) solid var(--border-color);
   list-style: none;
 }
 
@@ -90,7 +84,7 @@
 
 .stopTop {
   stop-color: var(--accent);
-  stop-opacity: 0.22;
+  stop-opacity: var(--chart-line-area-top);
 }
 
 .stopBottom {
@@ -101,14 +95,14 @@
 .total {
   fill: none;
   stroke: var(--accent);
-  stroke-width: 2;
+  stroke-width: var(--border-width-thick);
   stroke-linecap: round;
   stroke-linejoin: round;
 }
 
 .floor {
   stroke: var(--green);
-  stroke-width: 2;
+  stroke-width: var(--border-width-thick);
   stroke-dasharray: 6 5;
 }
 
@@ -219,15 +213,12 @@
 
 .dropsTitle {
   margin: 0;
-  color: var(--text-primary);
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-semibold);
+  @include text-title-sm;
 }
 
 .dropsEmpty {
   margin: 0;
-  color: var(--text-muted);
-  font-size: var(--font-size-xs);
+  @include text-caption(muted);
 }
 
 .dropList {
@@ -240,11 +231,10 @@
 }
 
 .dropLink {
+  @include text-caption(primary);
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   gap: 0 var(--space-3);
-  color: var(--text-primary);
-  font-size: var(--font-size-xs);
   text-decoration: none;
 
   @media (hover: hover) {

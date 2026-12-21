@@ -1,8 +1,8 @@
 .stage {
   padding: var(--space-4);
   background: var(--bg-primary);
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-panel);
+  border: var(--border-width) solid var(--border-color);
+  border-radius: var(--radius-xl);
 }
 
 // Label column and value column, like a definition list: set off from the widget above, a little room between rows.
@@ -10,12 +10,12 @@
   display: grid;
   gap: var(--space-3);
   margin: var(--space-4) 0 0;
-  font-size: var(--font-size-sm-minus);
+  font-size: var(--font-size-sm);
 }
 
 .fact {
   display: grid;
-  grid-template-columns: minmax(0, 9rem) minmax(0, 1fr);
+  grid-template-columns: minmax(0, var(--size-144)) minmax(0, 1fr);
   gap: var(--space-3);
 
   @media (max-width: 560px) {

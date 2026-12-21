@@ -1,10 +1,11 @@
 'use client';
 
 import { memo, useMemo, useState } from 'react';
-import Link from 'next/link';
-import { Badge, ChartLegend, EmptyState, MetricTile, Panel, Segmented, SegmentButton, UiIcon } from '@/components/ui';
+import { Badge, ChartLegend, MetricTile, Panel, SampleLink as Link, Segmented, SegmentButton, UiIcon } from '@/components/ui';
 import { adEditHref, formatEuro, formatPercent1, salesValueProjection, type AdListItem, type PriceChange, type SalesValueProjection, type WidgetSize } from '../sdk';
 import { PriceChart, dayLabel } from './PriceChart';
+import { useSampleOf } from '../sample/ads';
+import { SAMPLE } from './sample';
 import styles from './PriceProjection.module.scss';
 
 export type ProjectionLook = 'chart' | 'figures';
@@ -72,7 +73,7 @@ function ProjectionFigures({ projection, horizon, stacked }: { projection: Sales
         <div className={styles.tile}>
           <MetricTile label="Heute" value={formatEuro(first)} small panel />
         </div>
-        <span className={styles.arrowIcon} aria-hidden="true"><UiIcon name={stacked ? 'chevronDown' : 'chevronRight'} size={16} /></span>
+        <span className={styles.arrowIcon} aria-hidden="true"><UiIcon name={stacked ? 'chevronDown' : 'chevronRight'} size="sm" /></span>
         <div className={styles.tile}>
           <MetricTile label={`in ${horizon} Tagen`} value={formatEuro(last)} small panel accent badge={<DifferenceBadge first={first} last={last} />} />
         </div>
@@ -126,18 +127,15 @@ export const PriceProjection = memo(function PriceProjection({ ads, size, look =
   const [horizon, setHorizon] = useState<number>(DEFAULT_HORIZON);
   const small = size === 's';
   const days = small ? DEFAULT_HORIZON : horizon;
-  const projection = useMemo(() => salesValueProjection(ads, days), [ads, days]);
-
-  if (!projection) {
-    return (
-      <Panel title="Preisprojektion">
-        <EmptyState title="Keine Preisprojektion" message="Sobald eine aktive Anzeige eine automatische Preissenkung hat, zeigt die Karte hier den Verlauf." />
-      </Panel>
-    );
-  }
+  const stored = useMemo(() => salesValueProjection(ads, days), [ads, days]);
+  const { data: sample, panel } = useSampleOf(SAMPLE, stored, []);
+  const projection = useMemo(() => (sample ? salesValueProjection(sample.ads, days) : stored), [sample, stored, days])!;
 
   const adCount = `${projection.adCount} ${projection.adCount === 1 ? 'Anzeige' : 'Anzeigen'}`;
-  const desc = small ? `${adCount} mit Auto-Senkung` : `Summe der Preise von ${adCount} mit Auto-Senkung in den nächsten ${days} Tagen`;
+  // The header is live: it never carries the sample's figures
+  const desc = sample
+    ? 'Summe der Preise der Anzeigen mit Auto-Senkung'
+    : small ? `${adCount} mit Auto-Senkung` : `Summe der Preise von ${adCount} mit Auto-Senkung in den nächsten ${days} Tagen`;
   const aside = small ? undefined : horizonSwitch(horizon, setHorizon);
   const first = projection.points[0].total;
   const last = projection.points[projection.points.length - 1].total;
@@ -162,7 +160,13 @@ export const PriceProjection = memo(function PriceProjection({ ads, size, look =
   }
 
   return (
-    <Panel title="Preisprojektion" desc={desc} aside={aside} footer={footer}>
+    <Panel
+      title="Preisprojektion"
+      desc={desc}
+      aside={aside}
+      footer={footer}
+      sample={panel}
+    >
       {size === 'l' ? (
         <div className={styles.wide}>
           {visual}

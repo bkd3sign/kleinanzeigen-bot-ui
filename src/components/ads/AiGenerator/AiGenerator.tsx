@@ -12,6 +12,7 @@ import { Spinner } from '@/components/ui/Spinner/Spinner';
 import { DropOverlay, IconTile, ImagePreview, Chip, ChipRow, TileRemoveButton, UiIcon } from '@/components/ui';
 import { api } from '@/lib/api/client';
 import { useStagedImages, type StagedImage } from '@/hooks/useStagedImages';
+import { useAutoGrowTextarea, useEnterToSend, useImagePaste } from '@/hooks/useComposerField';
 import { useSharedContent } from '@/hooks/useSharedContent';
 import { preparingLabel, SHARED_PREPARING_LABEL } from '@/lib/images/prepare';
 import { CATEGORY_SPINNER_TEXT } from '@/lib/ads/category-source';
@@ -119,12 +120,7 @@ export function AiGenerator() {
   }, [messages, isGenerating]);
 
   // Auto-resize textarea
-  const handleInput = useCallback(() => {
-    const el = textareaRef.current;
-    if (!el) return;
-    el.style.height = 'auto';
-    el.style.height = Math.min(el.scrollHeight, 150) + 'px';
-  }, []);
+  const { adjust: handleInput, reset: resetTextarea } = useAutoGrowTextarea(150, textareaRef);
 
   const handleGenerate = useCallback(async () => {
     const text = prompt.trim();
@@ -142,9 +138,7 @@ export function AiGenerator() {
     setMessages((prev) => [...prev, { type: 'user', content: text, images: previewUrls }]);
     setPrompt('');
     setShowExamples(false);
-    if (textareaRef.current) {
-      textareaRef.current.style.height = '';
-    }
+    resetTextarea();
     setIsGenerating(true);
 
     try {
@@ -195,7 +189,7 @@ export function AiGenerator() {
     } finally {
       setIsGenerating(false);
     }
-  }, [prompt, busyPreparing, stagedFiles, sentFiles, currentAd, generateAd, toast, clearStaged, markSent, resizeForAi]);
+  }, [prompt, busyPreparing, stagedFiles, sentFiles, currentAd, generateAd, toast, clearStaged, markSent, resizeForAi, resetTextarea]);
 
   const handleQuickSave = useCallback(async () => {
     if (!currentAd) return;
@@ -243,27 +237,14 @@ export function AiGenerator() {
     revokeChatImageUrls();
   }, [reset, revokeChatImageUrls]);
 
-  const handleKeyDown = useCallback(
-    (e: React.KeyboardEvent) => {
-      if (e.key === 'Enter' && !e.shiftKey) {
-        e.preventDefault();
-        handleGenerate();
-      }
-    },
-    [handleGenerate],
-  );
+  const handleKeyDown = useEnterToSend(handleGenerate);
 
   const handleFileSelect = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files?.length) addFiles(Array.from(e.target.files));
   }, [addFiles]);
 
   // Paste images from clipboard
-  const handlePaste = useCallback((e: React.ClipboardEvent) => {
-    const all = Array.from(e.clipboardData?.files || []);
-    if (!all.length) return;
-    e.preventDefault();
-    addFiles(all);
-  }, [addFiles]);
+  const handlePaste = useImagePaste(addFiles);
 
   // Drag & drop with fullscreen overlay
   const dragCounter = useRef(0);
@@ -319,7 +300,7 @@ export function AiGenerator() {
         {/* Welcome card with example prompts */}
         {messages.length === 0 && !currentAd && (
           <div className={styles.welcome}>
-            <IconTile size="sm"><UiIcon name="sparkle" size={16} /></IconTile>
+            <IconTile size="sm"><UiIcon name="sparkle" size="sm" /></IconTile>
             <div className={styles.welcomeText}>
               <strong className={styles.welcomeTitle}>Beschreibe oder fotografiere, was du verkaufen möchtest.</strong>
               <span className={styles.welcomeDesc}>
@@ -483,7 +464,7 @@ export function AiGenerator() {
             title="Bilder hinzufügen"
             aria-label="Bilder hinzufügen"
           >
-            <UiIcon name="image" size={18} />
+            <UiIcon name="image" size="md" />
           </Button>
 
           <textarea
@@ -524,7 +505,7 @@ export function AiGenerator() {
 
 /** The KI's avatar beside its messages. */
 function BotAvatar() {
-  return <span className={styles.avatarBot} aria-hidden="true"><UiIcon name="sparkle" size={14} /></span>;
+  return <span className={styles.avatarBot} aria-hidden="true"><UiIcon name="sparkle" size="xs" /></span>;
 }
 
 // Photos waiting to be sent, inside the composer: count, then small tiles (tap to preview, × to remove).

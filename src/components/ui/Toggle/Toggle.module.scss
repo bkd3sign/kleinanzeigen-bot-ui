@@ -15,15 +15,13 @@
 
 /* Labelled toggle = field panel (subtle fill, 12px radius) */
 .toggleRow {
-  padding: var(--space-3-5);
-  background-color: var(--bg-field);
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-xl);
+  padding: var(--space-3);
+  @include box-surface(var(--radius-xl), var(--bg-field));
 
   /* Phones: one spacing step less, row at least 44px */
   @media (max-width: 560px) {
     padding-inline: var(--space-3);
-    min-height: var(--touch-target);
+    min-height: var(--hit-area);
   }
 }
 
@@ -73,19 +71,11 @@
 }
 
 .toggleThumbChecked {
-  transform: translateX(20px);
+  transform: translateX(var(--space-5));
 }
 
 .toggleInput {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: calc(-1 * var(--space-px));
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  white-space: nowrap;
-  border-width: 0;
+  @include visually-hidden;
 
   &:focus-visible + .toggleTrack {
     box-shadow: var(--shadow-accent);
@@ -94,24 +84,22 @@
 
 /* Panel title (text-sm semibold); field labels above inputs stay 11px uppercase */
 .toggleLabel {
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-semibold);
-  color: var(--text-primary);
+  @include text-title-sm;
 }
 
 /* Phones: iOS switch (51×31 track, 27px thumb) */
 @media (max-width: 560px) {
   .toggleTrack {
-    width: 51px;
-    height: 31px;
+    width: var(--switch-width);
+    height: var(--switch-height);
   }
 
   .toggleThumb {
-    width: 27px;
-    height: 27px;
+    width: var(--switch-thumb-size);
+    height: var(--switch-thumb-size);
   }
 
   .toggleThumbChecked {
-    transform: translateX(20px);
+    transform: translateX(var(--space-5));
   }
 }

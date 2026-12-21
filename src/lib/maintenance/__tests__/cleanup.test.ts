@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import fs from 'fs';
 import path from 'path';
 import { makeTmpBotDir, writeUsers } from '@/lib/push/__tests__/helpers';
+import { seedDataset } from '@/lib/store/__tests__/seed';
 
 vi.mock('web-push', () => ({ sendNotification: vi.fn(), generateVAPIDKeys: () => ({ publicKey: 'pub', privateKey: 'priv' }) }));
 
@@ -135,15 +136,13 @@ describe('pruneThumbnails', () => {
 describe('prunePushState', () => {
   it('prunes old expiry entries, keeps guiUpdateNotified', async () => {
     const { prunePushState, readPushState } = await import('@/lib/push/state');
+    const { setSetting } = await import('@/lib/store/settings');
     ads.ids = [1, 2, 3];
-    fs.writeFileSync(
-      path.join(dir, '.push-state.json'),
-      JSON.stringify({
-        expiryNotified: { '1': '2026-11-27', '2': '2026-11-01', '9': '2026-11-27' },
-        guiUpdateNotified: '2.90.0',
-      }),
-    );
-    expect(prunePushState(dir, NOW)).toBe(2);
+    await setSetting(dir, 'push.state', {
+      expiryNotified: { '1': '2026-11-27', '2': '2026-11-01', '9': '2026-11-27' },
+      guiUpdateNotified: '2.90.0',
+    });
+    expect(await prunePushState(dir, NOW)).toBe(2);
     expect(readPushState(dir)).toEqual({ expiryNotified: { '1': '2026-11-27' }, guiUpdateNotified: '2.90.0' });
   });
 });
@@ -154,14 +153,15 @@ describe('runDailyCleanup', () => {
     fs.mkdirSync(path.join(dir, 'users', 'u2'), { recursive: true });
     writeDraft(path.join(dir, 'users', 'u2'), OLD_ID, 2, 0, 9);
     const { runDailyCleanup } = await import('../cleanup');
-    expect(await runDailyCleanup(NOW)).toEqual({ drafts: 1, thumbs: 0, pushState: 0, orphans: 0, errors: 0 });
-    expect(console.log).toHaveBeenCalledWith('[cleanup] drafts=1 thumbs=0 pushState=0 orphans=0');
+    expect(await runDailyCleanup(NOW)).toEqual({ drafts: 1, thumbs: 0, pushState: 0, orphans: 0, retention: 0, errors: 0 });
+    expect(console.log).toHaveBeenCalledWith('[cleanup] drafts=1 thumbs=0 pushState=0 orphans=0 retention=0');
   });
 
   it('error in one workspace does not stop the others', async () => {
     writeUsers(dir, ['u1', 'u2']);
+    const { setSetting } = await import('@/lib/store/settings');
     for (const u of ['u1', 'u2']) {
-      fs.writeFileSync(path.join(dir, 'users', u, '.push-state.json'), JSON.stringify({ expiryNotified: { '9': '2026-11-27' } }));
+      await setSetting(path.join(dir, 'users', u), 'push.state', { expiryNotified: { '9': '2026-11-27' } });
     }
     writeDraft(path.join(dir, 'users', 'u2'), OLD_ID, 2, 0, 9);
     ads.failFor = path.join('users', 'u1');
@@ -173,15 +173,57 @@ describe('runDailyCleanup', () => {
   });
 });
 
+describe('retention and sizes in the daily cleanup', () => {
+  async function seedReputation(ws: string): Promise<void> {
+    const { recordReputation } = await import('@/lib/store/history');
+    await recordReputation(ws, { ratingCount: 1 }, new Date(NOW.getTime() - 200 * DAY));
+    await recordReputation(ws, { ratingCount: 2 }, new Date(NOW.getTime() - 3 * DAY));
+  }
+
+  it('drops history past the chosen period, keeps the rest, and reports the entries', async () => {
+    writeUsers(dir, ['u1', 'u2']);
+    const ws = path.join(dir, 'users', 'u1');
+    await seedReputation(ws);
+    const { setSetting } = await import('@/lib/store/settings');
+    await setSetting(ws, 'storage.retention.account', '1m');
+    const { runDailyCleanup } = await import('../cleanup');
+    const report = await runDailyCleanup(NOW);
+    expect(report.retention).toBe(1);
+    const { dataset } = await import('@/lib/store/dataset');
+    const ds = dataset('reputation', ws);
+    expect(ds.months().flatMap((m) => ds.entriesOf(m))).toHaveLength(1);
+    expect(console.log).toHaveBeenCalledWith(expect.stringContaining('retention=1'));
+  });
+
+  it('keeps everything while the period is unlimited', async () => {
+    writeUsers(dir, ['u1']);
+    const ws = path.join(dir, 'users', 'u1');
+    await seedReputation(ws);
+    const { runDailyCleanup } = await import('../cleanup');
+    expect((await runDailyCleanup(NOW)).retention).toBe(0);
+  });
+
+  it('measures every workspace and the shared files afterwards', async () => {
+    writeUsers(dir, ['u1']);
+    const ws = path.join(dir, 'users', 'u1');
+    fs.mkdirSync(path.join(ws, 'ads'), { recursive: true });
+    fs.writeFileSync(path.join(ws, 'ads', 'a.yaml'), 'x'.repeat(40));
+    const { runDailyCleanup } = await import('../cleanup');
+    await runDailyCleanup(NOW);
+    const { cachedShared, cachedSize } = await import('@/lib/store/workspace-size');
+    expect(cachedSize(ws)?.categories.ads.bytes).toBe(40);
+    expect(cachedShared(dir)).not.toBeNull();
+  });
+});
+
 describe('publish-throttle data of deleted users', () => {
   const at = new Date().toISOString();
-  const queueFile = (ws: string) => path.join(ws, '.temp', 'publish-queue.json');
+  const queueFile = (ws: string) => path.join(ws, '.data', 'publish-queue.json');
 
   function writeLog(...workspaces: string[]): void {
-    fs.mkdirSync(path.join(dir, '.temp'), { recursive: true });
-    fs.writeFileSync(path.join(dir, '.temp', 'publish-log.json'), JSON.stringify(workspaces.map((workspace) => ({ at, workspace, count: 2 }))));
+    seedDataset(dir, 'publish-log', workspaces.map((workspace) => ({ at, workspace, count: 2 })));
   }
-  const readLog = () => (JSON.parse(fs.readFileSync(path.join(dir, '.temp', 'publish-log.json'), 'utf8')) as { workspace: string }[]).map((r) => r.workspace);
+  const readLog = () => (JSON.parse(fs.readFileSync(path.join(dir, '.data', 'publish-log.json'), 'utf8')).value as { workspace: string }[]).map((r) => r.workspace);
 
   it('drops publish-log records of workspaces that no longer exist and never recreates the folder', async () => {
     writeUsers(dir, ['u1', 'u2']);
@@ -207,21 +249,35 @@ describe('publish-throttle data of deleted users', () => {
     writeUsers(dir, ['u1', 'u2']);
     const stray = path.join(dir, 'users', 'ghost');
     const live = path.join(dir, 'users', 'u1');
-    for (const ws of [stray, live]) {
-      fs.mkdirSync(path.join(ws, '.temp'), { recursive: true });
-      fs.writeFileSync(queueFile(ws), JSON.stringify({ entries: [], reserved: [] }));
-    }
+    for (const ws of [stray, live]) seedDataset(ws, 'publish-queue', { entries: [], reserved: [] });
     const { runDailyCleanup } = await import('../cleanup');
     expect((await runDailyCleanup(NOW)).orphans).toBe(1);
     expect(fs.existsSync(queueFile(stray))).toBe(false);
     expect(fs.existsSync(queueFile(live))).toBe(true);
-    expect(fs.existsSync(path.join(stray, '.temp'))).toBe(true);
+    expect(fs.existsSync(path.join(stray, '.data'))).toBe(true);
+  });
+
+  it('still drops the queue of a deleted user once the dataset has no legacy file any more', async () => {
+    writeUsers(dir, ['u1', 'u2']);
+    const stray = path.join(dir, 'users', 'ghost');
+    seedDataset(stray, 'publish-queue', { entries: [], reserved: [] });
+    const { REGISTRY } = await import('@/lib/store/registry');
+    const entry = REGISTRY.find((e) => e.name === 'publish-queue')!;
+    const legacy = entry.legacy;
+    delete entry.legacy;
+    try {
+      const { runDailyCleanup } = await import('../cleanup');
+      expect((await runDailyCleanup(NOW)).orphans).toBe(1);
+      expect(fs.existsSync(queueFile(stray))).toBe(false);
+    } finally {
+      entry.legacy = legacy;
+    }
   });
 
   it('creates nothing when there is no log and no users folder', async () => {
     const { runDailyCleanup } = await import('../cleanup');
     expect((await runDailyCleanup(NOW)).orphans).toBe(0);
-    expect(fs.existsSync(path.join(dir, '.temp', 'publish-log.json'))).toBe(false);
+    expect(fs.existsSync(path.join(dir, '.data', 'publish-log.json'))).toBe(false);
     expect(fs.existsSync(path.join(dir, 'users'))).toBe(false);
   });
 });

@@ -29,7 +29,7 @@ export async function POST(request: NextRequest) {
     }
 
     const job = startJob(`delete ${buildFlags({ ads: 'online-all', verbose: parsed.data.verbose })}`.trim(), user.workspace, user.id);
-    dropQueuedOnlineAds(user.workspace, 'all');
+    await dropQueuedOnlineAds(user.workspace, 'all');
     return NextResponse.json(withUserLabel(job));
   } catch (error) {
     return handleApiError(error);

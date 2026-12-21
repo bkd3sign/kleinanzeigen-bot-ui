@@ -1,13 +1,13 @@
 'use client';
 
 import { memo, useMemo, useState } from 'react';
-import { BarList, ChartLegend, EmptyState, FieldHint, MetricTile, Panel, SegmentButton, Segmented, type BarItem } from '@/components/ui';
-import { ageInterestPoints, adEditHref, formatInt, isCold, useAdStats, type AdListItem, type AgeInterestPoint, type WidgetSize } from '../sdk';
+import { BarList, ChartLegend, FieldHint, MetricTile, Panel, SegmentButton, Segmented, type BarItem } from '@/components/ui';
+import { ageInterestPoints, adEditHref, formatInt, isCold, useData, type AdListItem, type CurrentStats, type AgeInterestPoint, type WidgetSize } from '../sdk';
 import { AgeInterestChart, METRICS, type MetricKey } from './AgeInterestChart';
+import { useSampleOf } from '../sample/ads';
+import { SAMPLE } from './sample';
 import styles from '../scatter/ScatterChart.module.scss';
 
-/** Fewer ads than this have no meaningful spread: the card explains itself instead. */
-const MIN_ADS = 3;
 /** Cold ads listed beside the chart on the large size. */
 const COLD_ROWS = 6;
 /** An ad counts as cold from this age when it stopped drawing interest: no message ever, nothing moved for a week. */
@@ -22,21 +22,15 @@ const cold = (p: AgeInterestPoint): boolean => isCold(p, COLD_FROM_DAYS);
 
 /** Days online against replies: shows at which age ads stop drawing interest. */
 export const AgeInterest = memo(function AgeInterest({ ads, size }: AgeInterestProps) {
-  const { data: statsData } = useAdStats();
+  const { data: statsData, isLoading, isError } = useData<CurrentStats>('ad-stats', 'current');
   const [now] = useState(() => Date.now());
   const [metric, setMetric] = useState<MetricKey>('replies');
-  const points = useMemo(() => ageInterestPoints(ads, statsData, now), [ads, statsData, now]);
-
-  if (points.length < MIN_ADS) {
-    return (
-      <Panel title="Alter gegen Interesse">
-        <EmptyState title="Noch zu wenige Anzeigen mit Aktivierungsdatum" message="Sobald mindestens drei Anzeigen mit Aktivierungsdatum und Nachrichten vorliegen, zeigt die Karte hier, ab wann Anzeigen kalt werden." />
-      </Panel>
-    );
-  }
+  const stored = useMemo(() => ageInterestPoints(ads, statsData, now), [ads, statsData, now]);
+  const { data: sample, panel: sampleProp } = useSampleOf(SAMPLE, stored, [{ isLoading, isError }]);
+  const points = useMemo(() => (sample ? ageInterestPoints(sample.ads, sample.stats, now) : stored), [sample, stored, now]);
 
   const coldAds = points.filter(cold).sort((a, b) => b.daysOnline - a.daysOnline);
-  const desc = 'Jeder Punkt ist eine Anzeige. Rot: seit 7 Tagen keine Bewegung.';
+  const head = { title: 'Alter gegen Interesse', desc: 'Jeder Punkt ist eine Anzeige. Rot: seit 7 Tagen keine Bewegung.' };
   const metricSwitch = (
     <Segmented label="Interesse-Metrik wählen" size="sm">
       {METRICS.map((m) => (
@@ -58,7 +52,7 @@ export const AgeInterest = memo(function AgeInterest({ ads, size }: AgeInterestP
 
   if (size === 's') {
     return (
-      <Panel title="Alter gegen Interesse" desc={desc}>
+      <Panel {...head} sample={sampleProp}>
         <div className={styles.figureRow}>
           <MetricTile
             label="Ohne Interesse"
@@ -86,7 +80,7 @@ export const AgeInterest = memo(function AgeInterest({ ads, size }: AgeInterestP
       meta: 'kein Interesse',
     }));
     return (
-      <Panel title="Alter gegen Interesse" desc={desc} aside={metricSwitch} footer={legend}>
+      <Panel {...head} aside={metricSwitch} footer={legend} sample={sampleProp}>
         <div className={styles.wide}>
           <AgeInterestChart points={points} coldFrom={COLD_FROM_DAYS} metric={metric} />
           <div className={styles.redList}>
@@ -99,7 +93,7 @@ export const AgeInterest = memo(function AgeInterest({ ads, size }: AgeInterestP
   }
 
   return (
-    <Panel title="Alter gegen Interesse" desc={desc} aside={metricSwitch} footer={legend}>
+    <Panel {...head} aside={metricSwitch} footer={legend} sample={sampleProp}>
       <div className={styles.chartBox}>
         <AgeInterestChart points={points} coldFrom={COLD_FROM_DAYS} metric={metric} />
       </div>

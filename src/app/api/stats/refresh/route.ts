@@ -13,7 +13,7 @@ export async function POST(request: NextRequest) {
     statsRefreshLimiter.check(user.workspace); // per workspace: the only guard of the explicit refresh (a sync never pauses it)
 
     const outcome = await syncLiveStatus(user.workspace, { force: true });
-    reevaluateQuota(user.workspace);
+    await reevaluateQuota(user.workspace);
     return NextResponse.json({
       outcome,
       last_updated: loadStats(user.workspace).last_updated || null,

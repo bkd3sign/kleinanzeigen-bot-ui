@@ -3,8 +3,8 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import type { WidgetSize } from '@/lib/dashboard/widget-types';
 
-const mocks = vi.hoisted(() => ({ stats: undefined as unknown }));
-vi.mock('@/hooks/useAdStats', () => ({ useAdStats: () => ({ data: mocks.stats }) }));
+const mocks = vi.hoisted(() => ({ totals: undefined as unknown, loading: false }));
+vi.mock('@/hooks/useData', () => ({ useData: () => ({ data: mocks.totals, isLoading: mocks.loading, isError: false }) }));
 
 import { WeekdayActivity } from '../WeekdayActivity';
 
@@ -23,7 +23,8 @@ beforeEach(() => {
   host = document.createElement('div');
   document.body.appendChild(host);
   root = createRoot(host);
-  mocks.stats = { daily };
+  mocks.totals = daily;
+  mocks.loading = false;
 });
 afterEach(async () => {
   await act(async () => { root.unmount(); });
@@ -149,7 +150,7 @@ describe('WeekdayActivity columns look', () => {
 
 describe('WeekdayActivity shared states', () => {
   it('l names only the best day when a single weekday has data', async () => {
-    mocks.stats = { daily: [daily[0]] };
+    mocks.totals = [daily[0]];
     for (const look of ['cells', 'columns'] as const) {
       await render('l', look);
       expect(host.textContent).toContain('Am meisten Aufrufe am Montag (Ø 1.234).');
@@ -157,15 +158,32 @@ describe('WeekdayActivity shared states', () => {
     }
   });
 
-  it('keeps the empty state in every size and look', async () => {
-    mocks.stats = { daily: [] };
+  it('keeps the empty message and draws the sample in every size and look', async () => {
+    mocks.totals = [];
     for (const look of ['cells', 'columns'] as const) {
       for (const size of ['s', 'm', 'l'] as const) {
         await render(size, look);
         expect(host.textContent).toContain('Noch kein Verlauf');
-        expect(cells()).toHaveLength(0);
-        expect(columns()).toHaveLength(0);
+        expect(host.textContent).toContain('Beispiel');
+        // Whatever is drawn stands in the inert sample
+        const drawn = [...cells(), ...columns(), ...host.querySelectorAll('[data-testid="weekday-average"]')];
+        expect(drawn.length).toBeGreaterThan(0);
+        expect(drawn.every((el) => el.closest('[aria-hidden="true"][inert]'))).toBe(true);
       }
     }
+  });
+
+  it('shows no sample while the totals load', async () => {
+    mocks.totals = undefined;
+    mocks.loading = true;
+    await render('m');
+    expect(host.textContent).not.toContain('Beispiel');
+    expect(host.textContent).not.toContain('Noch kein Verlauf');
+    expect(host.querySelector('[role="status"]')).not.toBeNull();
+  });
+
+  it('shows no sample with data', async () => {
+    await render('m');
+    expect(host.textContent).not.toContain('Beispiel');
   });
 });

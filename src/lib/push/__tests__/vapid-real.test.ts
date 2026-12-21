@@ -5,12 +5,12 @@ import { makeTmpBotDir } from './helpers';
 
 let dir: string;
 
-beforeEach(() => {
+beforeEach(async () => {
   dir = makeTmpBotDir();
   vi.resetModules();
 });
 
-afterEach(() => {
+afterEach(async () => {
   fs.rmSync(dir, { recursive: true, force: true });
   delete process.env.BOT_DIR;
 });
@@ -20,12 +20,12 @@ const bytes = (b64url: string) => Buffer.from(b64url, 'base64url');
 describe('real web-push', () => {
   it('getVapidKeys generates a base64url P-256 key pair (65-byte public, 32-byte private)', async () => {
     const { getVapidKeys } = await import('../vapid');
-    const keys = getVapidKeys();
+    const keys = await getVapidKeys();
     expect(keys.publicKey).toMatch(/^[A-Za-z0-9_-]+$/);
     expect(keys.privateKey).toMatch(/^[A-Za-z0-9_-]+$/);
     expect(bytes(keys.publicKey)).toHaveLength(65);
     expect(bytes(keys.privateKey)).toHaveLength(32);
-    expect(getVapidKeys()).toEqual(keys);
+    expect(await getVapidKeys()).toEqual(keys);
   });
 
   it('the sender module exposes the real sendNotification', async () => {

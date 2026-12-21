@@ -1,0 +1,39 @@
+// The S body: legend above, chart below, the same gap the card head keeps to its content
+.sChart {
+  display: flex;
+  flex-direction: column;
+  gap: var(--tile-chart-gap);
+  height: 100%;
+}
+
+// M and L body: optional figures above a chart that takes the rest of the card height
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--tile-chart-gap);
+  height: 100%;
+  min-width: 0;
+}
+
+.range {
+  color: var(--text-muted);
+}
+
+// The three figures side by side, one per row at S
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.tilesColumn {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.accent {
+  --tone: var(--accent);
+}
+
+.purple {
+  --tone: var(--purple);
+}

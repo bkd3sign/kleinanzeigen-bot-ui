@@ -14,8 +14,8 @@ export async function POST(request: NextRequest) {
     const user = await getCurrentUser(request);
     const { workspace: requested } = bodySchema.parse(await readOptionalJson(request));
     const workspace = resolveWorkspace(user, requested);
-    resumeAccount(workspace);
-    const released = releaseNow('resume', workspace).get(workspace);
+    await resumeAccount(workspace);
+    const released = (await releaseNow('resume', workspace)).get(workspace);
     const started = released && released.jobs.length > 0 ? released.release.files.length : 0;
     const next = previewQueue(workspace).nextStartAt;
     return NextResponse.json({ ok: true, started, ...(next ? { next_start_at: next } : {}) });

@@ -9,14 +9,22 @@ import { useTransitionRouter as useRouter } from '@/hooks/useTransitionRouter';
 import { ThemeSwitcher } from './ThemeSwitcher';
 import { ProfileMenu } from './ProfileMenu';
 import { CreateAdModal } from '@/components/ads/CreateAdModal';
+import { DownloadModal } from '@/components/bot/DownloadModal';
+import { BotCommandsModal } from '@/components/bot/BotCommandsModal';
+import { api } from '@/lib/api/client';
 import { BrandMark } from '@/components/ui/BrandMark/BrandMark';
 import { Button } from '@/components/ui/Button/Button';
 import { UiIcon } from '@/components/ui/UiIcon/UiIcon';
 import { CountBadge } from '@/components/ui/CountBadge/CountBadge';
 import { ResponderModePill } from '@/components/messages/ResponderModePill';
 import { useUnreadCount } from '@/hooks/useMessages';
-import { TOGGLE_MENU_EVENT } from '@/lib/navigation/tabs';
+import { useSwipeRightClose } from '@/hooks/useSwipeRightClose';
+import { useIsPhone, useOnPhoneBreakpointChange } from '@/hooks/useIsPhone';
+import { CLOSE_MENU_EVENT, TOGGLE_MENU_EVENT, isSection } from '@/lib/navigation/tabs';
 import styles from './Header.module.scss';
+
+/** How long a freshly opened phone drawer ignores pointer taps. */
+export const DRAWER_TAP_LOCK_MS = 400;
 
 const PAGE_TITLES: Record<string, string> = {
   '/dashboard': 'Dashboard',
@@ -41,6 +49,18 @@ export function Header() {
   const queryClient = useQueryClient();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [createModalOpen, setCreateModalOpen] = useState(false);
+  // Dialogs of the profile menu live here, outside the portaled menu, so they survive its re-mount at a breakpoint change
+  const [downloadOpen, setDownloadOpen] = useState(false);
+  const [botCmdsOpen, setBotCmdsOpen] = useState(false);
+  const [contactName, setContactName] = useState<string | null>(null);
+  useEffect(() => {
+    api.get<{ ad_defaults?: { contact?: { name?: string } } }>('/api/system/config')
+      .then((data) => {
+        const name = data.ad_defaults?.contact?.name;
+        if (name) setContactName(name);
+      })
+      .catch(() => {});
+  }, []);
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
   const actionsRef = useRef<HTMLDivElement>(null);
@@ -66,7 +86,7 @@ export function Header() {
     return () => { document.body.dataset.headerMenuOpen = 'false'; };
   }, [mobileOpen]);
 
-  // Phone tab bar „System“ opens/closes this menu
+  // The phone tab bar's system tab opens/closes this menu
   useEffect(() => {
     const toggle = () => setMobileOpen((prev) => !prev);
     window.addEventListener(TOGGLE_MENU_EVENT, toggle);
@@ -85,6 +105,35 @@ export function Header() {
     document.addEventListener('click', handleClick);
     return () => document.removeEventListener('click', handleClick);
   }, [mobileOpen]);
+
+  // Swipe and the menu's own close paths: the profile menu inside folds with the drawer
+  const closeMenu = useCallback(() => {
+    setMobileOpen(false);
+    window.dispatchEvent(new Event(CLOSE_MENU_EVENT));
+  }, []);
+  // Crossing the phone breakpoint either way closes both menus: neither layout inherits the other's open state
+  useOnPhoneBreakpointChange(closeMenu);
+  const swipe = useSwipeRightClose(actionsRef, closeMenu, mobileOpen);
+  const isPhone = useIsPhone();
+  const drawerMode = mounted && isPhone && document.documentElement.dataset.tabbar === 'true';
+
+  // Tap lock: a quick second tap on the tab bar's system tab lands on the drawer that just opened (the logout button
+  // sits right above that tab). Pointer clicks anywhere (drawer, backdrop) are swallowed for a moment; keyboard
+  // activations (detail 0) and Escape still work.
+  useEffect(() => {
+    if (!mobileOpen || !drawerMode) return;
+    const swallow = (e: MouseEvent) => {
+      if (e.detail === 0) return;
+      e.stopPropagation();
+      e.preventDefault();
+    };
+    document.addEventListener('click', swallow, true);
+    const timer = setTimeout(() => document.removeEventListener('click', swallow, true), DRAWER_TAP_LOCK_MS);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener('click', swallow, true);
+    };
+  }, [mobileOpen, drawerMode]);
 
   const handleCreateAd = useCallback(
     (e: React.MouseEvent) => {
@@ -126,21 +175,23 @@ export function Header() {
         }}
         aria-label="Menu"
       >
-        <UiIcon name="menu" size={20} strokeLinejoin={null} />
+        <UiIcon name="menu" size="lg" strokeLinejoin={null} />
       </Button>
 
       {/* Content scrolling up under the floating pill is blurred at the top edge (the pill itself stays sharp).
           Rendered after mount: a portal cannot be part of the server HTML. */}
       {mounted && createPortal(<div className={styles.topBlur} aria-hidden="true" />, document.body)}
 
-      {/* Phones with the tab bar: dimmed, blurred page behind the open „System“ menu (a tap on it closes the menu).
+      {/* Phones with the tab bar: dimmed, blurred page behind the open system menu (a tap on it closes the menu).
           Portaled to body: inside the header it would also cover the pill's own background and logo. */}
       {mobileOpen && createPortal(<div className={styles.menuBackdrop} aria-hidden="true" />, document.body)}
 
-      {/* Header actions */}
+      {/* Header actions; the phone drawer leaves the header's stacking layer, so it covers every floating bar */}
+      <BodyPortal active={drawerMode}>
       <div
         ref={actionsRef}
         className={`${styles.headerActions} ${mobileOpen ? styles.headerActionsOpen : ''}`}
+        {...swipe}
       >
         {/* Create ad button */}
         <a
@@ -202,22 +253,33 @@ export function Header() {
           <span className={styles.navLabel}>Neu laden</span>
         </Button>
 
-        {/* Theme toggle (on phones with the tab bar the profile menu has the theme row) */}
+        {/* Theme toggle (on phones with the tab bar the drawer footer has the theme control) */}
         <ThemeSwitcher className={`${styles.headerDropdownBtn} ${styles.headerTheme}`} iconClassName={styles.headerDropdownBtnIcon} />
 
         {/* Profile dropdown */}
-        <ProfileMenu onReload={handleReload} />
+        <ProfileMenu
+          onReload={handleReload}
+          onClose={closeMenu}
+          drawer={drawerMode}
+          drawerOpen={mobileOpen}
+          onDownload={() => setDownloadOpen(true)}
+          onBotCommands={() => setBotCmdsOpen(true)}
+          contactName={contactName}
+        />
       </div>
+      </BodyPortal>
 
       {/* Create Ad Modal */}
       <CreateAdModal open={createModalOpen} onClose={() => setCreateModalOpen(false)} />
+      <DownloadModal open={downloadOpen} onClose={() => setDownloadOpen(false)} />
+      <BotCommandsModal open={botCmdsOpen} onClose={() => setBotCmdsOpen(false)} />
     </header>
   );
 }
 
-/** True on the section's page and its sub-pages (/ads, /ads/edit/…). */
-function isSection(pathname: string | null, href: string): boolean {
-  return !!pathname && (pathname === href || pathname.startsWith(`${href}/`));
+/** Renders its children into <body> while `active`, inline otherwise. */
+function BodyPortal({ active, children }: { active: boolean; children: React.ReactNode }) {
+  return active ? createPortal(children, document.body) : <>{children}</>;
 }
 
 function MessagesLink({ active, onClose }: { active: boolean; onClose: () => void }) {

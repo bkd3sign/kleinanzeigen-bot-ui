@@ -7,7 +7,7 @@ import { useAds } from '@/hooks/useAds';
 import { useAdStats } from '@/hooks/useAdStats';
 import { adEditHref } from '@/lib/ads/links';
 
-const icon = (d: string) => <UiIcon paths={[d]} size={14} />;
+const icon = (d: string) => <UiIcon paths={[d]} size="xs" />;
 
 /** ⋮ in the chat header: open the conversation's ad on Kleinanzeigen (link from the stats) or in the app's editor.
  *  Only entries with a known target show; no menu without any. */

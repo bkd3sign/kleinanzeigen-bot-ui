@@ -40,7 +40,7 @@ vi.mock('@/components/dashboard/widgets/registry', () => {
     description: `${title} auf einen Blick.`,
     helps: `${title} hilft.`,
     sizeNotes: Object.fromEntries(sizes.map((s) => [s, `${title} in ${s}.`])),
-    needs: ['ads'],
+    data: ['ads'],
     Component: ({ size }: { size: string }) => {
       if (id === 'broken' || (id === 'fragile' && size === 's')) throw new Error('boom');
       return <p data-look={look?.look}>{`${title} ${size}`}</p>;
@@ -156,7 +156,7 @@ describe('WidgetBoard', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     state.layout = [{ id: 'hero', size: 'm' }, { id: 'broken', size: 's' }, { id: 'quota', size: 's' }];
     await render();
-    expect(host.textContent).toContain('Kaputt konnte nicht geladen werden');
+    expect(host.textContent).toContain('Kaputt konnte nicht angezeigt werden');
     expect(host.textContent).toContain('Verkaufswert m');
     expect(host.textContent).toContain('Kontingent s');
   });
@@ -526,7 +526,7 @@ describe('WidgetBoard review fixes', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     state.layout = [{ id: 'fragile', size: 's' }];
     await render();
-    expect(host.textContent).toContain('Empfindlich konnte nicht geladen werden');
+    expect(host.textContent).toContain('Empfindlich konnte nicht angezeigt werden');
     state.layout = [{ id: 'fragile', size: 'm' }];
     await render();
     expect(host.textContent).toContain('Empfindlich m');

@@ -192,6 +192,11 @@ export function recordSkippedJob(command: string, workspace: string, userId: str
   return job;
 }
 
+/** cancelJob answers at once; the publish queue settles the cancelled batch right after (the call itself never rejects). */
+function settleCancelled(job: Job): void {
+  onPublishJobFinished(job).catch((err) => console.warn('[jobs] publish queue settle failed:', reasonOf(err)));
+}
+
 /**
  * Cancel a running or queued job.
  */
@@ -212,7 +217,7 @@ export function cancelJob(jobId: string): boolean {
     job.finished_at = new Date().toISOString();
     job.queue_position = undefined;
     job.retry_at = undefined;
-    onPublishJobFinished(job);
+    settleCancelled(job);
     return true;
   }
 
@@ -223,7 +228,7 @@ export function cancelJob(jobId: string): boolean {
     job.exit_code = -1;
     job.output += '\n--- Job abgebrochen ---\n';
     job.finished_at = new Date().toISOString();
-    onPublishJobFinished(job);
+    settleCancelled(job);
     return true;
   }
 

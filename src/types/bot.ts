@@ -113,6 +113,10 @@ export interface Schedule {
   // Server-set in API responses; created_by stays the stable internal key.
   created_by_label?: string;
   forked_from?: string;
+  /** Server-set in API responses: a standard schedule (a default or owned by the app); everything else belongs to its creator. */
+  system?: boolean;
+  /** Publish schedules only: the most ads one run takes (the rest waits for the next run). Absent = unlimited. */
+  max_ads?: number;
   last_run?: string;
   last_status?: JobStatus;
   next_run?: string;

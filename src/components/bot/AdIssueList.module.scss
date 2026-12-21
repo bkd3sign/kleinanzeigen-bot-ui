@@ -35,7 +35,7 @@
 
 .ad,
 .adPlain {
-  max-width: 30ch;
+  max-width: var(--measure-cell);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

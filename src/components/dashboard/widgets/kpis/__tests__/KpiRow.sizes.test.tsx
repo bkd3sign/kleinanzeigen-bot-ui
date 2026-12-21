@@ -2,18 +2,21 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import type { WidgetSize } from '@/lib/dashboard/widget-types';
+import type { AdListItem } from '@/types/ad';
 
 // 14 recorded days ending today: 1 view a day in the older week, 2 in the newer one (+100 %).
-const { daily } = vi.hoisted(() => {
+const { daily, jobs } = vi.hoisted(() => {
   const days = Array.from({ length: 14 }, (_, i) => {
     const d = new Date();
     d.setDate(d.getDate() - (13 - i));
     const date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     return { date, views: i < 7 ? 1 : 2 };
   });
-  return { daily: days };
+  return { daily: days, jobs: { view: undefined as unknown } };
 });
-vi.mock('@/hooks/useAdStats', () => ({ useAdStats: () => ({ data: { daily } }) }));
+vi.mock('@/hooks/useData', () => ({
+  useData: (name: string, view: string) => ({ data: name === 'ad-stats' && view === 'totals' ? daily : name === 'jobs' ? jobs.view : undefined }),
+}));
 vi.mock('@/hooks/useJobs', () => ({ JOBS_MAX: 100, useJobs: () => ({ data: { jobs: [] } }) }));
 vi.mock('next/link', () => ({ default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => <a href={href} {...rest}>{children}</a> }));
 vi.mock('@/components/ui', async (importOriginal) => ({
@@ -37,8 +40,24 @@ afterEach(async () => {
   host.remove();
 });
 
-const render = (size: WidgetSize) => act(async () => { root.render(<KpiRow ads={[]} plan={[]} size={size} />); });
+// One ad of the account: without any ad the card draws its sample account instead
+const OWN_AD = { id: 1, title: 'Eigene Anzeige', file: 'ads/eigene.yaml', active: true } as AdListItem;
+const render = (size: WidgetSize, ads: AdListItem[] = [OWN_AD]) => act(async () => { root.render(<KpiRow ads={ads} plan={[]} size={size} />); });
 const text = () => host.textContent ?? '';
+
+describe('KpiRow without any ad', () => {
+  it('draws the sample account, inert, under its message', async () => {
+    await render('m', []);
+    expect(text()).toContain('Noch keine Anzeigen');
+    expect(text()).toContain('Beispiel');
+    expect(host.querySelector('[data-size="m"]')?.closest('[aria-hidden="true"][inert]')).not.toBeNull();
+  });
+
+  it('shows no sample with ads', async () => {
+    await render('m');
+    expect(text()).not.toContain('Beispiel');
+  });
+});
 
 describe('KpiRow size s', () => {
   it('kpis s keeps the hint line and the M value size', async () => {
@@ -77,6 +96,16 @@ describe('KpiRow size s', () => {
   it('renders the four tiles as grid children', async () => {
     await render('s');
     expect(host.querySelectorAll('[data-size="s"] > *')).toHaveLength(4);
+  });
+
+  it('draws the jobs trend line from the last 7 days of the jobs view, and none without runs', async () => {
+    jobs.view = { durations: [], start: '2026-11-17', perDay: [...Array(23).fill(9), 0, 0, 1, 0, 3, 0, 2] };
+    await render('m');
+    expect(host.querySelector('svg[aria-label^="Jobs pro Tag"]')).not.toBeNull();
+    jobs.view = { durations: [], start: '2026-11-17', perDay: [...Array(23).fill(9), 0, 0, 0, 0, 0, 0, 0] };
+    await render('m');
+    expect(host.querySelector('svg[aria-label^="Jobs pro Tag"]')).toBeNull();
+    jobs.view = undefined;
   });
 });
 

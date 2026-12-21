@@ -87,7 +87,7 @@ export function ImageGalleryTile({
           onClick={(e) => { e.stopPropagation(); onMove(index, index - 1); }}
           aria-label="Nach links verschieben"
           title="Nach links verschieben"
-        ><UiIcon name="chevronLeft" size={16} /></Button>
+        ><UiIcon name="chevronLeft" size="sm" /></Button>
       )}
       {index < count - 1 && (
         <Button
@@ -98,7 +98,7 @@ export function ImageGalleryTile({
           onClick={(e) => { e.stopPropagation(); onMove(index, index + 1); }}
           aria-label="Nach rechts verschieben"
           title="Nach rechts verschieben"
-        ><UiIcon name="chevronRight" size={16} /></Button>
+        ><UiIcon name="chevronRight" size="sm" /></Button>
       )}
     </div>
   );

@@ -7,11 +7,6 @@ export interface GuiUpdateResult {
   releaseUrl: string;
 }
 
-// localStorage keys (per device).
-export const UPDATE_CHECK_DATE_KEY = 'update-check-date';
-export const UPDATE_CHECK_RESULT_KEY = 'update-check-result';
-export const UPDATE_CHECK_DISMISSED_KEY = 'update-check-dismissed';
-
 // Fallback when NEXT_PUBLIC_APP_VERSION is not inlined. Shared by the endpoint
 // and the client hook so both compare against the same sentinel.
 export const FALLBACK_VERSION = '0.0.0';

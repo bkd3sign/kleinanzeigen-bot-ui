@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import { SampleLink as Link } from '../SamplePreview/SampleLink';
 import type { ReactNode } from 'react';
 import { ProgressBar, type ProgressTone } from '../ProgressBar/ProgressBar';
 import styles from './BarList.module.scss';
@@ -17,6 +17,8 @@ export interface BarItem {
   title?: string;
   /** Muted second line below the label row. */
   meta?: ReactNode;
+  /** A row that stands for something gone: its label is muted (give it the `muted` tone too). */
+  muted?: boolean;
   /** Makes the row a button (ignored with `href`); `expanded` sets `aria-expanded` for a row that unfolds something. */
   onClick?: () => void;
   expanded?: boolean;
@@ -36,7 +38,7 @@ export function BarList({ items, id, columns = 1, compact = false }: {
       {items.map((item) => {
         const body = (
           <>
-            <span className={styles.line}>
+            <span className={`${styles.line} ${item.muted ? styles.lineMuted : ''}`}>
               <span className={styles.label}>{item.label}</span>
               <span className={styles.value}>{item.value}</span>
             </span>

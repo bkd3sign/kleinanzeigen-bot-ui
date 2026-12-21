@@ -28,12 +28,12 @@ export function SectionToolbar({
       </div>
       <Segmented label="Abschnitte">
         <SegmentButton onClick={onOpenAll}>
-          <UiIcon name="expandArrows" size={14} />
+          <UiIcon name="expandArrows" size="xs" />
           Alle öffnen
         </SegmentButton>
         <SegmentDivider />
         <SegmentButton onClick={onCloseAll}>
-          <UiIcon name="collapseArrows" size={14} />
+          <UiIcon name="collapseArrows" size="xs" />
           Alle schließen
         </SegmentButton>
       </Segmented>

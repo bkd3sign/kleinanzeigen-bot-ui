@@ -8,11 +8,30 @@ import { reasonOf } from '@/lib/log/reason';
 
 const g = globalThis as unknown as { __crashGuardsRegistered?: boolean };
 
-export function registerNode(): void {
+/**
+ * Moves legacy files into `.data/` before anything reads or writes them; a failure only logs, the legacy files stay in use.
+ * Also checks once whether directory locks work on the data folder's filesystem (shown under "Über" when not).
+ */
+async function migrateStorage(): Promise<void> {
+  try {
+    const { migrateAll, removeLeftoverTmpEverywhere } = await import('@/lib/store/migrate');
+    const { allWorkspaces } = await import('@/lib/push/workspaces');
+    const { lockReliable } = await import('@/lib/store/lock');
+    const { botDir } = await import('@/lib/store/file');
+    if (!lockReliable(botDir())) {
+      console.warn('[Kompatibilität] Dateisperren auf dem Datenordner unzuverlässig, gleichzeitige Zugriffe können sich überschreiben');
+    }
+    removeLeftoverTmpEverywhere(allWorkspaces());
+    await migrateAll();
+  } catch (err) {
+    console.warn('[Kompatibilität] Datenübernahme nicht ausgeführt:', reasonOf(err));
+  }
+}
+
+export async function registerNode(): Promise<void> {
   // Register once — the hook can run again on HMR reloads in dev.
   if (g.__crashGuardsRegistered) return;
   g.__crashGuardsRegistered = true;
-
   process.on('unhandledRejection', (reason) => {
     console.error('[unhandledRejection] kept server alive — please fix the source:', reason);
   });
@@ -22,6 +41,9 @@ export function registerNode(): void {
   process.on('uncaughtException', (err) => {
     console.error('[uncaughtException] kept server alive — please fix the source:', err);
   });
+
+  // The scheduler, push triggers and cleanup read the datasets, so the hand-over runs first.
+  await migrateStorage();
 
   // Push triggers (unread watch, expiry and update checks) run in every environment: dev test apps need them too.
   // Dynamic import: the Node-only bot/messaging graph stays out of the module's static imports.

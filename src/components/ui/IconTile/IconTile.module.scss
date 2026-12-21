@@ -5,7 +5,7 @@
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  border: 1px solid var(--tile-bg);
+  border: var(--border-width) solid var(--tile-bg);
   background: var(--tile-bg);
   color: var(--tile-fg);
 }
@@ -16,8 +16,8 @@
   border-radius: var(--radius-lg);
 
   > svg {
-    width: var(--space-4);
-    height: var(--space-4);
+    width: var(--icon-sm);
+    height: var(--icon-sm);
   }
 }
 
@@ -27,8 +27,8 @@
   border-radius: var(--radius-xl);
 
   > svg {
-    width: var(--space-5);
-    height: var(--space-5);
+    width: var(--icon-lg);
+    height: var(--icon-lg);
   }
 }
 
@@ -38,8 +38,8 @@
   border-radius: var(--radius-2xl);
 
   > svg {
-    width: var(--space-7);
-    height: var(--space-7);
+    width: var(--icon-2xl);
+    height: var(--icon-2xl);
   }
 }
 

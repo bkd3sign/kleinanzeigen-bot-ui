@@ -85,19 +85,19 @@ export function AdListToolbar({
           <span className={styles.triggerLabel}>{current.label}</span>
           <span className={styles.triggerCount}>{statusCounts[current.countKey]}</span>
           <span className={styles.triggerDivider} aria-hidden="true" />
-          <UiIcon name="sliders" size={14} strokeWidth={2.2} />
+          <UiIcon name="sliders" size="xs" strokeWidth={2.2} />
           <CountBadge count={criteria} label="Kriterien aktiv" />
-          <UiIcon name="caretDown" size={12} strokeWidth={2.2} />
+          <UiIcon name="caretDown" size="xs-minus" strokeWidth={2.2} />
         </Button>
 
         <div className={styles.viewSwitch}>
           <Segmented label="Ansicht">
             <SegmentButton active={view === 'grid'} onClick={() => onViewChange('grid')} title="Karten-Ansicht">
-              <UiIcon name="grid" size={14} strokeWidth={2.2} />
+              <UiIcon name="grid" size="xs" strokeWidth={2.2} />
               <span className={styles.viewLabel}>Kacheln</span>
             </SegmentButton>
             <SegmentButton active={view === 'table'} onClick={() => onViewChange('table')} title="Tabellen-Ansicht">
-              <UiIcon name="listPaths" size={14} strokeWidth={2.2} />
+              <UiIcon name="listPaths" size="xs" strokeWidth={2.2} />
               <span className={styles.viewLabel}>Liste</span>
             </SegmentButton>
           </Segmented>

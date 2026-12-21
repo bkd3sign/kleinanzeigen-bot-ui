@@ -24,7 +24,7 @@
   &::after {
     content: '';
     position: absolute;
-    inset: calc(-1 * var(--space-3-5));
+    inset: calc(-1 * var(--space-3));
   }
 
   @media (hover: hover) {
@@ -38,7 +38,7 @@
 .photo {
   width: var(--space-5);
   height: var(--space-5);
-  border: 1px solid var(--on-overlay);
+  border: var(--border-width) solid var(--on-overlay);
   border-radius: var(--radius-circle);
   background: var(--overlay-soft);
   backdrop-filter: blur(var(--blur-sm));

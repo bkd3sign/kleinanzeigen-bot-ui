@@ -2,7 +2,9 @@
 
 import { useMemo } from 'react';
 import { Panel } from '@/components/ui';
-import { useBuyerActivity } from '../sdk';
+import { dayKey, minutesIntoDay, useBuyerActivity, weekdayIndex } from '../sdk';
+import { useSampleOf } from '../sample/ads';
+import { SAMPLE } from './sample';
 import styles from './BuyerActivity.module.scss';
 
 const DAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
@@ -12,11 +14,6 @@ const DAY_LONG = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Sa
 const SLOT_STARTS = [0, 3, 6, 9, 12, 15, 18, 21] as const;
 const slotEnd = (slot: number) => (slot === SLOT_STARTS.length - 1 ? 24 : SLOT_STARTS[slot + 1]);
 const slotOfHour = (hour: number) => Math.floor(hour / 3);
-
-/** The user's own weekday and hour of a message time: the heatmap shows their local day. */
-function weekdayOf(at: number): number {
-  return (new Date(at).getDay() + 6) % 7;
-}
 
 interface Binned {
   /** Conversation count per weekday (0–6, Monday first) and eight three-hour slot. */
@@ -32,7 +29,8 @@ export function bin(receivedDates: readonly string[]): Binned {
     const at = Date.parse(receivedDate);
     if (Number.isNaN(at)) continue;
     const date = new Date(at);
-    counts[weekdayOf(at)][slotOfHour(date.getHours())] += 1;
+    // Weekday and hour in the app time zone, the same on every device.
+    counts[weekdayIndex(dayKey(date))][slotOfHour(Math.floor(minutesIntoDay(date) / 60))] += 1;
   }
   const flat = counts.flat();
   const max = Math.max(...flat, 0);
@@ -55,24 +53,19 @@ export function bin(receivedDates: readonly string[]): Binned {
 
 /** When buyers write: the conversation times whose last message came from the buyer, by weekday and time of day. */
 export function BuyerActivity() {
-  const { data, isLoading, isError } = useBuyerActivity();
+  const { data: stored, isLoading, isError } = useBuyerActivity();
 
-  const binned = useMemo(() => (data?.state === 'ok' ? bin(data.receivedDates) : null), [data]);
+  // An answer that says „unavailable“, or none at all, is a failed read like a failed request
+  const failedRead = isError || stored?.state === 'unavailable' || (!stored && !isLoading);
+  const { data: sample, panel } = useSampleOf(SAMPLE, stored, [{ isLoading, isError: failedRead }]);
+  const data = sample ?? stored!;
+  const binned = useMemo(() => bin(data.receivedDates), [data]);
 
   const head = { title: 'Wann schreiben Käufer?', desc: 'Wann Käufer dir schreiben, über alle Konversationen' } as const;
-
-  if (isLoading) {
-    return <Panel {...head}><div className={styles.placeholder} aria-busy="true">Lädt …</div></Panel>;
-  }
-  if (isError || data?.state === 'unavailable' || !data) {
-    return <Panel {...head}><div className={styles.placeholder}>Käufer-Aktivität gerade nicht abrufbar</div></Panel>;
-  }
-  if (data.state === 'waiting') {
-    return <Panel {...head}><div className={styles.placeholder}>Abgleich folgt, sobald der Browser frei ist</div></Panel>;
-  }
-  if (!binned) {
-    return <Panel {...head}><div className={styles.placeholder}>Keine Daten</div></Panel>;
-  }
+  // A browser that is busy is no failure: the sample says the read follows
+  const sampleProp = panel?.state === 'sample' && !panel.failed && stored?.state === 'waiting'
+    ? { ...panel, title: 'Abgleich folgt', message: 'Sobald der Browser frei ist, liest die Karte deine Konversationen.' }
+    : panel;
 
   const few = data.total < 20;
   const parts = [
@@ -83,7 +76,7 @@ export function BuyerActivity() {
   const note = parts.join(' · ');
 
   return (
-    <Panel {...head} footer={<span>{note}</span>}>
+    <Panel {...head} footer={<span>{note}</span>} sample={sampleProp}>
       <div className={styles.heat} role="img" aria-label="Konversationen mit letzter Käufer-Nachricht nach Wochentag und Tageszeit">
         <span className={styles.corner} />
         {SLOT_STARTS.map((hour) => <span key={hour} className={styles.slotHead}>{hour}</span>)}

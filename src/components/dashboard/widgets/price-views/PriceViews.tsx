@@ -1,17 +1,17 @@
 'use client';
 
 import { memo, useMemo } from 'react';
-import { BarList, ChartLegend, EmptyState, FieldHint, MetricTile, Panel, type BarItem } from '@/components/ui';
-import { adEditHref, formatEuro, formatInt, priceViewsPoints, useAdStats, type AdListItem, type WidgetSize } from '../sdk';
+import { BarList, ChartLegend, FieldHint, MetricTile, Panel, type BarItem } from '@/components/ui';
+import { adEditHref, formatEuro, formatInt, priceViewsPoints, useData, type AdListItem, type CurrentStats, type WidgetSize } from '../sdk';
 import { PriceViewsChart } from './PriceViewsChart';
+import { useSampleOf } from '../sample/ads';
+import { SAMPLE } from './sample';
 import styles from '../scatter/ScatterChart.module.scss';
 
-/** Fewer ads than this have no meaningful spread: the card explains itself instead. */
-const MIN_ADS = 3;
 /** Red ads listed beside the chart on the large size. */
 const RED_ROWS = 6;
 /** One line under the title: what a dot is and what red means. */
-const DESC = 'Jeder Punkt ist eine Anzeige. Rot: teuer, kaum aufgerufen.';
+const HEAD = { title: 'Preis gegen Aufrufe', desc: 'Jeder Punkt ist eine Anzeige. Rot: teuer, kaum aufgerufen.' };
 
 interface PriceViewsProps {
   ads: AdListItem[];
@@ -20,17 +20,11 @@ interface PriceViewsProps {
 
 /** Price against views per day of every online ad as a scatter chart; red marks expensive ads that hardly anyone sees. */
 export const PriceViews = memo(function PriceViews({ ads, size }: PriceViewsProps) {
-  const { data: statsData } = useAdStats();
-  const { points, priceLimit } = useMemo(() => priceViewsPoints(ads, statsData), [ads, statsData]);
+  const { data: statsData, isLoading, isError } = useData<CurrentStats>('ad-stats', 'current');
+  const stored = useMemo(() => priceViewsPoints(ads, statsData), [ads, statsData]);
+  const { data: sample, panel: sampleProp } = useSampleOf(SAMPLE, stored.points, [{ isLoading, isError }]);
+  const { points, priceLimit } = useMemo(() => (sample ? priceViewsPoints(sample.ads, sample.stats) : stored), [sample, stored]);
   const red = useMemo(() => points.filter((p) => p.overpriced).sort((a, b) => b.price - a.price), [points]);
-
-  if (points.length < MIN_ADS) {
-    return (
-      <Panel title="Preis gegen Aufrufe">
-        <EmptyState title="Noch zu wenige Anzeigen mit Aufrufen" message="Sobald mindestens drei Anzeigen mit Preis und Aufrufen vorliegen, zeigt die Karte hier, welche zu teuer wirken." />
-      </Panel>
-    );
-  }
 
   const small = size === 's';
   const legend = (
@@ -45,7 +39,7 @@ export const PriceViews = memo(function PriceViews({ ads, size }: PriceViewsProp
 
   if (small) {
     return (
-      <Panel title="Preis gegen Aufrufe" desc={DESC}>
+      <Panel {...HEAD} sample={sampleProp}>
         <div className={styles.figureRow}>
           <MetricTile
             label="Teuer, kaum aufgerufen"
@@ -74,7 +68,7 @@ export const PriceViews = memo(function PriceViews({ ads, size }: PriceViewsProp
   const chart = <PriceViewsChart points={points} priceLimit={priceLimit} />;
 
   return (
-    <Panel title="Preis gegen Aufrufe" desc={DESC} footer={legend}>
+    <Panel {...HEAD} footer={legend} sample={sampleProp}>
       {size === 'l' ? (
         <div className={styles.wide}>
           {chart}

@@ -95,7 +95,7 @@ function ResetPasswordForm() {
           <Button
             variant="primary"
             className={styles.authSubmitBtn}
-            onClick={() => router.push('/login')}
+            href="/login"
           >
             Zur Anmeldung
           </Button>

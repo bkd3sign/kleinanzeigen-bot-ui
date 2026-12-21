@@ -95,7 +95,7 @@ export async function PUT(request: NextRequest) {
     if (mode === 'auto' || mode === 'review' || mode === 'out_of_office') {
       // Newly switching into out-of-office starts a fresh period — returning buyers get the note again
       if (mode === 'out_of_office' && existing.mode !== 'out_of_office') {
-        markOooActivated(user.workspace);
+        await markOooActivated(user.workspace);
       }
       startResponder(user.workspace, mode as 'auto' | 'review' | 'out_of_office');
     } else {

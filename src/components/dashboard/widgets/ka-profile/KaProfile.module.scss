@@ -1,10 +1,5 @@
 @use '../../../../styles/mixins' as *;
 
-.placeholder {
-  color: var(--text-secondary);
-  font-size: var(--font-size-sm-minus);
-}
-
 .body {
   display: flex;
   flex-direction: column;
@@ -29,7 +24,7 @@
 
 .starsTrack,
 .starsFill {
-  letter-spacing: 2px;
+  letter-spacing: var(--space-0-5);
   white-space: nowrap;
 }
 
@@ -60,17 +55,14 @@
 }
 
 .ratingValue {
-  font-size: var(--font-size-display);
-  font-weight: var(--font-extrabold);
+  @include text-role(display, primary, extrabold);
   letter-spacing: var(--tracking-display);
   line-height: var(--leading-tight);
-  color: var(--text-primary);
   font-variant-numeric: tabular-nums;
 }
 
 .ratingCount {
-  color: var(--text-secondary);
-  font-size: var(--font-size-xs);
+  @include text-caption(secondary);
   font-weight: var(--font-medium);
 }
 
@@ -80,7 +72,7 @@
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: var(--space-3);
   padding-top: var(--space-3);
-  border-top: 1px solid var(--border-color);
+  border-top: var(--border-width) solid var(--border-color);
 
   @include cell-narrow(550px) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -91,41 +83,47 @@
   display: flex;
   flex-direction: column;
   min-width: 0;
+  container-type: inline-size;
   padding: var(--space-3);
-  background: var(--bg-field);
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-2xl);
+  @include box-surface(var(--radius-2xl), var(--bg-field));
 }
 
 .tileValue {
-  font-size: var(--font-size-2xl);
-  font-weight: var(--font-bold);
-  color: var(--text-primary);
+  @include text-role(2xl, primary, bold);
   line-height: var(--leading-tight);
   font-variant-numeric: tabular-nums;
 }
 
 .tileLabel {
+  @include text-caption(secondary, semibold);
   margin-top: auto;
   padding-top: var(--space-2);
-  font-size: var(--font-size-xs-plus);
-  font-weight: var(--font-semibold);
   letter-spacing: var(--tracking-tight);
   text-transform: uppercase;
-  color: var(--text-secondary);
+  min-width: 0;
+  /* Last resort when even the smallest step does not fit: break the word instead of overflowing */
+  overflow-wrap: anywhere;
+
+  /* Narrow tile (its own width, not the cell's): step the label down so the whole word fits */
+  @container (max-width: 64px) {
+    font-size: var(--font-size-2xs);
+  }
+
+  @container (max-width: 52px) {
+    font-size: var(--font-size-2xs);
+    letter-spacing: var(--tracking-body);
+  }
 }
 
 /* The badge levels as quiet star rows: only the reached level, the API names no maximum */
 .badges {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1-5);
+  gap: var(--space-2);
 }
 
 .badgeHead {
-  font-size: var(--font-size-2xs);
-  font-weight: var(--font-medium);
-  color: var(--text-muted);
+  @include text-micro(muted, medium);
   text-transform: uppercase;
   letter-spacing: var(--tracking-wide);
 }
@@ -134,13 +132,13 @@
   display: flex;
   flex-wrap: wrap;
   column-gap: var(--space-4);
-  row-gap: var(--space-1-5);
+  row-gap: var(--space-2);
 }
 
 
 .badgeStars {
   color: var(--yellow);
-  font-size: var(--font-size-sm-minus);
-  letter-spacing: 1px;
+  font-size: var(--font-size-sm);
+  letter-spacing: var(--tracking-wide);
   line-height: var(--leading-none);
 }

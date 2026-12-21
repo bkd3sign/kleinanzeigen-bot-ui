@@ -35,7 +35,7 @@ describe('log sweep with a real ad file (nothing mocked below the check)', () =>
     fs.writeFileSync(adFile, 'title: Sofa\ncontact:\n  name: Anna Muster\n  street: Musterstrasse 5\n  phone: "+49 170 1234567"\n');
     fs.chmodSync(adFile, 0o000);
 
-    (await import('../store')).upsertSubscription(dir, rec('https://fcm.googleapis.com/a'));
+    await (await import('../store')).upsertSubscription(dir, rec('https://fcm.googleapis.com/a'));
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(NOW);

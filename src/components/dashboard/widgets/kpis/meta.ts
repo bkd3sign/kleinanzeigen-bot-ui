@@ -15,6 +15,6 @@ export const looks: readonly WidgetMeta[] = [
       m: 'Die vier Kacheln als 2 × 2 mit Verlauf.',
       l: 'Die vier Kacheln nebeneinander mit Hinweis, Trend und Verlauf über die ganze Breite.',
     },
-    needs: ['ads', 'stats', 'jobs'],
+    data: ['ads', 'ad-stats/current', 'ad-stats/totals', 'jobs/summary', 'live:jobs'],
   }),
 ];

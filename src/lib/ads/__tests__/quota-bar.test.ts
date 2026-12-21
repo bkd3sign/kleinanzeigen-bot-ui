@@ -2,47 +2,32 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'fs';
 import type { Catalog } from '@/types/catalog';
 import { buildQuotaView } from '../quota-view';
-import { hideBar, isBarHidden, quotaBarCopy, quotaFormHint, readBarHiddenUntil, QUOTA_BAR_STORAGE_KEY, QUOTA_BAR_STOP_STORAGE_KEY } from '../quota-bar';
+import { barHiddenUntil, barSettingKey, hiddenUntilFrom, isBarHidden, quotaBarCopy, quotaFormHint } from '../quota-bar';
 import type { PublishQueueState } from '@/types/publish-queue';
 
 const catalog = JSON.parse(readFileSync('public/data/category_attributes.json', 'utf8')) as Catalog;
-const memory = (initial: Record<string, string> = {}) => {
-  const data = { ...initial };
-  return { data, getItem: (k: string) => data[k] ?? null, setItem: (k: string, v: string) => { data[k] = v; } };
-};
 const NOW = Date.parse('2026-11-26T10:00:00.000Z');
 const DAY = 24 * 60 * 60_000;
 
 describe('quota status bar „Ausblenden“', () => {
-  it('hides for exactly 24 hours and stores the moment it comes back', () => {
-    const store = memory();
-    const until = hideBar(store, NOW);
+  it('hides for exactly 24 hours', () => {
+    const until = hiddenUntilFrom(NOW);
     expect(until).toBe(NOW + DAY);
-    expect(store.data[QUOTA_BAR_STORAGE_KEY]).toBe(String(NOW + DAY));
-    expect(isBarHidden(readBarHiddenUntil(store), NOW + DAY - 1)).toBe(true);
-    expect(isBarHidden(readBarHiddenUntil(store), NOW + DAY)).toBe(false);
+    expect(isBarHidden(barHiddenUntil(until), NOW + DAY - 1)).toBe(true);
+    expect(isBarHidden(barHiddenUntil(until), NOW + DAY)).toBe(false);
   });
 
   it('keeps the warning and the stop apart', () => {
-    const store = memory();
-    hideBar(store, NOW, 'warn');
-    expect(readBarHiddenUntil(store, 'stop')).toBe(0);
-    hideBar(store, NOW, 'stop');
-    expect(store.data[QUOTA_BAR_STOP_STORAGE_KEY]).toBe(String(NOW + DAY));
-    expect(readBarHiddenUntil(store, 'stop')).toBe(NOW + DAY);
+    expect(barSettingKey('warn')).toBe('quotaBar.hiddenUntil');
+    expect(barSettingKey('stop')).toBe('quotaBar.stopHiddenUntil');
   });
 
-  it('is not hidden without a stored value, with garbage or without storage', () => {
-    expect(readBarHiddenUntil(memory())).toBe(0);
-    expect(readBarHiddenUntil(memory({ [QUOTA_BAR_STORAGE_KEY]: 'soon' }))).toBe(0);
-    expect(readBarHiddenUntil(null)).toBe(0);
+  it('is not hidden without a stored value or with garbage', () => {
+    expect(barHiddenUntil(null)).toBe(0);
+    expect(barHiddenUntil(undefined)).toBe(0);
+    expect(barHiddenUntil('soon')).toBe(0);
+    expect(barHiddenUntil(Number.NaN)).toBe(0);
     expect(isBarHidden(0, NOW)).toBe(false);
-  });
-
-  it('survives a storage that throws', () => {
-    const broken = { getItem: () => { throw new Error('denied'); }, setItem: () => { throw new Error('full'); } };
-    expect(readBarHiddenUntil(broken)).toBe(0);
-    expect(hideBar(broken, NOW)).toBe(NOW + DAY);
   });
 });
 

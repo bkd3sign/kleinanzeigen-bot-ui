@@ -15,7 +15,7 @@ const PRICE_PROJECTION = firstLook({
     m: 'Diagramm mit Wahl des Zeitraums.',
     l: 'Breites Diagramm, daneben die nächsten Preissenkungen.',
   },
-  needs: ['ads', 'stats'],
+  data: ['ads', 'ad-stats/current'],
 });
 
 /** The looks of this family in board order, its first look first. */

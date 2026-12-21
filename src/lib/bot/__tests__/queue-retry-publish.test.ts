@@ -15,11 +15,11 @@ const h = vi.hoisted(() => ({
 
 vi.mock('@/lib/bot/jobs', () => ({ jobs: h.jobs, cancelJob: vi.fn() }));
 vi.mock('@/lib/bot/runner', () => ({ runBotCommand: h.runBotCommand, hasBrowserConnectionError: (output: string) => output.includes('Failed to connect') }));
-vi.mock('@/lib/bot/hooks', () => ({ onJobStarting: vi.fn(), onJobCompleted: vi.fn() }));
+vi.mock('@/lib/bot/hooks', () => ({ onJobStarting: vi.fn(), runCompletionHooks: vi.fn() }));
 vi.mock('@/lib/bot/legacy/inactive-ids', () => ({ activateForLegacyBot: vi.fn(), restoreLegacyFlips: vi.fn() }));
 vi.mock('@/lib/messaging/gateway', () => ({ stopForBot: vi.fn() }));
 vi.mock('@/lib/messaging/release-browser', () => ({ releaseBrowserAndRetrySync: vi.fn() }));
-vi.mock('@/lib/bot/browser-cleanup', () => ({ ensureProfileFreeForLaunch: vi.fn(), getProfileHolderPids: () => [] }));
+vi.mock('@/lib/bot/browser-cleanup', () => ({ ensureProfileFreeForLaunch: vi.fn(async () => ({ free: true, holders: [] })) }));
 vi.mock('@/lib/yaml/config', () => ({ readMergedConfig: () => ({}) }));
 vi.mock('@/lib/bot/browser-mode', () => ({
   resolveBrowserMode: () => 'auto', visibleRunTarget: () => 'display', shouldRetryVisible: () => false, canRunVisible: () => true, BROWSER_COMMANDS: new Set(['publish']),
@@ -67,27 +67,27 @@ describe.each([
   ['the visible-browser retry', (job: Job) => queue.scheduleVisibleRetry(job, job.command, ws)],
   ['the delayed profile retry', (job: Job) => queue.scheduleProfileRetry(job, job.command, ws)],
 ])('%s of a publish batch', (_name, retry) => {
-  it('re-runs only the ads the failed attempt did not publish', () => {
+  it('re-runs only the ads the failed attempt did not publish', async () => {
     const done = writeAd('done', { id: 1, updated_on: '2026-12-13T10:20:00.000Z' });
     const open = writeAd('open', { id: 2, updated_on: '2020-01-01T00:00:00.000Z' });
     const job = failedJob([done, open]);
-    expect(retry(job)).toBe(true);
+    expect(await retry(job)).toBe(true);
     expect(job.files).toEqual([open]);
     expect(job.status).toBe('queued');
     expect(job.output).toContain('bereits veröffentlicht');
   });
 
-  it('does not re-run when every ad was published, and says so in the log', () => {
+  it('does not re-run when every ad was published, and says so in the log', async () => {
     const job = failedJob([writeAd('done', { id: 1, updated_on: '2026-12-13T10:20:00.000Z' })]);
-    expect(retry(job)).toBe(false);
+    expect(await retry(job)).toBe(false);
     expect(job.status).toBe('completed');
     expect(job.output).toContain('[Limit] alle Anzeigen bereits veröffentlicht – kein erneuter Lauf');
   });
 
-  it('keeps every file of an attempt that published nothing', () => {
+  it('keeps every file of an attempt that published nothing', async () => {
     const files = [writeAd('a', { updated_on: '2020-01-01T00:00:00.000Z' }), writeAd('b', { id: 5, updated_on: '2020-01-01T00:00:00.000Z' })];
     const job = failedJob([...files]);
-    expect(retry(job)).toBe(true);
+    expect(await retry(job)).toBe(true);
     expect(job.files).toEqual(files);
   });
 });

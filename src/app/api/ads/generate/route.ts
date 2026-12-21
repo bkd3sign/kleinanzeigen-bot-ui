@@ -227,7 +227,7 @@ export async function POST(request: NextRequest) {
     // hallucinated shipping_costs from the AI response reach the form.
     delete adData.shipping_costs;
 
-    trackAdGeneration(user.workspace, images.length);
+    await trackAdGeneration(user.workspace, images.length);
 
     return NextResponse.json({
       ad: adData,

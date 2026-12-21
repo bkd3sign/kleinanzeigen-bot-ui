@@ -48,7 +48,7 @@ const post = (body?: unknown) => POST(new NextRequest('http://localhost/api/publ
 const startedWorkspaces = (): string[] => h.startJob.mock.calls.map((c) => c[1] as string);
 const waiting = (dir: string, name: string, inGeneralQuota = false) => writeQueue(dir, { entries: [queueEntry(writeAd(dir, name), inGeneralQuota)], reserved: [] });
 
-beforeEach(() => {
+beforeEach(async () => {
   vi.useFakeTimers();
   vi.setSystemTime(NOW);
   ws = fs.mkdtempSync(path.join(os.tmpdir(), 'pq-resume-'));
@@ -63,7 +63,7 @@ beforeEach(() => {
   }));
   setLimit(ws, null, 'account');
 });
-afterEach(() => {
+afterEach(async () => {
   clearTimeout((globalThis as { __publishThrottle?: { timer?: NodeJS.Timeout } }).__publishThrottle?.timer);
   vi.useRealTimers();
   delete process.env.BOT_DIR;
@@ -79,7 +79,7 @@ describe('POST /api/publish-queue/resume', () => {
 
   it('lifts the stop and starts what the limits allow', async () => {
     const file = writeAd(ws, 'a');
-    writeQueue(ws, { entries: [queueEntry(file)], reserved: [], stop: stopOf('captcha'), failures: 2 });
+    await writeQueue(ws, { entries: [queueEntry(file)], reserved: [], stop: stopOf('captcha'), failures: 2 });
     const body = await (await post()).json();
     expect(body).toMatchObject({ ok: true, started: 1 });
     expect((h.startJob.mock.calls[0][5] as { files: string[] }).files).toEqual([file]);
@@ -89,8 +89,8 @@ describe('POST /api/publish-queue/resume', () => {
 
   it('lifts the stop but still honours the time window', async () => {
     setLimit(ws, 5, 'account');
-    recordPublished({ at: '2026-12-13T11:00:00.000Z', workspace: ws, count: 5 });
-    writeQueue(ws, { entries: [queueEntry(writeAd(ws, 'a'))], reserved: [], stop: stopOf('cancelled') });
+    await recordPublished({ at: '2026-12-13T11:00:00.000Z', workspace: ws, count: 5 });
+    await writeQueue(ws, { entries: [queueEntry(writeAd(ws, 'a'))], reserved: [], stop: stopOf('cancelled') });
     const body = await (await post()).json();
     expect(body).toEqual({ ok: true, started: 0, next_start_at: '2026-12-13T14:00:00.000Z' });
     expect(readQueue(ws).stop).toBeUndefined();
@@ -99,15 +99,15 @@ describe('POST /api/publish-queue/resume', () => {
 
   it('never lifts a quota stop', async () => {
     h.free = 0;
-    writeQueue(ws, { entries: [queueEntry(writeAd(ws, 'a'), true)], reserved: [], stop: { ...stopOf('quota'), used: 10, limit: 10 } });
+    await writeQueue(ws, { entries: [queueEntry(writeAd(ws, 'a'), true)], reserved: [], stop: { ...stopOf('quota'), used: 10, limit: 10 } });
     expect((await (await post()).json()).started).toBe(0);
     expect(readQueue(ws).stop?.reason).toBe('quota');
     expect(h.startJob).not.toHaveBeenCalled();
   });
 
   it('does not end the failure pause of another account', async () => {
-    waiting(ws, 'a');
-    waiting(other, 'b');
+    await waiting(ws, 'a');
+    await waiting(other, 'b');
     const state = { handled: new Set(), hold: new Map([[other, NOW.getTime() + 5 * 60_000]]), mfaTimers: new Map(), resumeNotes: new Map() };
     (globalThis as { __publishThrottle?: unknown }).__publishThrottle = state;
     await post();
@@ -117,7 +117,7 @@ describe('POST /api/publish-queue/resume', () => {
   });
 
   it('ends the failure pause of the resumed account itself', async () => {
-    waiting(ws, 'a');
+    await waiting(ws, 'a');
     const state = { handled: new Set(), hold: new Map([[ws, NOW.getTime() + 5 * 60_000]]), mfaTimers: new Map(), resumeNotes: new Map() };
     (globalThis as { __publishThrottle?: unknown }).__publishThrottle = state;
     await post();
@@ -126,8 +126,8 @@ describe('POST /api/publish-queue/resume', () => {
 
   it('in shared scope starts only this account when another account\'s captcha stamped it, and leaves that stop', async () => {
     setLimit(ws, null, 'shared');
-    writeQueue(ws, { entries: [queueEntry(writeAd(ws, 'a'))], reserved: [], captchaHold: { since: '2026-12-13T10:00:00.000Z', source: other } });
-    writeQueue(other, { entries: [queueEntry(writeAd(other, 'b'))], reserved: [], stop: stopOf('captcha') });
+    await writeQueue(ws, { entries: [queueEntry(writeAd(ws, 'a'))], reserved: [], captchaHold: { since: '2026-12-13T10:00:00.000Z', source: other } });
+    await writeQueue(other, { entries: [queueEntry(writeAd(other, 'b'))], reserved: [], stop: stopOf('captcha') });
     await post();
     expect(readQueue(other).stop?.reason).toBe('captcha');
     expect(readQueue(ws).captchaHold).toBeUndefined();
@@ -135,8 +135,8 @@ describe('POST /api/publish-queue/resume', () => {
   });
 
   it('in account scope leaves the captcha stop of another account', async () => {
-    waiting(ws, 'a');
-    writeQueue(other, { entries: [queueEntry(writeAd(other, 'b'))], reserved: [], stop: stopOf('captcha') });
+    await waiting(ws, 'a');
+    await writeQueue(other, { entries: [queueEntry(writeAd(other, 'b'))], reserved: [], stop: stopOf('captcha') });
     await post();
     expect(readQueue(other).stop?.reason).toBe('captcha');
   });
@@ -157,7 +157,7 @@ describe('POST /api/publish-queue/resume', () => {
 
     it('lets an admin resume the account of a user, by user id', async () => {
       h.user.value = { id: 'admin', role: 'admin', workspace: ws };
-      writeQueue(other, { entries: [queueEntry(writeAd(other, 'b'))], reserved: [], stop: stopOf('failed') });
+      await writeQueue(other, { entries: [queueEntry(writeAd(other, 'b'))], reserved: [], stop: stopOf('failed') });
       expect((await post({ workspace: 'u2' })).status).toBe(200);
       expect(readQueue(other).stop).toBeUndefined();
       expect(startedWorkspaces()).toEqual([other]);

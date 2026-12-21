@@ -1,4 +1,5 @@
-import { forwardRef, type ButtonHTMLAttributes, type ReactNode } from 'react';
+import { forwardRef, type ButtonHTMLAttributes, type MouseEvent, type ReactNode } from 'react';
+import { SampleLink } from '../SamplePreview/SampleLink';
 import styles from './Button.module.scss';
 
 /** `bare` draws nothing: the caller's class styles the whole control (rows, cards, tabs). */
@@ -14,6 +15,10 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   loading?: boolean;
   /** Shows an attention dot after the label (not on `primary`, same colour); say what it means in `aria-label`/`title` */
   marker?: boolean;
+  /** Renders a real link (`<a>`) with the same look: middle click and „in neuem Tab öffnen“ work. In-app route unless `external`. */
+  href?: string;
+  /** With `href`: another site, opened in a new tab (`rel="noopener noreferrer"`). */
+  external?: boolean;
   children?: ReactNode;
 }
 
@@ -53,6 +58,8 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
       className,
       children,
       type = 'button',
+      href,
+      external = false,
       ...rest
     },
     ref,
@@ -63,10 +70,39 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
       .filter(Boolean)
       .join(' ');
 
+    if (href !== undefined) {
+      const off = disabled || loading;
+      // Anchors take the button's mouse handler; a busy link keeps focus but ignores the click
+      const onClick = rest.onClick as unknown as ((e: MouseEvent<HTMLAnchorElement>) => void) | undefined;
+      const anchorProps = {
+        className: classes,
+        'data-ui': variant === 'bare' ? undefined : 'button',
+        'aria-disabled': off || undefined,
+        tabIndex: off ? -1 : undefined,
+        title: rest.title,
+        'aria-label': rest['aria-label'],
+        onClick: (e: MouseEvent<HTMLAnchorElement>) => {
+          if (off) { e.preventDefault(); return; }
+          onClick?.(e);
+        },
+      };
+      const content = (
+        <>
+          {loading && <span className={styles.spinner} aria-hidden="true" />}
+          {children}
+          {marker && <span className={styles.marker} data-button-marker="" aria-hidden="true" />}
+        </>
+      );
+      return external
+        ? <a href={href} target="_blank" rel="noopener noreferrer" {...anchorProps}>{content}</a>
+        : <SampleLink href={href} {...anchorProps}>{content}</SampleLink>;
+    }
+
     return (
       <button
         ref={ref}
         type={type}
+        data-ui={variant === 'bare' ? undefined : 'button'}
         className={classes}
         disabled={disabled || loading}
         {...rest}

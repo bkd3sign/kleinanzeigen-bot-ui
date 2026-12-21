@@ -1,20 +1,19 @@
+@use '../../../../styles/mixins' as *;
+
 // Dashboard quota card.
 
 .value {
-  font-size: var(--font-size-2xl);
-  font-weight: var(--font-extrabold);
+  @include text-role(2xl, primary, extrabold);
   line-height: var(--leading-tight);
   letter-spacing: var(--tracking-display);
-  color: var(--text-primary);
 }
 
 // The line under the bar: stage text left, the price at the limit right.
 .sub {
+  @include text-micro(muted);
   display: flex;
   justify-content: space-between;
   gap: var(--space-2);
-  font-size: var(--font-size-2xs);
-  color: var(--text-muted);
 
   @media (max-width: 767px) {
     flex-wrap: wrap;
@@ -47,13 +46,11 @@
 }
 
 .rowText {
-  font-size: var(--font-size-xs);
-  color: var(--text-primary);
+  @include text-caption(primary);
 }
 
 .note {
-  font-size: var(--font-size-2xs);
-  color: var(--text-muted);
+  @include text-micro(muted);
 }
 
 // Gauge look: the ring (or the plain count) with its line below, centred; at m the legend and the other buckets sit beside it.
@@ -63,14 +60,13 @@
 }
 
 .gaugeLine {
+  @include text-micro(muted);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: center;
   gap: var(--space-1);
   margin-top: var(--space-2);
-  font-size: var(--font-size-2xs);
-  color: var(--text-muted);
 }
 
 .gaugeLayout {
@@ -110,17 +106,15 @@
 
 // The "of approx. N" suffix gets its own gap: the small font's space alone glues it to the number.
 .of {
-  margin-left: var(--space-1-5);
-  font-size: var(--font-size-xs);
+  margin-left: var(--space-2);
+  @include text-caption(muted);
   font-weight: var(--font-normal);
-  color: var(--text-muted);
   letter-spacing: normal;
 }
 
 .label {
-  font-size: var(--font-size-xs);
+  @include text-caption(secondary);
   font-weight: var(--font-semibold);
-  color: var(--text-secondary);
   text-align: right;
 }
 
@@ -132,7 +126,7 @@
   gap: var(--space-2);
   margin: var(--space-3) 0 0;
   padding: var(--space-3) 0 0;
-  border-top: 1px solid var(--border-color);
+  border-top: var(--border-width) solid var(--border-color);
 }
 
 .other {

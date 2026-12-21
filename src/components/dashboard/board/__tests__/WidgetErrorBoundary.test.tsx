@@ -35,9 +35,9 @@ afterEach(async () => {
 describe('WidgetErrorBoundary', () => {
   it('shows the title card after a failure and stays there while the reset key is unchanged', async () => {
     await render(true, 'm');
-    expect(host.textContent).toContain('Karte konnte nicht geladen werden');
+    expect(host.textContent).toContain('Karte konnte nicht angezeigt werden');
     await render(false, 'm');
-    expect(host.textContent).toContain('Karte konnte nicht geladen werden');
+    expect(host.textContent).toContain('Karte konnte nicht angezeigt werden');
   });
 
   it('renders the children again when the reset key changes', async () => {

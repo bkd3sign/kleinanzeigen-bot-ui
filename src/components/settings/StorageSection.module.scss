@@ -1,0 +1,24 @@
+/* The user name is capped. */
+.name {
+  max-width: var(--size-160);
+}
+
+/* Desktop spreads the columns over the full width; phones keep automatic widths and scroll sideways. */
+.table {
+  @media (min-width: 768px) {
+    table-layout: fixed;
+  }
+}
+
+.colName {
+  width: 30%;
+}
+
+/* Size and oldest entry share the remaining width equally; on the header cells too, since phones hide the colgroup. */
+.colSize {
+  width: 30%;
+}
+
+.colActions {
+  width: var(--table-actions-width);
+}

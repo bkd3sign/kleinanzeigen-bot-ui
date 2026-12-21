@@ -14,7 +14,7 @@ export interface SyncAttempt {
   backoffUntil: number;
 }
 
-type Mirror = (workspace: string, ads: KaManageAd[]) => void;
+type Mirror = (workspace: string, ads: KaManageAd[]) => void | Promise<void>;
 
 const running = new Map<string, Promise<KaAdsResult>>();
 // A fresh run queued behind the running one; further fresh callers share it.
@@ -59,7 +59,7 @@ async function run(workspace: string, mirror: Mirror, browserPort?: number): Pro
   try {
     const result = await fetchAdStats(workspace, { browserPort });
     if (result.status === 'ok') {
-      mirror(workspace, result.ads);
+      await mirror(workspace, result.ads);
       // Price recommendations follow in the background; a busy browser or an unreachable Kleinanzeigen just waits for the next sync.
       schedulePriceSuggestions(workspace);
     }

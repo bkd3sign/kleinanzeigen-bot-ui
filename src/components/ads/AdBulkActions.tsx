@@ -299,7 +299,7 @@ export function AdBulkActions({ selectedFiles, ads, order, onClear, allSelected,
             <UiIcon name={allSelected ? 'squareMinus' : 'checkSquare'} className={styles.labelIcon} />
           </Button>
           <Button variant="darkSecondary" size="iconSm" onClick={onClear} aria-label="Auswahl aufheben" title="Auswahl aufheben">
-            <UiIcon name="close" size={14} />
+            <UiIcon name="close" size="xs" />
           </Button>
         </div>
       </div>

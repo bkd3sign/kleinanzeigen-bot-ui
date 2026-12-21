@@ -1,11 +1,13 @@
 'use client';
 
-import { ChartLegend, FieldHint, Panel, ProgressBar } from '@/components/ui';
+import { ChartLegend, Panel, ProgressBar } from '@/components/ui';
 import {
   bucketFigureText, bucketRowText, formatStand, GENERAL_QUOTA, InfoTip, partsText, QuotaMeter, quotaTone, useNow, useQuota,
   type QuotaBucketView, type WidgetSize,
 } from '../sdk';
 import { QuotaGauge, gaugeTone, type GaugePart } from './QuotaGauge';
+import { useSampleOf } from '../sample/ads';
+import { SAMPLE } from './sample';
 import styles from './QuotaCard.module.scss';
 
 const CAVEAT = 'Waren und Fahrzeugzubehör zählen bei Kleinanzeigen gemeinsam; Services und Jobs vermutlich auch, das ist nicht bestätigt.';
@@ -35,16 +37,10 @@ function stageLine(main: QuotaBucketView): { text: string; tone: 'warm' | 'hot' 
 export function QuotaCard({ size: requested, look = 'rows' }: { size: WidgetSize; look?: QuotaCardLook }) {
   // The card has no l layout: a wide cell renders the m layout
   const size = requested === 's' ? 's' : 'm';
-  const { view, loading } = useQuota();
+  const { view: storedView, loading, queryLoading, queryError } = useQuota();
   const now = useNow();
-
-  if (!view) {
-    return (
-      <Panel title="Kontingent">
-        {!loading && <FieldHint>Noch kein Kontingent – es erscheint mit dem ersten Abgleich mit Kleinanzeigen.</FieldHint>}
-      </Panel>
-    );
-  }
+  const { data: sample, panel } = useSampleOf(SAMPLE, storedView, [{ isLoading: loading || queryLoading, isError: queryError }]);
+  const view = sample ?? storedView!;
   const main = view.buckets.find((b) => b.bucket === GENERAL_QUOTA) ?? null;
   const rows = view.buckets.filter((b) => b !== main);
   const parts = partsText(main?.parts);
@@ -80,7 +76,12 @@ export function QuotaCard({ size: requested, look = 'rows' }: { size: WidgetSize
     look === 'gauge' && size === 's' ? parts : null,
     ...(size === 's' && main ? otherTexts : []),
   ].filter(Boolean).join('\n');
-  const panelProps = { title: 'Kontingent', aside: <InfoTip text={tipText} label="Hinweis zum Kontingent" /> };
+  const panelProps = {
+    title: 'Kontingent',
+    desc: 'Kostenlose neue Anzeigen in 30 Tagen',
+    aside: panel ? undefined : <InfoTip text={tipText} label="Hinweis zum Kontingent" />,
+    sample: panel,
+  };
 
   if (look === 'gauge') {
     let gaugeBlock = null;

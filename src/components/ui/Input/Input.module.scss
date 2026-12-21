@@ -22,44 +22,17 @@
 
 .formInput {
   width: 100%;
+  min-width: 0;
+  /* iOS sizes native date/time inputs by their own metrics unless appearance is reset */
+  appearance: none;
   height: var(--control-height);
-  padding: var(--space-1) var(--space-3-5);
-  background-color: var(--bg-field);
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-xl);
-  color: var(--text-primary);
-  font-size: var(--control-font-size);
+  padding: var(--space-1) var(--space-3);
   line-height: var(--leading-input);
-  font-family: inherit;
-  box-shadow: none;
-  transition: all var(--transition-fast);
   @include truncate;
+  @include field-control;
 
-  /* No sticky hover tint after a tap on touch screens */
-  @media (hover: hover) {
-    &:hover {
-      border-color: var(--border-color-hover);
-    }
-  }
-
-  @include field-focus;
-
-  &::placeholder {
-    color: var(--text-muted);
-  }
-
-  /* Same fill as an enabled field, dimmed: --bg-tertiary was lighter than the fields in dark mode */
-  &:disabled {
-    background-color: var(--bg-field);
-    color: var(--text-muted);
-    cursor: not-allowed;
-    opacity: var(--opacity-medium);
-
-    @media (hover: hover) {
-      &:hover {
-        border-color: var(--border-color);
-      }
-    }
+  &::-webkit-date-and-time-value {
+    text-align: left;
   }
 
   /* Phones: one spacing step less */
@@ -69,10 +42,10 @@
 }
 
 .formInputCompact {
-  height: var(--space-9);
-  padding: 0 var(--space-2-5);
+  height: var(--space-8);
+  padding: 0 var(--space-2);
   border-radius: var(--radius-lg-plus);
-  font-size: var(--font-size-sm-minus);
+  font-size: var(--font-size-sm);
 
   @media (pointer: coarse) {
     height: var(--control-height);
@@ -82,8 +55,7 @@
 
 .formInputError,
 .formInputError:focus {
-  border-color: var(--red);
-  box-shadow: var(--ring-error);
+  @include field-invalid;
 }
 
 .inputWrap {
@@ -104,8 +76,7 @@
   top: 50%;
   right: var(--space-3);
   transform: translateY(-50%);
-  font-size: var(--font-size-sm);
-  color: var(--text-muted);
+  @include text-note(muted);
   pointer-events: none;
 }
 
@@ -145,16 +116,13 @@
 }
 
 .formError {
-  font-size: var(--font-size-xs);
-  color: var(--text-danger);
-  animation: errorSlideIn var(--duration-medium) var(--ease-out) both;
+  @include field-error;
 }
 
 .formHint {
-  @include text-desc;
+  @include text-hint;
 }
 
 .formWarning {
-  font-size: var(--font-size-xs);
-  color: var(--text-warning);
+  @include field-warning;
 }

@@ -1,70 +1,43 @@
-import fs from 'fs';
 import path from 'path';
-import { writePrivateFileSync } from '@/lib/security/private-file';
+import { dataset } from '@/lib/store/dataset';
 import { allWorkspaces } from './workspaces';
 import type { BadgeSources, PushSubscriptionRecord, PushType, QuietHours, QuotaWarn } from './types';
 
-// Every mutating function here is fully synchronous (read → change → write, no await in between):
-// two concurrent requests in the single Node process cannot overwrite each other.
+// Subscriptions live in the dataset `push-subscriptions`. Every change is an update under the file lock
+// (read fresh, change, write), so two overlapping requests never overwrite each other.
 
-const SUBSCRIPTIONS_FILE = '.push-subscriptions.json';
+const subscriptions = (ws: string) => dataset<PushSubscriptionRecord[]>('push-subscriptions', ws);
 
-/**
- * Write a private (0600) file via tmp + rename: a crash mid-write leaves the old file intact
- * instead of half a JSON. The tmp name is fixed, so a leftover is overwritten by the next write.
- */
-export function atomicWritePrivate(filePath: string, data: string): void {
-  const tmp = `${filePath}.tmp`;
-  try {
-    writePrivateFileSync(tmp, data);
-    fs.renameSync(tmp, filePath);
-  } catch (err) {
-    try {
-      fs.rmSync(tmp, { force: true });
-    } catch {
-      // best effort
-    }
-    throw err;
-  }
-}
-
-function fileOf(ws: string): string {
-  return path.join(ws, SUBSCRIPTIONS_FILE);
-}
-
+/** The workspace's subscriptions as a copy (callers may change the records). */
 export function readSubscriptions(ws: string): PushSubscriptionRecord[] {
-  try {
-    const parsed: unknown = JSON.parse(fs.readFileSync(fileOf(ws), 'utf-8'));
-    return Array.isArray(parsed) ? (parsed as PushSubscriptionRecord[]) : [];
-  } catch {
-    return [];
-  }
+  return structuredClone(subscriptions(ws).read() ?? []);
 }
 
-function writeSubscriptions(ws: string, records: PushSubscriptionRecord[]): void {
-  atomicWritePrivate(fileOf(ws), JSON.stringify(records, null, 2));
+export async function upsertSubscription(ws: string, rec: PushSubscriptionRecord): Promise<void> {
+  await subscriptions(ws).update((cur) => [...(cur ?? []).filter((r) => r.endpoint !== rec.endpoint), rec]);
 }
 
-export function upsertSubscription(ws: string, rec: PushSubscriptionRecord): void {
-  const records = readSubscriptions(ws).filter((r) => r.endpoint !== rec.endpoint);
-  records.push(rec);
-  writeSubscriptions(ws, records);
-}
-
-export function removeSubscription(ws: string, endpoint: string): boolean {
-  const records = readSubscriptions(ws);
-  const kept = records.filter((r) => r.endpoint !== endpoint);
-  if (kept.length === records.length) return false;
-  writeSubscriptions(ws, kept);
-  return true;
+export async function removeSubscription(ws: string, endpoint: string): Promise<boolean> {
+  if (!readSubscriptions(ws).some((r) => r.endpoint === endpoint)) return false;
+  let removed = false;
+  await subscriptions(ws).update((cur) => {
+    const all = cur ?? [];
+    const kept = all.filter((r) => r.endpoint !== endpoint);
+    removed = kept.length !== all.length;
+    return kept;
+  });
+  return removed;
 }
 
 /** Lost-phone protection: every device of the workspace stops getting notifications. */
-export function removeAllSubscriptions(ws: string): number {
-  const records = readSubscriptions(ws);
-  if (records.length === 0) return 0;
-  writeSubscriptions(ws, []);
-  return records.length;
+export async function removeAllSubscriptions(ws: string): Promise<number> {
+  if (readSubscriptions(ws).length === 0) return 0;
+  let count = 0;
+  await subscriptions(ws).update((cur) => {
+    count = cur?.length ?? 0;
+    return [];
+  });
+  return count;
 }
 
 export interface SubscriptionPatch {
@@ -74,26 +47,31 @@ export interface SubscriptionPatch {
   quota_warn?: QuotaWarn;
 }
 
-export function updateSubscription(ws: string, endpoint: string, patch: SubscriptionPatch): PushSubscriptionRecord | null {
-  const records = readSubscriptions(ws);
-  const rec = records.find((r) => r.endpoint === endpoint);
-  if (!rec) return null;
-  if (patch.prefs) rec.prefs = { ...rec.prefs, ...patch.prefs };
-  if (patch.quiet) rec.quiet = patch.quiet;
-  if (patch.badge) rec.badge = patch.badge;
-  if (patch.quota_warn !== undefined) rec.quota_warn = patch.quota_warn;
-  writeSubscriptions(ws, records);
-  return rec;
+export async function updateSubscription(ws: string, endpoint: string, patch: SubscriptionPatch): Promise<PushSubscriptionRecord | null> {
+  if (!readSubscriptions(ws).some((r) => r.endpoint === endpoint)) return null;
+  let updated: PushSubscriptionRecord | null = null;
+  await subscriptions(ws).update((cur) => {
+    const records = structuredClone(cur ?? []);
+    const rec = records.find((r) => r.endpoint === endpoint);
+    if (!rec) return records;
+    if (patch.prefs) rec.prefs = { ...rec.prefs, ...patch.prefs };
+    if (patch.quiet) rec.quiet = patch.quiet;
+    if (patch.badge) rec.badge = patch.badge;
+    if (patch.quota_warn !== undefined) rec.quota_warn = patch.quota_warn;
+    updated = rec;
+    return records;
+  });
+  return updated;
 }
 
-export function updatePrefs(ws: string, endpoint: string, prefs: Partial<Record<PushType, boolean>>): PushSubscriptionRecord | null {
+export function updatePrefs(ws: string, endpoint: string, prefs: Partial<Record<PushType, boolean>>): Promise<PushSubscriptionRecord | null> {
   return updateSubscription(ws, endpoint, { prefs });
 }
 
 /** A device belongs to one user at a time: subscribing under a new login drops it from every other workspace. */
-export function removeEndpointFromOtherWorkspaces(endpoint: string, keepWs: string): void {
+export async function removeEndpointFromOtherWorkspaces(endpoint: string, keepWs: string): Promise<void> {
   const keep = path.resolve(keepWs);
   for (const ws of allWorkspaces()) {
-    if (ws !== keep) removeSubscription(ws, endpoint);
+    if (ws !== keep) await removeSubscription(ws, endpoint);
   }
 }

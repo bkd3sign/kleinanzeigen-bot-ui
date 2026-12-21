@@ -1,7 +1,7 @@
 import { getExpiryDate, getNextRepubDate, statsFor } from '@/lib/ads/status';
 import { projectReposts } from '@/lib/ads/pricing';
 import type { AdListItem } from '@/types/ad';
-import type { StatsResponse } from '@/types/stats';
+import type { CurrentStats } from '@/types/stats';
 
 const DAY_MS = 86_400_000;
 const DAYS = 7;
@@ -41,7 +41,7 @@ function priceStepOn(ad: AdListItem, repostDate: Date): { from: number; to: numb
  * The next 7 days: reposts (late ones count for today), the price steps they carry, and platform end dates.
  * Inactive ads and ads without a repost interval have no reposts.
  */
-export function weekPlan(ads: readonly AdListItem[], statsData: StatsResponse | undefined, now: Date = new Date()): PlanDay[] {
+export function weekPlan(ads: readonly AdListItem[], statsData: CurrentStats | undefined, now: Date = new Date()): PlanDay[] {
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const days: PlanDay[] = Array.from({ length: DAYS }, (_, d) => ({ date: new Date(today.getFullYear(), today.getMonth(), today.getDate() + d), items: [] }));
   const windowEnd = today.getTime() + DAYS * DAY_MS;

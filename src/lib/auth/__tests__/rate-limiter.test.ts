@@ -95,4 +95,24 @@ describe('RateLimiter', () => {
     limiter.check('auto-199');
     expect(cleanupSpy).toHaveBeenCalledTimes(2);
   });
+
+  it('reset clears a key so legitimate successes do not fill the bucket', () => {
+    const limiter = new RateLimiter(3, 300);
+    // 10 verified logins in a row: each success resets the key
+    for (let i = 0; i < 10; i++) {
+      limiter.check('key1');
+      limiter.reset('key1');
+    }
+    expect(() => limiter.check('key1')).not.toThrow();
+  });
+
+  it('reset keeps other keys counted (failed attempts still block brute force)', () => {
+    const limiter = new RateLimiter(3, 300);
+    limiter.check('key-a');
+    limiter.check('key-a');
+    limiter.check('key-a');
+    limiter.reset('key-b');
+    // key-a stays blocked; the reset of another key does not clear it
+    expect(() => limiter.check('key-a')).toThrow(ApiError);
+  });
 });

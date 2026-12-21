@@ -15,6 +15,6 @@ export const looks: readonly WidgetMeta[] = [
       m: 'Alle Anzeigen mit Abstand in Prozent als Balken, die größten zuerst; in breiten Feldern zwei Spalten.',
       l: 'Alle Anzeigen in zwei Spalten, darunter dein Preis, der Vorschlag von Kleinanzeigen und die typische Spanne.',
     },
-    needs: ['ads', 'stats'],
+    data: ['ads', 'ad-stats/current', 'price-suggestions/latest'],
   }),
 ];

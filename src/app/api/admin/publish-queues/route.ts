@@ -101,18 +101,18 @@ export async function POST(request: NextRequest) {
     const admin = await getCurrentUser(request);
     requireAdmin(admin);
     const body = bodySchema.parse(await readJsonBody(request));
-    if (body.action === 'pause-all') return NextResponse.json({ ok: true, paused: pauseAllQueues() });
+    if (body.action === 'pause-all') return NextResponse.json({ ok: true, paused: await pauseAllQueues() });
     // The admin pause ends only here: a user's resume and a lifted captcha leave it alone.
     if (body.action === 'resume-all') {
-      resumeAdminPause();
-      liftAllCaptchaStops();
-      releaseNow('resume');
+      await resumeAdminPause();
+      await liftAllCaptchaStops();
+      await releaseNow('resume');
       return NextResponse.json({ ok: true });
     }
     const workspace = resolveWorkspace(admin, body.workspace);
-    resumeAccountAsAdmin(workspace);
-    resumeAdminPause(workspace);
-    releaseNow('resume', workspace);
+    await resumeAccountAsAdmin(workspace);
+    await resumeAdminPause(workspace);
+    await releaseNow('resume', workspace);
     return NextResponse.json({ ok: true });
   } catch (error) {
     return handleApiError(error);

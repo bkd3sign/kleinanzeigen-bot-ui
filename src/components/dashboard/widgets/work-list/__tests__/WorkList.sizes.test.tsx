@@ -3,7 +3,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import type { WidgetSize } from '@/lib/dashboard/widget-types';
 
-vi.mock('@/hooks/useAdStats', () => ({ useAdStats: () => ({ data: undefined }) }));
+vi.mock('@/hooks/useData', () => ({ useData: () => ({ data: undefined }) }));
 vi.mock('@/hooks/useMessages', () => ({ useResponderStatus: () => ({ data: undefined }) }));
 vi.mock('@/hooks/useSchedules', () => ({ useSchedules: () => ({ data: undefined }) }));
 vi.mock('next/link', () => ({ default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => <a href={href} {...rest}>{children}</a> }));

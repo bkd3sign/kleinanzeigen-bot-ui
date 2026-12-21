@@ -1,15 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { formatSignedPercent } from '@/lib/format-number';
 import type { AdListItem } from '@/types/ad';
-import type { PriceSuggestion, StatsResponse } from '@/types/stats';
-import { gapTone, isAboveSuggestion, oldestFetchedAt, priceGapPercent, priceGapRows } from '../price-gap';
+import type { PriceSuggestion } from '@/types/stats';
+import { gapTone, isAboveSuggestion, oldestFetchedAt, priceGapOf, priceGapPercent, priceGapRows } from '../price-gap';
 
 const suggestion = (recommended: number, fetched_at = '2026-12-10T10:00:00Z'): PriceSuggestion => ({ recommended, min: recommended - 10, max: recommended + 10, offers: 5, for_input: 'k', fetched_at });
 const ad = (id: number, price: number, title = `A${id}`) => ({ id, title, price, price_type: 'FIXED', file: `ad_${id}.yaml` }) as unknown as AdListItem;
-const stats = (entries: Record<string, PriceSuggestion | undefined>) => ({
-  last_updated: '2026-12-12T00:00:00Z',
-  ads: Object.fromEntries(Object.entries(entries).map(([id, s]) => [id, { views: 0, watchlist: 0, replies: 0, state: 'active', expires_at: null, activated_at: null, ...(s ? { price_suggestion: s } : {}) }])),
-}) as unknown as StatsResponse;
+/** The `price-suggestions/latest` answer: the stored recommendation by ad id. */
+const stored = (entries: Record<string, PriceSuggestion | undefined>): Record<string, PriceSuggestion> =>
+  Object.fromEntries(Object.entries(entries).flatMap(([id, s]) => (s ? [[id, s]] : [])));
 
 describe('priceGapPercent', () => {
   it('is the percent of the recommendation the price lies above (negative below)', () => {
@@ -38,20 +37,32 @@ describe('gapTone', () => {
   });
 });
 
+describe('priceGapOf', () => {
+  it('measures the price of one ad against its suggestion', () => {
+    const row = priceGapOf(ad(1, 118), suggestion(100))!;
+    expect([Math.round(row.gap), row.tone, row.price]).toEqual([18, 'red', 118]);
+  });
+  it('is null without a suggestion or a usable pair', () => {
+    expect(priceGapOf(ad(1, 118), undefined)).toBeNull();
+    expect(priceGapOf(ad(1, 0), suggestion(100))).toBeNull();
+    expect(priceGapOf(ad(1, 100), suggestion(0))).toBeNull();
+  });
+});
+
 describe('priceGapRows', () => {
   it('lists ads with a stored suggestion, furthest above first, with their tone', () => {
-    const rows = priceGapRows([ad(1, 100), ad(2, 130), ad(3, 90), ad(4, 50)], stats({ 1: suggestion(100), 2: suggestion(100), 3: suggestion(100) }));
+    const rows = priceGapRows([ad(1, 100), ad(2, 130), ad(3, 90), ad(4, 50)], stored({ 1: suggestion(100), 2: suggestion(100), 3: suggestion(100) }));
     expect(rows.map((r) => [r.ad.id, Math.round(r.gap), r.tone])).toEqual([[2, 30, 'red'], [1, 0, 'green'], [3, -10, 'green']]);
   });
-  it('is empty without stats or suggestions', () => {
-    expect(priceGapRows([ad(1, 100)])).toEqual([]);
-    expect(priceGapRows([ad(1, 100)], stats({ 1: undefined }))).toEqual([]);
+  it('is empty without suggestions', () => {
+    expect(priceGapRows([ad(1, 100)], undefined)).toEqual([]);
+    expect(priceGapRows([ad(1, 100)], stored({ 1: undefined }))).toEqual([]);
   });
 });
 
 describe('oldestFetchedAt', () => {
   it('returns the earliest valid timestamp', () => {
-    const rows = priceGapRows([ad(1, 100), ad(2, 100)], stats({ 1: suggestion(100, '2026-12-10T10:00:00Z'), 2: suggestion(100, '2026-12-05T10:00:00Z') }));
+    const rows = priceGapRows([ad(1, 100), ad(2, 100)], stored({ 1: suggestion(100, '2026-12-10T10:00:00Z'), 2: suggestion(100, '2026-12-05T10:00:00Z') }));
     expect(oldestFetchedAt(rows)).toBe('2026-12-05T10:00:00Z');
     expect(oldestFetchedAt([])).toBeNull();
   });

@@ -18,49 +18,46 @@
    The table's minWidth (inline, from the visible-column sum in AdTable.tsx) must stay
    in sync with these values. */
 @media (min-width: 561px) {
-  .thTitle { width: 320px; min-width: 0; }
-  .tdTitle { width: 320px; max-width: 320px; }
-  /* Each width fits the head text in capitals plus the sort arrow and the 2 × 20px cell padding (checked by the UI tour). */
-  .thPrice { width: 95px; }
+  .thTitle { width: var(--size-320); min-width: 0; }
+  .tdTitle { width: var(--size-320); max-width: var(--size-320); }
+  /* Each width fits the head text in capitals plus the sort arrow and the 2 × 20px cell padding. */
+  .thPrice { width: 100px; }
   .thApr { width: 88px; }
-  .thAprRoom { width: 120px; }
-  .thReposts { width: 115px; }
-  .thReductions { width: 135px; }
+  .thAprRoom { width: 126px; }
+  .thReposts { width: 124px; }
+  .thReductions { width: 145px; }
   .thNextRepub { width: 150px; }
   .thViewsTrend { width: 170px; }
   .thCategory { width: 190px; }
-  .thShipping { width: 120px; }
-  .thViews { width: 115px; }
-  .thWatchlist { width: 130px; }
-  .thKaOrder { width: 125px; }
-  .thCreated { width: 120px; }
-  .thUpdated { width: 150px; }
+  .thShipping { width: 124px; }
+  .thViews { width: 124px; }
+  .thWatchlist { width: 138px; }
+  .thKaOrder { width: 135px; }
+  .thCreated { width: 128px; }
+  .thUpdated { width: 159px; }
   .thExpires { width: 105px; }
   .thDaysOnline { width: 150px; }
   .thViewsPerDay { width: 155px; }
   .thReplies { width: 160px; }
   .thWatchRate { width: 140px; }
-  .thReplyRate { width: 165px; }
+  .thReplyRate { width: 171px; }
   .thKaSuggestion { width: 175px; }
   .thGap { width: 125px; }
-  .thInterval { width: 125px; }
+  .thInterval { width: 132px; }
   .thStatus { width: 112px; }
   /* The last visible data column: absorbs the card's surplus so no fixed column stretches */
   .thFlex { width: auto; }
   /* The whole hovered column (head and cells) gets an inset edge while dragging;
      the cells also get the accent tint so the column reads as one block. */
-  .table th[data-dragover] { box-shadow: inset 2px 0 0 var(--accent); }
-  .table td[data-dragover] { box-shadow: inset 2px 0 0 var(--accent); background-image: linear-gradient(var(--accent-muted), var(--accent-muted)); }
-  /* The shared .hideNarrow hides columns below 768px; in this table every visible column
-     renders from 561px up — the card scrolls instead of hiding columns. */
-  .table :global([class*="hideNarrow"]) { display: table-cell; }
+  .table th[data-dragover] { box-shadow: inset var(--ring-width-md) 0 0 var(--accent); }
+.table td[data-dragover] { box-shadow: inset var(--ring-width-md) 0 0 var(--accent); background-image: linear-gradient(var(--accent-muted), var(--accent-muted)); }
   /* The shared mobile block shrinks the action column to 64px below 768px; this table
      keeps its desktop width from 561px up, so the sticky ⋮ and „…“ keep their room. */
-  .table :global([class*="thActions"]), .table :global([class*="tdActions"]) { width: var(--table-actions-width); padding-inline: var(--space-2-5); }
+  .table :global([class*="thActions"]), .table :global([class*="tdActions"]) { width: var(--table-actions-width); padding-inline: var(--space-2); }
   /* The shared stickyStart only sticks from 768px; this table keeps its desktop
      behaviour from 561px up — the title column stays visible while scrolling. */
   .table :global([class*="stickyStart"]) { position: sticky; left: 0; z-index: var(--z-local-1); }
-  .table th:global([class*="stickyStart"]) { z-index: var(--z-local-3); }
+  .table th:global([class*="stickyStart"]) { z-index: var(--z-local-2); }
   .table :global(colgroup) { display: table-column-group; }
 }
 
@@ -124,18 +121,7 @@
 }
 
 .thumbCount {
-  position: absolute;
-  bottom: var(--space-0-5);
-  right: var(--space-0-5);
-  padding: var(--space-px) var(--space-1);
-  font-size: var(--font-size-2xs);
-  font-weight: var(--font-medium);
-  color: var(--on-overlay);
-  background: var(--overlay-mid);
-  backdrop-filter: blur(var(--blur-xs));
-  border-radius: var(--radius-sm);
-  line-height: var(--leading-snug);
-  pointer-events: none;
+  @include photo-count-pill;
 }
 
 .titleText { flex: 1; min-width: 0; }
@@ -143,7 +129,7 @@
 .nameRow {
   display: flex;
   align-items: center;
-  gap: var(--space-1-5);
+  gap: var(--space-2);
   min-width: 0;
 }
 
@@ -159,8 +145,7 @@
 .titleSub {
   @include truncate;
   margin-top: var(--space-px);
-  color: var(--text-muted);
-  font-size: var(--font-size-xs);
+  @include text-caption(muted);
   font-weight: var(--font-normal);
 
   &:empty {
@@ -173,9 +158,8 @@
 }
 
 .estimateMark {
+  @include text-micro(muted);
   display: block;
-  font-size: var(--font-size-2xs);
-  color: var(--text-muted);
 }
 .statusStack {
   display: flex;
@@ -209,7 +193,7 @@
   .rowWarning .tdTitle::before { background-color: var(--yellow); }
   .rowSelected .tdTitle::before { background-color: var(--accent); }      /* selection wins */
 
-  .thTitle, .tdTitle { width: 320px; overflow: hidden; }
+  .thTitle, .tdTitle { width: var(--size-320); overflow: hidden; }
   .thPrice { width: 20%; }
   .thApr { width: 15%; }
   .titleWrap .thumb { width: var(--space-10); height: var(--space-10); }
@@ -217,16 +201,14 @@
   .titleText { min-width: 0; overflow: hidden; }
   .titleSub { display: none; }
   .mobileMeta {
+    @include text-micro(muted, normal);
     display: flex;
     align-items: center;
-    gap: var(--space-1-5);
+    gap: var(--space-2);
     margin-top: var(--space-px);
-    font-size: var(--font-size-2xs);
-    font-weight: var(--font-normal);
-    color: var(--text-muted);
     opacity: var(--opacity-subtle);
 
-    svg { width: 9px; height: 9px; }
+    svg { width: var(--size-9); height: var(--size-9); }
   }
 }
 
@@ -234,9 +216,7 @@
 .shippingWrap { display: inline-flex; align-items: center; gap: var(--space-0-75); }
 .shippingEmpty { color: var(--text-muted); }
 .sizeHint {
-  font-size: var(--font-size-3xs);
-  font-weight: var(--font-semibold);
-  color: var(--text-muted);
+  @include text-micro(muted, semibold);
   letter-spacing: 0;
   line-height: var(--leading-none);
   margin-top: var(--space-0-5);
@@ -266,10 +246,8 @@
 }
 
 .columnsBtn {
-  // The fixed-width action column would squeeze the button to nothing: pin its size
+  // The fixed-width action column would squeeze the button to nothing: keep its size
   flex: 0 0 auto;
-  width: var(--btn-height-sm);
-  height: var(--btn-height-sm);
   opacity: 0;
   transition: opacity var(--transition-fast);
 

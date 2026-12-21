@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { seedDataset } from '@/lib/store/__tests__/seed';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
@@ -9,7 +10,10 @@ const { kaSessionFetch, gatewayFetch } = vi.hoisted(() => ({
 }));
 vi.mock('@/lib/messaging/gateway', () => ({ kaSessionFetch, gatewayFetch }));
 
-import { kaProfileSummary } from '../ka-profile';
+import { kaProfileSummary, type KaProfileSummary } from '../ka-profile';
+
+/** The answer when the account is the stored one (the account-change answer has its own tests). */
+const summaryOf = async (ws: string) => (await kaProfileSummary(ws)) as KaProfileSummary | null;
 
 const jsonResponse = (body: unknown) => ({ ok: true, json: async () => body }) as Response;
 const rawProfile = (over: Record<string, unknown> = {}) => ({
@@ -43,14 +47,14 @@ describe('kaProfileSummary', () => {
     kaSessionFetch.mockResolvedValueOnce(jsonResponse(rawProfile()));
     gatewayFetch.mockResolvedValueOnce(rating(4.9, 212));
 
-    const summary = await kaProfileSummary(workspace);
+    const summary = await summaryOf(workspace);
     expect(summary).toMatchObject({
       totalAds: 1729, onlineAds: 49, memberSince: '20.02.2011',
       followers: 13, replySpeed: '1h', ratingBadge: 'TOP',
       averageRating: 4.9, ratingCount: 212,
       badges: [{ name: 'rating', level: 2 }, { name: 'friendliness', level: 1 }],
     });
-    const cached = JSON.parse(fs.readFileSync(path.join(workspace, '.temp', 'ka-profile.json'), 'utf-8'));
+    const cached = JSON.parse(fs.readFileSync(path.join(workspace, '.data', 'ka-profile.json'), 'utf-8')).value;
     expect(cached.totalAds).toBe(1729);
     expect(cached.averageRating).toBe(4.9);
 
@@ -61,12 +65,11 @@ describe('kaProfileSummary', () => {
   });
 
   it('serves a fresh cache without fetching', async () => {
-    fs.mkdirSync(path.join(workspace, '.temp'), { recursive: true });
-    fs.writeFileSync(path.join(workspace, '.temp', 'ka-profile.json'), JSON.stringify({
+    seedDataset(workspace, 'ka-profile', {
       totalAds: 5, badges: [], fetchedAt: new Date().toISOString(),
-    }));
+    });
 
-    const summary = await kaProfileSummary(workspace);
+    const summary = await summaryOf(workspace);
     expect(kaSessionFetch).not.toHaveBeenCalled();
     expect(summary?.totalAds).toBe(5);
   });
@@ -76,46 +79,45 @@ describe('kaProfileSummary', () => {
     gatewayFetch.mockResolvedValueOnce(rating(4.9, 212));
     await kaProfileSummary(workspace);
 
-    const cachePath = path.join(workspace, '.temp', 'ka-profile.json');
-    const cached = JSON.parse(fs.readFileSync(cachePath, 'utf-8'));
+    const cachePath = path.join(workspace, '.data', 'ka-profile.json');
+    const cached = JSON.parse(fs.readFileSync(cachePath, 'utf-8')).value;
     cached.fetchedAt = new Date(Date.now() - 31 * 60 * 1000).toISOString();
-    fs.writeFileSync(cachePath, JSON.stringify(cached));
+    seedDataset(workspace, 'ka-profile', cached);
     kaSessionFetch.mockReset();
     kaSessionFetch.mockResolvedValue(null);
 
-    const stale = await kaProfileSummary(workspace);
+    const stale = await summaryOf(workspace);
     expect(kaSessionFetch).toHaveBeenCalledTimes(1); // the expiry really triggered a refetch
     expect(stale?.totalAds).toBe(1729); // the expired summary still answers
   });
 
   it('serves a tampered but fresh cache with its badges filtered, without fetching', async () => {
-    fs.mkdirSync(path.join(workspace, '.temp'), { recursive: true });
     // level as a string would crash the widget's star rows; the read guard must drop it.
-    fs.writeFileSync(path.join(workspace, '.temp', 'ka-profile.json'), JSON.stringify({
+    seedDataset(workspace, 'ka-profile', {
       totalAds: 5,
       fetchedAt: new Date().toISOString(),
       badges: [{ name: 'rating', level: 'many' }, { name: 'ok', level: 1 }, 'garbage'],
-    }));
+    });
 
-    const summary = await kaProfileSummary(workspace);
+    const summary = await summaryOf(workspace);
     expect(summary?.badges).toEqual([{ name: 'ok', level: 1 }]);
     expect(kaSessionFetch).not.toHaveBeenCalled();
   });
 
   it('refetches when the cache file is unusable', async () => {
-    fs.mkdirSync(path.join(workspace, '.temp'), { recursive: true });
-    fs.writeFileSync(path.join(workspace, '.temp', 'ka-profile.json'), 'not json at all');
+    fs.mkdirSync(path.join(workspace, '.data'), { recursive: true });
+    fs.writeFileSync(path.join(workspace, '.data', 'ka-profile.json'), 'not json at all');
 
     kaSessionFetch.mockResolvedValueOnce(jsonResponse(rawProfile()));
     gatewayFetch.mockResolvedValueOnce(rating(4.9, 212));
 
-    const summary = await kaProfileSummary(workspace);
+    const summary = await summaryOf(workspace);
     expect(summary?.badges).toEqual([{ name: 'rating', level: 2 }, { name: 'friendliness', level: 1 }]);
   });
 
   it('returns null when nothing answers and no cache exists', async () => {
     kaSessionFetch.mockResolvedValue(null);
-    const summary = await kaProfileSummary(workspace);
+    const summary = await summaryOf(workspace);
     expect(summary).toBeNull();
   });
 
@@ -123,7 +125,7 @@ describe('kaProfileSummary', () => {
     kaSessionFetch.mockResolvedValueOnce(jsonResponse(rawProfile()));
     gatewayFetch.mockRejectedValue(new Error('gateway down'));
 
-    const summary = await kaProfileSummary(workspace);
+    const summary = await summaryOf(workspace);
     expect(summary?.totalAds).toBe(1729);
     expect(summary?.averageRating).toBeUndefined();
     expect(summary?.ratingCount).toBeUndefined();
@@ -135,7 +137,7 @@ describe('kaProfileSummary', () => {
     // A workspace whose .temp is a file makes mkdirSync throw inside writeCache.
     fs.writeFileSync(path.join(workspace, '.temp'), 'not a directory');
 
-    const summary = await kaProfileSummary(workspace);
+    const summary = await summaryOf(workspace);
     expect(summary?.totalAds).toBe(1729);
     expect(summary?.averageRating).toBe(4.9);
   });

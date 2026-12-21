@@ -15,6 +15,6 @@ export const looks: readonly WidgetMeta[] = [
       m: 'Die 5 größten Kategorien mit Anteil in %.',
       l: 'Bis zu 12 Zeilen in zwei Spalten mit Anzahl, Anteil und Wert; weitere Kategorien als Summe „Weitere“.',
     },
-    needs: ['ads', 'stats'],
+    data: ['ads', 'ad-stats/current'],
   }),
 ];

@@ -5,7 +5,7 @@ import { ad } from '@/lib/dashboard/__tests__/fixtures';
 import type { WidgetSize } from '@/lib/dashboard/widget-types';
 
 const mocks = vi.hoisted(() => ({ stats: undefined as unknown }));
-vi.mock('@/hooks/useAdStats', () => ({ useAdStats: () => ({ data: mocks.stats }) }));
+vi.mock('@/hooks/useData', () => ({ useData: () => ({ data: mocks.stats }) }));
 vi.mock('@/hooks/useCategories', () => ({ useCategoryName: () => (id: string | null | undefined) => id ?? '', unknownCategoryTitle: () => undefined }));
 // The real tooltip measures itself for the viewport clamp, which jsdom cannot; the stand-in keeps its text.
 vi.mock('@/components/ads/AdForm/InfoTip', () => ({ InfoTip: ({ text, label }: { text: string; label?: string }) => <span className="infoTip" data-text={text} data-label={label} /> }));
@@ -41,7 +41,7 @@ afterEach(async () => {
   host.remove();
 });
 
-const render = (size: WidgetSize, list = ads, look?: 'bars' | 'figures') => act(async () => { root.render(<ConversionBars ads={list} size={size} look={look} />); });
+const render = (size: WidgetSize, list = ads) => act(async () => { root.render(<ConversionBars ads={list} size={size} />); });
 const tips = () => [...host.querySelectorAll('.infoTip')].map((el) => el.getAttribute('data-text'));
 const tipLabels = () => [...host.querySelectorAll('.infoTip')].map((el) => el.getAttribute('data-label'));
 const categoryRows = () => [...host.querySelectorAll('tbody tr')].map((tr) => tr.textContent ?? '');
@@ -144,50 +144,11 @@ describe('ConversionBars bars', () => {
   });
 });
 
-describe('ConversionBars figures', () => {
-  it('figures s shows three large figures with arrows between them and the rates in tooltips, no bars', async () => {
-    await render('s', ads, 'figures');
-    const steps = [...host.querySelectorAll('[data-testid="conversion-step"]')].map((el) => el.textContent ?? '');
-    expect(steps).toHaveLength(3);
-    expect(steps[0]).toContain('1.734');
-    expect(steps[1]).toContain('173');
-    expect(steps[2]).toContain('17');
-    expect(host.querySelectorAll('[data-testid="conversion-arrow"]')).toHaveLength(2);
-    expect(host.querySelectorAll('li')).toHaveLength(0);
-    expect(host.textContent).not.toContain('%');
-    expect(tips()).toEqual(['10 % der Aufrufe', '1 % der Aufrufe']);
-    expect(tipLabels()).toEqual(['Hinweis zu Merkliste', 'Hinweis zu Anfragen']);
-    expect(host.querySelector('table')).toBeNull();
-  });
-
-  it('figures m shows each rate under its arrow and the two figure bars below', async () => {
-    await render('m', ads, 'figures');
-    const arrows = [...host.querySelectorAll('[data-testid="conversion-arrow"]')].map((el) => el.textContent ?? '');
-    expect(arrows).toEqual(['10 %', '1 %']);
-    expect(host.querySelectorAll('[data-testid="conversion-step"]')).toHaveLength(3);
-    expect(tips()).toEqual([]);
-    const rows = [...host.querySelectorAll('li')].map((li) => li.textContent ?? '');
-    expect(rows).toEqual(['Ø Aufrufe/Tag–', 'Anzeigen mit Anfrage3 von 3']);
-    expect(host.querySelector('table')).toBeNull();
-  });
-
-  it('figures l shows the figures with rates and the top categories table', async () => {
-    await render('l', ads, 'figures');
-    const arrows = [...host.querySelectorAll('[data-testid="conversion-arrow"]')].map((el) => el.textContent ?? '');
-    expect(arrows).toEqual(['10 %', '1 %']);
-    expect(host.textContent).toContain('Nach Kategorie');
-    const rows = categoryRows();
-    expect(rows).toHaveLength(2);
-    expect(rows[0]).toContain('161/173');
-    expect(host.querySelectorAll('li')).toHaveLength(2);
-  });
-});
-
 describe('ConversionBars without numbers', () => {
-  it.each(['bars', 'figures'] as const)('%s shows the hint without synced numbers in every size', async (look) => {
+  it('shows the hint without synced numbers in every size', async () => {
     mocks.stats = undefined;
     for (const size of ['s', 'm', 'l'] as const) {
-      await render(size, ads, look);
+      await render(size);
       expect(host.textContent).toContain('Noch keine Zahlen');
     }
   });

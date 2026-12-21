@@ -27,13 +27,13 @@ import { writeQueue } from '@/lib/publish-throttle/store';
 let ws: string;
 const post = () => POST(new NextRequest('http://localhost/api/publish-queue/check', { method: 'POST' }));
 
-beforeEach(() => {
+beforeEach(async () => {
   ws = fs.mkdtempSync(path.join(os.tmpdir(), 'pq-check-'));
   process.env.BOT_DIR = ws;
   h.user.value = { id: 'u1', role: 'user', workspace: ws };
   h.checkQuotaNow.mockReset().mockResolvedValue({ freeQuota: 2, quotaPercent: 80, used: 8, limit: 10, checkedAt: '2026-12-13T12:00:00.000Z' });
 });
-afterEach(() => {
+afterEach(async () => {
   delete process.env.BOT_DIR;
   fs.rmSync(ws, { recursive: true, force: true });
 });
@@ -52,7 +52,7 @@ describe('POST /api/publish-queue/check', () => {
   });
 
   it('says whether a quota stop still holds after the check', async () => {
-    writeQueue(ws, { entries: [], reserved: [], stop: { reason: 'quota', since: '2026-12-13T10:00:00.000Z', used: 10, limit: 10 } });
+    await writeQueue(ws, { entries: [], reserved: [], stop: { reason: 'quota', since: '2026-12-13T10:00:00.000Z', used: 10, limit: 10 } });
     expect((await (await post()).json()).quota_stop).toBe(true);
   });
 

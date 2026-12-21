@@ -1,6 +1,5 @@
-import fs from 'fs';
-import path from 'path';
-import { writePrivateFileSync } from '@/lib/security/private-file';
+import { dataset } from '@/lib/store/dataset';
+import { updateWithLegacy } from '@/lib/store/legacy/dual-write';
 import type { RetainedOldAd, RetainedOldAdReminder } from '@/types/bot';
 import { BOT_LINE_START, BOT_NAME } from '@/lib/bot/batch-result';
 
@@ -18,34 +17,16 @@ export function parseRetainedOldAds(output: string, at = new Date().toISOString(
     .map((m) => ({ old_id: Number(m[1]), new_id: Number(m[3]), title: m[2], at }));
 }
 
-const pendingPath = (workspace: string): string => path.join(workspace, '.temp', 'pending-replacements.json');
-
-const isRetained = (value: unknown): value is RetainedOldAd => {
-  if (typeof value !== 'object' || value === null) return false;
-  const v = value as Record<string, unknown>;
-  return typeof v.old_id === 'number' && typeof v.new_id === 'number' && typeof v.title === 'string' && typeof v.at === 'string';
-};
-
-/** The retained old ads of a workspace still waiting for their reminder; empty when the note is missing or unreadable. */
+/** The retained old ads of a workspace still waiting for their reminder; empty when nothing is stored. */
 export function readPendingReplacements(workspace: string): RetainedOldAd[] {
-  try {
-    const parsed: unknown = JSON.parse(fs.readFileSync(pendingPath(workspace), 'utf-8'));
-    return Array.isArray(parsed) ? parsed.filter(isRetained) : [];
-  } catch {
-    return [];
-  }
-}
-
-function writePending(workspace: string, items: RetainedOldAd[]): void {
-  fs.mkdirSync(path.dirname(pendingPath(workspace)), { recursive: true });
-  writePrivateFileSync(pendingPath(workspace), JSON.stringify(items, null, 2));
+  return dataset<RetainedOldAd[]>('pending-replacements', workspace).read() ?? [];
 }
 
 /** Add what a run kept; a later run for the same old ad replaces its entry. */
-export function addPendingReplacements(workspace: string, items: RetainedOldAd[]): void {
+export async function addPendingReplacements(workspace: string, items: RetainedOldAd[]): Promise<void> {
   if (items.length === 0) return;
   const olds = new Set(items.map((item) => item.old_id));
-  writePending(workspace, [...readPendingReplacements(workspace).filter((item) => !olds.has(item.old_id)), ...items]);
+  await updateWithLegacy<RetainedOldAd[]>('pending-replacements', workspace, (cur) => [...(cur ?? []).filter((item) => !olds.has(item.old_id)), ...items]);
 }
 
 /** KA state and link per ad id, as the own sync last saw them. */
@@ -71,6 +52,6 @@ export function dueReminders(pending: RetainedOldAd[], known: KnownKaAds): Retai
 }
 
 /** Write the pending list back when pruning dropped entries. */
-export function savePrunedReplacements(workspace: string, before: RetainedOldAd[], after: RetainedOldAd[]): void {
-  if (after.length !== before.length) writePending(workspace, after);
+export async function savePrunedReplacements(workspace: string, before: RetainedOldAd[], after: RetainedOldAd[]): Promise<void> {
+  if (after.length !== before.length) await updateWithLegacy<RetainedOldAd[]>('pending-replacements', workspace, () => after);
 }

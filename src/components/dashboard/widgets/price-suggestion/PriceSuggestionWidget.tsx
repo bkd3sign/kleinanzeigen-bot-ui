@@ -1,11 +1,13 @@
 'use client';
 
 import { memo, useMemo } from 'react';
-import { BarList, FieldHint, Panel, ShowMoreList, type BarItem } from '@/components/ui';
+import { BarList, Panel, ShowMoreList, type BarItem } from '@/components/ui';
 import {
-  adEditHref, formatEuro, formatSignedPercent, formatStand, isAboveSuggestion, oldestFetchedAt, priceGapRows, useAdStats,
-  type AdListItem, type WidgetSize,
+  adEditHref, formatEuro, formatSignedPercent, formatStand, isAboveSuggestion, oldestFetchedAt, priceGapRows, useData,
+  type AdListItem, type PriceSuggestion, type WidgetSize,
 } from '../sdk';
+import { useSampleOf } from '../sample/ads';
+import { SAMPLE } from './sample';
 
 interface PriceSuggestionProps {
   ads: AdListItem[];
@@ -23,8 +25,10 @@ const TITLE = 'Preis gegenüber Kleinanzeigen-Vorschlag';
 
 /** Price of every ad against Kleinanzeigen's stored recommendation, the ones furthest above it first. */
 export const PriceSuggestionWidget = memo(function PriceSuggestionWidget({ ads, size }: PriceSuggestionProps) {
-  const { data: statsData } = useAdStats();
-  const rows = useMemo(() => priceGapRows(ads, statsData), [ads, statsData]);
+  const { data: suggestions, isLoading, isError } = useData<Record<string, PriceSuggestion>>('price-suggestions', 'latest');
+  const stored = useMemo(() => priceGapRows(ads, suggestions), [ads, suggestions]);
+  const { data: sample, panel } = useSampleOf(SAMPLE, stored.length, [{ isLoading, isError }]);
+  const rows = useMemo(() => (sample ? priceGapRows(sample.ads, sample.suggestions) : stored), [sample, stored]);
   const above = rows.filter((r) => isAboveSuggestion(r.gap)).length;
   const stand = useMemo(() => formatStand(oldestFetchedAt(rows)), [rows]);
 
@@ -44,16 +48,13 @@ export const PriceSuggestionWidget = memo(function PriceSuggestionWidget({ ads, 
     };
   }), [rows, size]);
 
-  if (rows.length === 0) {
-    return (
-      <Panel title={TITLE}>
-        <FieldHint>Noch kein Vergleich – kommt mit dem nächsten Abgleich.</FieldHint>
-      </Panel>
-    );
-  }
-
   return (
-    <Panel title={TITLE} desc={aboveText(above)} footer={stand}>
+    <Panel
+      title={TITLE}
+      desc={panel ? 'Preis jeder Anzeige gegenüber dem Vorschlag von Kleinanzeigen' : aboveText(above)}
+      footer={stand}
+      sample={panel}
+    >
       {size === 'l' ? (
         <BarList items={items} columns={2} />
       ) : (

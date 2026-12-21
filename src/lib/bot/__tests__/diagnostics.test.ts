@@ -14,6 +14,13 @@ describe('diagnoseJobOutput', () => {
     expect(diagnoseJobOutput('[INFO] FERTIG: 6 Anzeigen von 6 Anzeigen heruntergeladen', headless)).toEqual([]);
   });
 
+  it('explains an auto-cancel right after a successful publish and keeps other silent cancels hint-free', () => {
+    const hung = one('--- Job automatisch abgebrochen: kein Output seit 12 Minuten (zuletzt: „ERFOLG: Anzeige mit ID 42 veröffentlicht“) ---\n', { ...headless, exitCode: -1 });
+    expect(hung).toContain('danach keine Ausgabe mehr');
+    expect(hung).toContain('Anzeigenliste prüfen');
+    expect(diagnoseJobOutput('--- Job automatisch abgebrochen: kein Output seit 10 Minuten (zuletzt: „Lade Seite“) ---\n', { ...headless, exitCode: -1 })).toEqual([]);
+  });
+
   // The page says "IP blocked", but from an invisible browser it is usually headless detection.
   it('blames headless detection for IP_RANGE_BLOCKED only without a visible browser', () => {
     const out = 'Auth0-Verifikation nach Absenden blieb unklar: STILL_ON_PASSWORD_PAGE + IP_RANGE_BLOCKED';

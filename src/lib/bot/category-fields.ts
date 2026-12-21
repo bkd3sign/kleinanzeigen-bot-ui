@@ -1,7 +1,5 @@
-import fs from 'fs';
-import path from 'path';
 import { z } from 'zod';
-import { writePrivateFileSync } from '@/lib/security/private-file';
+import { dataset } from '@/lib/store/dataset';
 import type { CategoryField, CategoryFieldsEntry } from '@/types/category-fields';
 import { BOT_LINE_START, RUNNER_TIMESTAMP } from '@/lib/bot/batch-result';
 
@@ -37,32 +35,23 @@ export function parseFieldsOutput(output: string): CategoryField[] | null {
   }
 }
 
-const cachePath = (workspace: string): string => path.join(workspace, '.temp', 'category-fields.json');
-
-function readAll(workspace: string): Record<string, CategoryFieldsEntry> {
-  // Null prototype: a category named like "__proto__" stays a plain key.
-  const all: Record<string, CategoryFieldsEntry> = Object.create(null);
-  try {
-    const parsed: unknown = JSON.parse(fs.readFileSync(cachePath(workspace), 'utf-8'));
-    if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) Object.assign(all, parsed);
-  } catch {
-    // Missing or broken cache: start empty.
-  }
-  return all;
-}
+const fieldsCache = (workspace: string) => dataset<Record<string, CategoryFieldsEntry>>('category-fields', workspace);
 
 /** The last `fields` result of this workspace for the category, or null. */
 export function readCategoryFields(workspace: string, category: string): CategoryFieldsEntry | null {
-  const entry = readAll(workspace)[category];
-  return entry && typeof entry.fetched_at === 'string' && Array.isArray(entry.fields) ? entry : null;
+  const all = fieldsCache(workspace).read();
+  // Own keys only: a category named like "constructor" must not find a prototype member.
+  return all && Object.hasOwn(all, category) ? all[category] : null;
 }
 
 /** Store a `fields` result for the category (per workspace; other categories stay). */
-export function writeCategoryFields(workspace: string, category: string, fields: CategoryField[]): void {
-  const all = readAll(workspace);
-  all[category] = { fetched_at: new Date().toISOString(), fields };
-  fs.mkdirSync(path.dirname(cachePath(workspace)), { recursive: true });
-  writePrivateFileSync(cachePath(workspace), JSON.stringify(all, null, 2));
+export async function writeCategoryFields(workspace: string, category: string, fields: CategoryField[]): Promise<void> {
+  await fieldsCache(workspace).update((cur) => {
+    // Null prototype: a category named like "__proto__" stays a plain key.
+    const all: Record<string, CategoryFieldsEntry> = Object.assign(Object.create(null), cur);
+    all[category] = { fetched_at: new Date().toISOString(), fields };
+    return all;
+  });
 }
 
 /** The `--category=` value of a `fields` command, or null. */

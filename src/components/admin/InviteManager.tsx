@@ -1,12 +1,11 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { api } from '@/lib/api/client';
 import { useSort } from '@/hooks/useSort';
 import { formatDay } from '@/lib/format-date';
 import { copyText } from '@/lib/clipboard';
-import { Button, DropdownMenu, Input, PageAction, PageHeader, PageSections, ShowMoreList, TableActions, TableCard, TableEmpty, Td, Th, Tr, UiIcon, useToast } from '@/components/ui';
-import type { DropdownMenuItem } from '@/components/ui';
+import { Button, Input, PageAction, PageHeader, PageSections, RowMenu, ShowMoreList, TableCard, TableEmpty, Td, Th, Tr, UiIcon, useToast } from '@/components/ui';
 import type { Invite } from '@/types/auth';
 import { AdminTable } from './AdminTableCols';
 import styles from './InviteManager.module.scss';
@@ -181,37 +180,5 @@ function InviteActionMenu({
 }: {
   onRevoke: () => void;
 }) {
-  const [menuPos, setMenuPos] = useState<{ top: number; right: number } | null>(null);
-  const menuBtnRef = useRef<HTMLButtonElement>(null);
-
-  const items: DropdownMenuItem[] = [
-    {
-      label: 'Widerrufen',
-      icon: <UiIcon name="closeCircle" size={14} />,
-      onClick: onRevoke,
-      danger: true,
-    },
-  ];
-
-  return (
-    <TableActions>
-      <Button
-        ref={menuBtnRef}
-        variant="ghost"
-        size="iconSm"
-        onClick={(e) => {
-          e.stopPropagation();
-          const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
-          setMenuPos(menuPos ? null : { top: rect.bottom + 4, right: window.innerWidth - rect.right });
-        }}
-        aria-label="Aktionen"
-        title="Aktionen"
-      >
-        <UiIcon name="more" />
-      </Button>
-      {menuPos && (
-        <DropdownMenu items={items} pos={menuPos} anchorRef={menuBtnRef} onClose={() => setMenuPos(null)} />
-      )}
-    </TableActions>
-  );
+  return <RowMenu items={[{ label: 'Widerrufen', icon: <UiIcon name="closeCircle" size="xs" />, onClick: onRevoke, danger: true }]} />;
 }

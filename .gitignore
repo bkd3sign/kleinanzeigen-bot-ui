@@ -107,6 +107,16 @@ coverage/
 /messages/
 /.bot-config.yaml
 **/.bot-config.yaml
+# App data of the single-user workspace (BOT_DIR = repo root in dev) — root-level only
+/.data/
+/.ad-stats.json
+/.ai-stats.json
+/.dashboard-layout.json
+/.shipping-review.json
+/.last_download_all.json
+/.messaging-rules.yaml
+/.gui-imported.json
+/.reputation-history.json
 /docker-compose.yml
 /entrypoint.sh
 /nginx.conf

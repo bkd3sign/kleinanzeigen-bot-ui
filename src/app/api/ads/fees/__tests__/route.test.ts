@@ -18,6 +18,7 @@ vi.mock('@/lib/auth/rate-limiter', async (importOriginal) => ({ ...(await import
 import { formatKaDate } from '@/lib/ads/status';
 import { GET } from '../route';
 import { POST } from '../../fee-check/route';
+import { seedAdStats } from '@/lib/store/__tests__/seed';
 
 let ws: string;
 const writeAd = (name: string, fields: Record<string, unknown>): string => {
@@ -66,9 +67,9 @@ describe('GET /api/ads/fees', () => {
       history: {},
       id,
     });
-    const sync = (ids: number[]) => fs.writeFileSync(path.join(ws, '.ad-stats.json'), JSON.stringify({
+    const sync = (ids: number[]) => seedAdStats(ws, {
       last_updated: new Date().toISOString(), ads: Object.fromEntries(ids.map((id) => [String(id), online(id)])),
-    }));
+    });
     const fresh = () => new Date().toISOString();
 
     it('lists a car that costs nothing yet: it is the ad the form would post', async () => {

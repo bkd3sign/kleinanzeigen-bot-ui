@@ -110,7 +110,7 @@ export function JobPill() {
               <span className={styles.pillSub}>Version {latestVersion}</span>
             </span>
           </Button>
-          <CloseButton size="sm" aria-label="Ausblenden" onClick={dismissUpdate} />
+          <CloseButton aria-label="Ausblenden" onClick={dismissUpdate} />
         </div>
       </div>
     );
@@ -128,7 +128,6 @@ export function JobPill() {
             <div className={styles.panelHeader}>
               <span className={styles.panelTitle}>Aufträge</span>
               <CloseButton
-                size="sm"
                 onClick={(e) => {
                   e.stopPropagation();
                   setExpanded(false);
@@ -164,7 +163,7 @@ export function JobPill() {
                       size="iconSm"
                       aria-label="Abbrechen"
                       onClick={(e) => handleCancel(job.job_id, job.command, e)}
-                    ><UiIcon name="close" size={14} /></Button>
+                    ><UiIcon name="close" size="xs" /></Button>
                   )}
                 </div>
               ))}
@@ -193,7 +192,7 @@ export function JobPill() {
             {subject && <span className={styles.pillSub}>{subject.command}</span>}
           </span>
           <span className={`${styles.chevron} ${expanded ? styles.chevronOpen : ''}`} aria-hidden="true">
-            <UiIcon name="chevronDown" size={12} />
+            <UiIcon name="chevronDown" size="xs-minus" />
           </span>
         </Button>
       </div>

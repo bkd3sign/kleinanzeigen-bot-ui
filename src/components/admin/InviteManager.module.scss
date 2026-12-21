@@ -1,3 +1,5 @@
+@use '../../styles/mixins' as *;
+
 .headerActions {
   display: flex;
   align-items: center;
@@ -7,17 +9,13 @@
 
 /* Invite link result */
 .inviteResult {
-  background: var(--bg-elevated);
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-card);
-  box-shadow: var(--shadow-card-rest);
+  @include card-surface(false);
   padding: var(--space-5);
   animation: cardSlideUp var(--duration-slower) var(--ease-out) both;
 }
 
 .inviteLabel {
-  font-size: var(--font-size-sm-minus);
-  color: var(--text-secondary);
+  @include text-note(secondary);
   margin-bottom: var(--space-3);
 }
 

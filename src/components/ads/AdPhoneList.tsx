@@ -109,7 +109,7 @@ export function AdPhoneList({ ads, selectedFiles, onSelect, statsData, onOpen, o
                 <AprBadge ad={ad} small />
               </div>
               <Button variant="ghost" size="iconSm" className={styles.more} onClick={(e) => { e.stopPropagation(); onOpenMenu(ad, e); }} title="Aktionen" aria-label="Aktionen">
-                <UiIcon name="more" size={14} />
+                <UiIcon name="more" size="xs" />
               </Button>
             </li>
           );

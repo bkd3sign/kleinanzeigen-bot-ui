@@ -6,9 +6,6 @@
 .library {
   @include card-surface;
 
-  --widget-library-width: 340px;
-  --widget-library-card-width: 260px;
-
   display: flex;
   flex-direction: column;
   width: var(--widget-library-width);
@@ -23,7 +20,7 @@
   flex-direction: column;
   gap: var(--space-3);
   padding: var(--space-4);
-  border-bottom: 1px solid var(--border-color);
+  border-bottom: var(--border-width) solid var(--border-color);
 }
 
 .titleRow {
@@ -49,9 +46,8 @@
 
 .railLabel {
   writing-mode: vertical-rl;
-  font-size: var(--font-size-xs);
+  @include text-caption(muted);
   font-weight: var(--font-semibold);
-  color: var(--text-muted);
 }
 
 .arrowBeside {
@@ -63,10 +59,8 @@
 }
 
 .title {
+  @include text-role(base, primary, bold);
   margin: 0;
-  font-size: var(--font-size-base);
-  font-weight: var(--font-bold);
-  color: var(--text-primary);
 }
 
 // The category chips: one row that scrolls sideways (ChipRow `scroll`).
@@ -88,9 +82,7 @@
   flex-direction: column;
   flex-shrink: 0;
   overflow: hidden;
-  background: var(--bg-tertiary);
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-panel);
+  @include box-surface(var(--radius-xl), var(--bg-tertiary));
 
   &[draggable='true'] {
     cursor: grab;
@@ -107,7 +99,7 @@
   height: var(--size-120);
   overflow: hidden;
   background: var(--bg-secondary);
-  border-bottom: 1px solid var(--border-color);
+  border-bottom: var(--border-width) solid var(--border-color);
   pointer-events: none;
 
   &::after {
@@ -122,22 +114,19 @@
 .cardBody {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1-5);
+  gap: var(--space-2);
   padding: var(--space-3);
 }
 
 .cardTitle {
   margin: 0;
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-semibold);
-  color: var(--text-primary);
+  @include text-title-sm;
 }
 
 .cardText {
   margin: 0;
-  font-size: var(--font-size-xs);
+  @include text-caption(muted);
   line-height: var(--leading-snug);
-  color: var(--text-muted);
 }
 
 // The sizes a widget offers as small tags; the width of each size in the tooltip.
@@ -185,10 +174,8 @@
   }
 
   .railLabel {
+    @include text-role(base, primary, bold);
     writing-mode: horizontal-tb;
-    font-size: var(--font-size-base);
-    font-weight: var(--font-bold);
-    color: var(--text-primary);
   }
 
   .arrowBeside {

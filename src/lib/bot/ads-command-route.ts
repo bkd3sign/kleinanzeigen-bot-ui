@@ -33,6 +33,6 @@ export async function startOnlineAdsCommand(request: NextRequest, user: AuthUser
   const adsParam = validateAdsParam(ads, ALL_ONLY);
   const flags = buildFlags({ ads: adsParam, verbose });
   const job = startJob(`${command} ${flags}`.trim(), user.workspace, user.id);
-  if (command === 'delete') dropQueuedOnlineAds(user.workspace, adsParam);
+  if (command === 'delete') await dropQueuedOnlineAds(user.workspace, adsParam);
   return NextResponse.json(withUserLabel(job));
 }

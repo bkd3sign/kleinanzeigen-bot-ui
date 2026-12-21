@@ -1,7 +1,7 @@
 # Stage 1: Build
 # glibc builder (Debian, like the runner): `npm ci` installs the glibc @img/sharp-* binaries, so the
 # traced sharp matches the runner's libc (an alpine/musl builder would ship the musl variant).
-FROM node:25-bookworm AS builder
+FROM node:26-bookworm AS builder
 
 WORKDIR /app
 
@@ -20,7 +20,7 @@ ENV NEXT_TELEMETRY_DISABLED=1 BUILD_ID=${BUILD_ID}
 RUN npm run build
 
 # Stage 2: Runner (Debian Trixie for glibc ≥2.38 required by bot binary)
-FROM node:25-bookworm AS node-source
+FROM node:26-bookworm AS node-source
 FROM debian:trixie-slim AS runner
 
 # Copy Node.js from official image

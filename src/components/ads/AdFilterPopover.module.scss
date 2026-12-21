@@ -21,12 +21,10 @@
   z-index: var(--z-modal);
   display: flex;
   flex-direction: column;
-  width: 520px;
+  width: var(--size-520);
   max-width: calc(100vw - var(--space-4));
   padding: var(--space-4) var(--space-5);
-  background: var(--bg-elevated);
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-card);
+  @include box-surface(var(--radius-card));
   box-shadow: var(--shadow-popover);
   overflow: hidden;
   @include motion-enter(popover);
@@ -68,16 +66,14 @@
   gap: var(--space-3);
   margin-bottom: var(--space-3);
   padding-bottom: var(--space-3);
-  border-bottom: 1px solid var(--border-color);
+  border-bottom: var(--border-width) solid var(--border-color);
 }
 
 .title {
+  @include text-note(primary, bold);
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-bold);
-  color: var(--text-primary);
 }
 
 .titleIcon {
@@ -87,8 +83,8 @@
 
 /* Dot on „Kriterien & Sortierung“ while criteria are set */
 .tabDot {
-  width: var(--space-1-5);
-  height: var(--space-1-5);
+  width: var(--space-2);
+  height: var(--space-2);
   border-radius: var(--radius-full);
   background: var(--accent);
 }
@@ -134,15 +130,7 @@
 }
 
 .statusCount {
-  min-width: var(--icon-xl);
-  padding: 0 var(--space-1-5);
-  border-radius: var(--radius-full);
-  background: var(--bg-active);
-  color: var(--text-secondary);
-  font-size: var(--font-size-xs-plus);
-  font-weight: var(--font-bold);
-  font-variant-numeric: tabular-nums;
-  text-align: center;
+  @include count-pill;
 }
 
 /* Tab 2: criteria & sorting */
@@ -157,12 +145,8 @@
 
 .sectionTitle {
   display: block;
-  margin-bottom: var(--space-1-5);
-  color: var(--text-muted);
-  font-size: var(--font-size-xs-plus);
-  font-weight: var(--font-bold);
-  letter-spacing: var(--tracking-normal);
-  text-transform: uppercase;
+  margin-bottom: var(--space-2);
+  @include field-label-text;
 }
 
 .field {
@@ -196,7 +180,7 @@
   gap: var(--space-3);
   margin-top: var(--space-4);
   padding-top: var(--space-3);
-  border-top: 1px solid var(--border-color);
+  border-top: var(--border-width) solid var(--border-color);
 }
 
 .footerMeta {
@@ -223,9 +207,9 @@
     left: 0;
     width: 100%;
     max-width: none;
-    max-height: 85vh;
+    max-height: var(--viewport-fit-lg);
     padding: var(--space-2) var(--space-4) calc(var(--space-4) + var(--safe-bottom));
-    border-radius: var(--radius-panel) var(--radius-panel) 0 0;
+    border-radius: var(--radius-xl) var(--radius-xl) 0 0;
     border-bottom: none;
     @include motion-enter(sheet, var(--duration-slower));
   }

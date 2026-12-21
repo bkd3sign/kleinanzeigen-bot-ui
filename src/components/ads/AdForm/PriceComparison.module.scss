@@ -24,8 +24,8 @@
   display: flex;
   align-items: flex-end;
   gap: var(--space-0-75);
-  height: 90px;
-  border-bottom: 1px solid var(--border-color-hover);
+  height: var(--size-88);
+  border-bottom: var(--border-width) solid var(--border-color-hover);
 }
 
 .bar {
@@ -53,7 +53,7 @@
 .markerLabel {
   position: absolute;
   top: 0;
-  left: var(--space-1-5);
+  left: var(--space-2);
   font-size: var(--font-size-xs);
   color: var(--accent);
   white-space: nowrap;
@@ -62,20 +62,18 @@
 /* Near the right edge the label would run out of the box: it sits left of the marker instead */
 .markerLabelLeft {
   left: auto;
-  right: var(--space-1-5);
+  right: var(--space-2);
 }
 
 .axis {
   display: flex;
   justify-content: space-between;
   margin-top: var(--space-1);
-  font-size: var(--font-size-xs);
-  color: var(--text-secondary);
+  @include text-caption(secondary);
 }
 
 .rangeLine {
-  font-size: var(--font-size-sm-minus);
-  color: var(--text-secondary);
+  @include text-note(secondary);
 }
 
 .rangeValue {
@@ -93,17 +91,15 @@
   justify-content: space-between;
   gap: var(--space-3);
   padding: var(--space-2) 0;
-  border-top: 1px solid var(--border-color);
+  border-top: var(--border-width) solid var(--border-color);
 }
 
 .offerTitle {
-  font-size: var(--font-size-sm-minus);
-  color: var(--text-primary);
+  @include text-note(primary);
 }
 
 .offerMeta {
-  font-size: var(--font-size-xs);
-  color: var(--text-secondary);
+  @include text-caption(secondary);
 }
 
 .offerPrice {
@@ -117,6 +113,5 @@
 }
 
 .source {
-  font-size: var(--font-size-xs-plus);
-  color: var(--text-secondary);
+  @include text-caption(secondary);
 }

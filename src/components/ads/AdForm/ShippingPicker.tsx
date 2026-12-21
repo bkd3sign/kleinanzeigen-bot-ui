@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect } from 'react';
-import { Toggle } from '@/components/ui';
+import { Toggle, FieldHint, FieldLabel } from '@/components/ui';
 import { CarrierCard } from '@/components/shared/CarrierCard';
 import { ShippingSizeCards } from '@/components/shared/ShippingSizeCards';
 import { InfoTip } from './InfoTip';
@@ -79,7 +79,7 @@ export function ShippingPicker({
 
   return (
     <div>
-      <label className="formLabel">Versandoption wählen</label>
+      <FieldLabel>Versandoption wählen</FieldLabel>
 
       {unknown.length > 0 && (
         <div className={styles.groupNotice}>
@@ -126,7 +126,7 @@ export function ShippingPicker({
             disabled={sellDirectlyDisabled}
           />
           {sellDirectlyDisabled && sellDirectlyHint && (
-            <p className={styles.sellDirectlyHint}>Tipp: {sellDirectlyHint}</p>
+            <FieldHint>Tipp: {sellDirectlyHint}</FieldHint>
           )}
         </div>
       )}

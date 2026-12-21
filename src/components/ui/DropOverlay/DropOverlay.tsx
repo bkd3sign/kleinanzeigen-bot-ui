@@ -7,7 +7,7 @@ export function DropOverlay({ label = 'Bilder hier ablegen' }: { label?: string 
   return (
     <div className={styles.overlay}>
       <div className={styles.box}>
-        <UiIcon name="image" size={48} strokeWidth={1.5} />
+        <UiIcon name="image" size="4xl" strokeWidth={1.5} />
         <span>{label}</span>
       </div>
     </div>

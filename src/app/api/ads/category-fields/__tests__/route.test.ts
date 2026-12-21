@@ -13,8 +13,9 @@ let root: string;
 const get = (category: string) => GET(new NextRequest(`http://localhost/api/ads/category-fields?category=${encodeURIComponent(category)}`));
 const FIELD = { key: 'k', attribute: 'a_s', label: 'A', required: false, preset: '', options: [] };
 
-beforeEach(() => {
+beforeEach(async () => {
   root = fs.mkdtempSync(path.join(os.tmpdir(), 'category-fields-route-'));
+  fs.mkdirSync(path.join(root, 'a'));
   m.user = { id: 'ua', role: 'user', workspace: path.join(root, 'a') };
 });
 afterEach(() => fs.rmSync(root, { recursive: true, force: true }));
@@ -30,7 +31,7 @@ describe('GET /api/ads/category-fields', () => {
   });
 
   it('returns the caller\'s stored fields; another user gets 404 for a category only the first one loaded', async () => {
-    writeCategoryFields(path.join(root, 'a'), '210/217', [FIELD]);
+    await writeCategoryFields(path.join(root, 'a'), '210/217', [FIELD]);
     const own = await get('210/217');
     expect(own.status).toBe(200);
     expect((await own.json()).fields).toEqual([FIELD]);

@@ -13,7 +13,7 @@ const DAILY_TOTALS = firstLook({
     m: 'Das Diagramm mit Legende aus Summen.',
     l: 'Breites Diagramm, darunter Datum und Summen.',
   },
-  needs: ['ads', 'stats'],
+  data: ['ad-stats/daily'],
 });
 
 /** The looks of this family in board order, its first look first. */

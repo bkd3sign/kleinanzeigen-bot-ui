@@ -20,13 +20,8 @@
 }
 
 .spinnerLg {
-  width: var(--space-9);
-  height: var(--space-9);
+  width: var(--space-8);
+  height: var(--space-8);
   border-width: var(--border-width-heavy);
 }
 
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
-  }
-}

@@ -1,44 +1,28 @@
-import path from 'path';
-import fs from 'fs';
-import { atomicWritePrivate, readSubscriptions } from './store';
+import { dataset } from '@/lib/store/dataset';
+import { readSubscriptions } from './store';
 import { isQuietNow, sendPush, wantsType } from './send';
 import { allWorkspaces } from './workspaces';
-import type { PushMessage } from './types';
+import type { DeferredPush, PushMessage } from './types';
 
-// Pushes marked `deferKey` that arrive inside a device's quiet window wait here (per workspace, persisted) and go out once the window ends.
-// Like the subscription store, every function is synchronous between read and write.
+// Pushes marked `deferKey` that arrive inside a device's quiet window wait here (dataset `push-deferred`, per workspace)
+// and go out once the window ends. Every change is an update under the file lock.
 
-const DEFERRED_FILE = '.push-deferred.json';
+const deferred = (ws: string) => dataset<DeferredPush[]>('push-deferred', ws);
 
-export interface DeferredPush {
-  endpoint: string;
-  key: string;
-  msg: PushMessage;
-  queuedAt: string;
-}
-
-const fileOf = (ws: string): string => path.join(ws, DEFERRED_FILE);
+const sameEntry = (a: DeferredPush, b: DeferredPush): boolean => a.endpoint === b.endpoint && a.key === b.key && a.queuedAt === b.queuedAt;
 
 export function readDeferred(ws: string): DeferredPush[] {
-  try {
-    const parsed: unknown = JSON.parse(fs.readFileSync(fileOf(ws), 'utf-8'));
-    return Array.isArray(parsed) ? (parsed as DeferredPush[]) : [];
-  } catch {
-    return [];
-  }
-}
-
-function writeDeferred(ws: string, entries: DeferredPush[]): void {
-  if (entries.length === 0) fs.rmSync(fileOf(ws), { force: true });
-  else atomicWritePrivate(fileOf(ws), JSON.stringify(entries, null, 2));
+  return structuredClone(deferred(ws).read() ?? []);
 }
 
 /** Keeps `msg` for the device until its quiet window ends; replaces what this key already holds for that device (the latest state wins). */
-export function deferPush(ws: string, endpoint: string, msg: PushMessage): void {
+export async function deferPush(ws: string, endpoint: string, msg: PushMessage): Promise<void> {
   if (!msg.deferKey) return;
-  const kept = readDeferred(ws).filter((d) => !(d.endpoint === endpoint && d.key === msg.deferKey));
-  kept.push({ endpoint, key: msg.deferKey, msg, queuedAt: new Date().toISOString() });
-  writeDeferred(ws, kept);
+  const key = msg.deferKey;
+  await deferred(ws).update((cur) => [
+    ...(cur ?? []).filter((d) => !(d.endpoint === endpoint && d.key === key)),
+    { endpoint, key, msg, queuedAt: new Date().toISOString() },
+  ]);
 }
 
 /** Whether a deferred message is still worth sending; `holds` answers for a `deferCheck`. */
@@ -62,7 +46,11 @@ export async function flushDeferredPushes(holds: StillHolds, now = new Date()): 
         if (isQuietNow(sub.quiet, now)) waiting.push(entry);
         else due.push(entry);
       }
-      if (waiting.length !== entries.length) writeDeferred(ws, waiting);
+      if (waiting.length !== entries.length) {
+        // Only what this pass settled leaves; an entry queued meanwhile stays.
+        const settled = entries.filter((entry) => !waiting.includes(entry));
+        await deferred(ws).update((cur) => (cur ?? []).filter((entry) => !settled.some((s) => sameEntry(s, entry))));
+      }
       for (const entry of due) {
         if (entry.msg.deferCheck && !holds(entry.msg.deferCheck)) continue;
         await sendPush(ws, entry.msg, { endpoint: entry.endpoint, now });

@@ -233,20 +233,20 @@ describe('NotificationsSection', () => {
     root = createRoot(host);
     mocks.push = pushApi({ quiet: { enabled: true, from: '22:00', to: '07:00', tz: 'UTC' } });
     await render();
-    const segments = [...document.querySelectorAll<HTMLInputElement>('input[type="number"]')];
-    expect(segments.map((i) => i.value)).toEqual(['22', '00', '07', '00']);
+    const fields = [...document.querySelectorAll<HTMLInputElement>('input[type="time"]')];
+    expect(fields.map((i) => i.value)).toEqual(['22:00', '07:00']);
     const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
     await act(async () => {
-      setValue.call(segments[2], '6');
-      segments[2].dispatchEvent(new Event('input', { bubbles: true }));
+      setValue.call(fields[1], '06:00');
+      fields[1].dispatchEvent(new Event('input', { bubbles: true }));
     });
     expect(mocks.push.setQuiet).toHaveBeenCalledWith({ enabled: true, from: '22:00', to: '06:00', tz: 'Europe/Berlin' });
 
-    // Clearing a segment is mid-edit: nothing may be written to the server.
+    // A cleared field is mid-edit: nothing may be written to the server.
     vi.mocked(mocks.push.setQuiet).mockClear();
     await act(async () => {
-      setValue.call(segments[0], '');
-      segments[0].dispatchEvent(new Event('input', { bubbles: true }));
+      setValue.call(fields[0], '');
+      fields[0].dispatchEvent(new Event('input', { bubbles: true }));
     });
     expect(mocks.push.setQuiet).not.toHaveBeenCalled();
   });

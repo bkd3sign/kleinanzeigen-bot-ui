@@ -12,7 +12,7 @@ interface SelectCheckProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>,
 /** Selection tick for cards and table rows. Position and reveal behaviour come from the caller's className. */
 export function SelectCheck({ checked, variant = 'box', className, type = 'button', ...rest }: SelectCheckProps): ReactElement {
   const classes = [styles.check, variant === 'photo' ? styles.photo : styles.box, checked && styles.on, className].filter(Boolean).join(' ');
-  const size = variant === 'photo' ? 11 : 10;
+  const size = variant === 'photo' ? 'xs-minus' : '2xs';
   return (
     <button type={type} aria-pressed={checked} className={classes} {...rest}>
       <UiIcon name="tick" size={size} strokeWidth={variant === 'photo' ? 3 : 3.5} />

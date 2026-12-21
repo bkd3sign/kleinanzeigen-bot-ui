@@ -1,7 +1,6 @@
-import { getCurrentPrice } from '@/lib/ads/pricing';
 import { statsFor } from '@/lib/ads/status';
 import { daysOnline } from '@/lib/dashboard/days-online';
-import { gapTone, priceGapPercent, type GapTone } from '@/lib/dashboard/price-gap';
+import { priceGapOf, type GapTone } from '@/lib/dashboard/price-gap';
 import type { AdListItem } from '@/types/ad';
 import type { AdStatsEntry } from '@/types/stats';
 
@@ -36,9 +35,9 @@ export function adPerformance(ad: AdListItem, statsData: AdStatsData | undefined
   const stats = statsFor(ad, statsData);
   const days = daysOnline(stats?.activated_at, now);
   const views = stats?.views ?? 0;
-  // The effective price after applied reductions, the figure the price column and the widget show
-  const price = getCurrentPrice(ad) ?? ad.price ?? null;
-  const gap = stats?.price_suggestion && price ? priceGapPercent(price, stats.price_suggestion.recommended) : null;
+  // The price after applied reductions against Kleinanzeigen's recommendation
+  const row = priceGapOf(ad, stats?.price_suggestion);
+  const gap = row ? row.gap : null;
   return {
     days,
     viewsPerDay: days === null ? null : views / days,
@@ -47,7 +46,7 @@ export function adPerformance(ad: AdListItem, statsData: AdStatsData | undefined
     replyRate: views > 0 ? (repliesOf(stats) / views) * 100 : null,
     recommended: stats?.price_suggestion?.recommended ?? null,
     gap,
-    gapTone: gap !== null ? gapTone(gap) : 'green',
+    gapTone: row ? row.tone : 'green',
   };
 }
 

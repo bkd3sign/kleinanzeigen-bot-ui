@@ -4,7 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import type { Catalog } from '@/types/catalog';
 
 const { mocks } = vi.hoisted(() => ({ mocks: { stats: undefined as unknown, catalog: null as unknown, enabled: [] as boolean[] } }));
-vi.mock('@/hooks/useAdStats', () => ({ useAdStats: () => ({ data: mocks.stats }) }));
+vi.mock('@/hooks/useData', () => ({ useData: () => ({ data: mocks.stats }) }));
 vi.mock('@/hooks/useCatalog', () => ({ useCatalog: (enabled: boolean) => { mocks.enabled.push(enabled); return mocks.catalog; } }));
 
 import { useQuota } from '../useQuota';
@@ -16,7 +16,8 @@ const catalog = {
   insertion_fees: { f: { clusterName: '', newAdsQuota: 100, liveAdsQuota: -1, price: '1,99 €', posterType: 'PRIVATE', subscriptionType: 'NONE' } },
   categories: { '161/173': { category_name: 'x', group: 'x', depth: 2, rules: 'g', insertion_fee: 'f' } },
 } as unknown as Catalog;
-const stats = (bucket: string) => ({ quota: { fetched_at: new Date().toISOString(), buckets: [{ bucket, newAds: 48, liveAds: null }] } });
+// The `quota/current` view: the last synced usage.
+const stats = (bucket: string) => ({ fetched_at: new Date().toISOString(), buckets: [{ bucket, newAds: 48, liveAds: null }] });
 
 let root: Root;
 let host: HTMLElement;
@@ -65,7 +66,7 @@ describe('useQuota', () => {
   });
 
   it('has no view without quota data', async () => {
-    mocks.stats = { last_updated: null, ads: {} };
+    mocks.stats = null;
     await render();
     expect(seen.view).toBeNull();
     expect(seen.loading).toBe(false);

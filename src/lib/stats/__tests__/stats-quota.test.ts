@@ -5,9 +5,10 @@ import path from 'path';
 import type { KaAdsResult } from '@/lib/ka/management-api';
 
 const { fetchKaAds } = vi.hoisted(() => ({ fetchKaAds: vi.fn<() => Promise<KaAdsResult>>() }));
-vi.mock('@/lib/ka/management-api', () => ({ fetchKaAds }));
+vi.mock('@/lib/ka/management-api', () => ({ fetchKaAds, loadSessionUserId: () => null }));
 
 import { fetchAdStats, loadStats } from '../stats-fetcher';
+import { seedAdStats } from '@/lib/store/__tests__/seed';
 
 let ws: string;
 const ad = { id: 1, title: 'A', price: '', category: '', viewCount: 1, watchCount: 0, replies: 0, imageCount: 0, state: 'active' };
@@ -19,12 +20,13 @@ beforeEach(() => {
 });
 afterEach(() => fs.rmSync(ws, { recursive: true, force: true }));
 
-describe('quota in .ad-stats.json', () => {
+describe('quota in its own dataset', () => {
   it('stores the quota of the sync next to the ads', async () => {
     fetchKaAds.mockResolvedValue({ status: 'ok', ads: [ad], quota });
     await fetchAdStats(ws);
-    const file = JSON.parse(fs.readFileSync(path.join(ws, '.ad-stats.json'), 'utf-8'));
-    expect(file.quota).toEqual(quota);
+    const file = JSON.parse(fs.readFileSync(path.join(ws, '.data', 'quota', 'current.json'), 'utf-8')).value;
+    expect(file).toEqual(quota);
+    expect(JSON.parse(fs.readFileSync(path.join(ws, '.data', 'ad-stats', 'current.json'), 'utf-8')).value).not.toHaveProperty('quota');
     expect(loadStats(ws).quota).toEqual(quota);
   });
 
@@ -56,19 +58,19 @@ describe('quota in .ad-stats.json', () => {
   });
 
   it('reads an old stats file without quota', () => {
-    fs.writeFileSync(path.join(ws, '.ad-stats.json'), JSON.stringify({ last_updated: '2026-11-01T00:00:00Z', ads: {} }));
+    seedAdStats(ws, { last_updated: '2026-11-01T00:00:00Z', ads: {} });
     const stats = loadStats(ws);
     expect(stats.quota).toBeUndefined();
     expect(stats.last_updated).toBe('2026-11-01T00:00:00Z');
   });
-  it('does not touch the file when the sync failed', async () => {
+  it('does not touch the stored state when the sync failed', async () => {
     fetchKaAds.mockResolvedValue({ status: 'expired' });
     await fetchAdStats(ws);
-    expect(fs.existsSync(path.join(ws, '.ad-stats.json'))).toBe(false);
+    expect(fs.existsSync(path.join(ws, '.data', 'ad-stats'))).toBe(false);
   });
 });
 
-describe('ka_order in .ad-stats.json', () => {
+describe('ka_order in the ad-stats state', () => {
   it('numbers ads in Kleinanzeigen listing order and resets on the next sync', async () => {
     const first = { ...ad, id: 11 }, second = { ...ad, id: 22, title: 'B' }, third = { ...ad, id: 33, title: 'C' };
     fetchKaAds.mockResolvedValue({ status: 'ok', ads: [first, second, third] });

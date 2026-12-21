@@ -23,9 +23,9 @@
   position: relative;
   width: 90%;
   max-width: var(--modal-width);
-  max-height: 92vh;
+  max-height: var(--dialog-max-height);
   background-color: var(--bg-elevated);
-  border: 1px solid var(--border-color);
+  border: var(--border-width) solid var(--border-color);
   border-radius: var(--radius-modal);
   box-shadow: var(--shadow-popover);
   display: flex;
@@ -53,7 +53,7 @@
 
 // Sheet: sections laid out by the caller (own header, edge-to-edge body, footer with the wider side padding).
 .contentSheet {
-  max-height: 90vh;
+  max-height: var(--dialog-max-height);
   overflow: hidden;
   background-color: var(--bg-elevated);
   border-radius: var(--radius-2xl);
@@ -93,7 +93,7 @@
   gap: var(--space-3);
   flex-shrink: 0;
   padding: var(--space-4) var(--space-8);
-  border-top: 1px solid var(--border-color);
+  border-top: var(--border-width) solid var(--border-color);
   background-color: var(--bg-elevated);
 }
 
@@ -103,7 +103,7 @@
   justify-content: space-between;
   gap: var(--space-3);
   padding: var(--space-5) var(--space-6) var(--space-4);
-  border-bottom: 1px solid var(--border-color);
+  border-bottom: var(--border-width) solid var(--border-color);
   flex-shrink: 0;
 }
 
@@ -140,15 +140,13 @@
   flex-wrap: wrap;
   gap: var(--space-2);
   padding: var(--space-4) var(--space-6) var(--space-5);
-  border-top: 1px solid var(--border-color);
+  border-top: var(--border-width) solid var(--border-color);
   flex-shrink: 0;
 }
 
 // Confirm dialog message
 .confirmMessage {
-  color: var(--text-secondary);
-  font-size: var(--font-size-sm);
-  line-height: var(--leading-relaxed);
+  @include text-lead;
   margin: 0;
 
   b {
@@ -157,15 +155,14 @@
 }
 
 .messageMuted {
-  font-size: var(--font-size-xs);
-  color: var(--text-muted);
+  @include text-caption(muted);
 }
 
 // Item list of a dialog (ads a step concerns): one tinted row per item, title + optional line, value on the right
 .list {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1-5);
+  gap: var(--space-2);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -190,21 +187,20 @@
 
 .listItemTitle {
   color: var(--text-primary);
-  font-size: var(--font-size-sm-minus);
+  font-size: var(--font-size-sm);
   font-weight: var(--font-semibold);
-  line-height: var(--leading-snug-plus);
+  line-height: var(--leading-snug);
   overflow-wrap: anywhere;
 }
 
 .listItemText {
-  color: var(--text-secondary);
-  font-size: var(--font-size-xs);
-  line-height: var(--leading-snug-plus);
+  @include text-caption(secondary);
+  line-height: var(--leading-snug);
 }
 
 .listItemValue {
   color: var(--text-primary);
-  font-size: var(--font-size-sm-minus);
+  font-size: var(--font-size-sm);
   font-weight: var(--font-semibold);
   white-space: nowrap;
 }
@@ -212,13 +208,13 @@
 // A plain sentence bullet: no tile, no bold title — quiet list text like the dialog's body
 .listItemPlain {
   color: var(--text-secondary);
-  font-size: var(--font-size-sm-minus);
-  line-height: var(--leading-snug-plus);
+  font-size: var(--font-size-sm);
+  line-height: var(--leading-snug);
 }
 
 // Split bar of a dialog: tertiary box, head line (label left, figure right), toned segments, legend with dots.
 .meter {
-  border: 1px solid var(--border-color);
+  border: var(--border-width) solid var(--border-color);
   border-radius: var(--radius-lg);
   padding: var(--space-3) var(--space-4);
   background: var(--bg-tertiary);
@@ -228,8 +224,7 @@
   display: flex;
   justify-content: space-between;
   gap: var(--space-2);
-  font-size: var(--font-size-xs);
-  color: var(--text-secondary);
+  @include text-caption(secondary);
 }
 
 .meterValue {
@@ -241,7 +236,7 @@
   display: flex;
   gap: var(--space-0-5);
   height: var(--space-2);
-  margin: var(--space-2) 0 var(--space-1-5);
+  margin: var(--space-2) 0 var(--space-2);
 }
 
 .meterSegment {
@@ -282,10 +277,7 @@
   align-items: center;
   gap: var(--choice-gap);
   padding: var(--choice-pad-y) var(--choice-pad-x);
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-card);
-  background: var(--bg-elevated);
-  box-shadow: var(--shadow-card-rest);
+  @include card-surface(false);
 }
 
 .stepEmphasis {
@@ -304,10 +296,8 @@
 
 /* „Schritt N“: the choice row's title */
 .stepTitle {
-  font-size: var(--font-size-base);
-  font-weight: var(--font-semibold);
+  @include text-title;
   letter-spacing: var(--tracking-tight-display);
-  color: var(--text-primary);
 }
 
 // Fields and groups in a body
@@ -317,31 +307,16 @@
   gap: var(--space-4);
 }
 
-@keyframes modalBounceIn {
-  0% {
-    opacity: 0;
-    transform: scale(0.92);
-  }
-  70% {
-    opacity: 1;
-    transform: scale(1.02);
-  }
-  100% {
-    opacity: 1;
-    transform: scale(1);
-  }
-}
-
 @media (max-width: 767px) {
   .content {
     width: 95%;
-    max-width: 95vw;
-    max-height: 92vh;
+    max-width: var(--dialog-inset-max-width);
+    max-height: var(--dialog-max-height);
     margin: var(--space-3);
   }
 
   .contentWide {
-    max-width: 95vw;
+    max-width: var(--dialog-inset-max-width);
   }
 
   .header {
@@ -385,13 +360,13 @@
   .contentSheet {
     width: 100%;
     max-width: none;
-    height: 85dvh;
-    max-height: 85dvh;
+    height: var(--sheet-height);
+    max-height: var(--sheet-height);
     margin: 0;
     padding: 0 0 var(--safe-bottom);
-    border: 1px solid var(--border-color);
+    border: var(--border-width) solid var(--border-color);
     border-bottom: none;
-    border-radius: var(--radius-panel) var(--radius-panel) 0 0;
+    border-radius: var(--radius-xl) var(--radius-xl) 0 0;
     @include motion-enter(sheet, var(--duration-slower));
   }
 
@@ -430,4 +405,41 @@
 // Caller-chosen width: last in the file so it wins over every max-width rule above, like an inline value did.
 .contentMaxWidth {
   max-width: var(--modal-custom-width);
+}
+
+// Size variants (last, like .contentMaxWidth, so they win over the ≤767px rules).
+// Window: fixed tall box sized so an embedded login page fits without its own scrollbars.
+.contentWindow {
+  width: var(--modal-window-width);
+  max-width: none;
+  height: var(--modal-window-height);
+  max-height: none;
+  margin: 0;
+}
+
+// Fullscreen: the whole viewport; installed iOS app keeps clear of the notch and the home indicator.
+.contentFullscreen {
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  padding: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
+}
+
+// Body of a size variant: a column the caller's content fills (no own scrolling).
+.bodyFill {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  overflow: hidden;
+  padding: var(--space-4);
+}
+
+.headerActions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
 }

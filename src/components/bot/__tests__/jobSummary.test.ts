@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import type { Job, JobStatus } from '@/types/bot';
 import { GROUP_STATUSES, formatRelativeTime, jobGroup, pillSummary, summarizeJobs } from '../jobSummary';
-import { parseLogLine } from '../logLine';
+import { parseLogLine } from '@/components/ui/LogTerminal/logLine';
 
 const job = (status: JobStatus, started_at: string): Job => ({ job_id: status + started_at, command: 'status', status, started_at, output: '', user_id: 'u', workspace: 'w' });
 

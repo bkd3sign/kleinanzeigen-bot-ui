@@ -1,3 +1,5 @@
+@use '../../../styles/mixins' as *;
+
 /* No-ads empty state: the three start options under the shared EmptyState */
 
 .emptyActions {
@@ -35,27 +37,24 @@
 
 /* Same type scale as every other page title (PageHeader display): 42px extrabold, base-size subtitle */
 .pageTitle {
+  @include text-role(display, primary, extrabold);
   margin: 0;
-  color: var(--text-primary);
-  font-size: var(--font-size-display);
-  font-weight: var(--font-extrabold);
   line-height: var(--leading-tight);
   letter-spacing: var(--tracking-display);
 }
 
 /* Wraps onto two lines so it ends well before the AI composer */
 .pageSubtitle {
-  max-width: 44ch;
+  @include text-role(base, secondary);
+  max-width: var(--measure-lead);
   margin: 0;
-  color: var(--text-secondary);
-  font-size: var(--font-size-base);
-  line-height: var(--leading-relaxed);
+  line-height: var(--leading-loose);
 }
 
 .pageComposer {
-  flex: 1 1 320px;
-  max-width: 620px;
-  min-width: min(320px, 100%);
+  flex: 1 1 var(--size-320);
+  max-width: var(--size-620);
+  min-width: min(var(--size-320), 100%);
 }
 
 /* Filter notice between the toolbar and the list (e.g. one price-drop day): the list keeps its distance below */
@@ -63,7 +62,7 @@
   margin-bottom: var(--list-block-gap);
 }
 
-@media (max-width: 900px) {
+@media (max-width: 767px) {
   .pageComposer {
     max-width: none;
   }

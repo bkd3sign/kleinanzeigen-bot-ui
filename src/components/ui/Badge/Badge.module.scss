@@ -6,9 +6,9 @@
   align-items: center;
   gap: var(--space-1);
   padding: var(--space-0-5) var(--space-2);
-  font-size: var(--font-size-xs-plus);
+  font-size: var(--font-size-xs);
   font-weight: var(--font-bold);
-  border: 1px solid color-mix(in srgb, currentColor 22%, transparent);
+  border: var(--border-width) solid color-mix(in srgb, currentColor 22%, transparent);
   border-radius: var(--radius-full);
   background-color: var(--bg-tertiary);
   color: var(--text-secondary);
@@ -35,8 +35,8 @@
 /* The compact label size: spacing and type from the size tokens */
 @mixin badge-compact-size {
   gap: var(--space-0-75);
-  padding: var(--space-px) var(--space-1-5);
-  font-size: var(--font-size-3xs);
+  padding: var(--space-px) var(--space-2);
+  font-size: var(--font-size-2xs);
 
   .dot {
     width: var(--size-5);
@@ -126,7 +126,3 @@
   animation: pulse var(--duration-pulse) ease-in-out infinite;
 }
 
-@keyframes pulse {
-  0%, 100% { opacity: 1; }
-  50% { opacity: var(--opacity-medium); }
-}

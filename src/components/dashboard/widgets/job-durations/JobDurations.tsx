@@ -1,8 +1,10 @@
 'use client';
 
 import { memo, useMemo } from 'react';
-import { Badge, BarList, FieldHint, Panel, ShowMoreList, Table, TableCard, Td, Th, Tr, type BarItem } from '@/components/ui';
-import { commandDurations, formatDayMonthYear, formatDurationShort, JOBS_MAX, useJobs, type WidgetSize } from '../sdk';
+import { Badge, BarList, Panel, ShowMoreList, Table, TableCard, Td, Th, Tr, type BarItem } from '@/components/ui';
+import { formatDayMonthYear, formatDurationShort, useData, type JobsView, type WidgetSize } from '../sdk';
+import { useSampleOf } from '../sample/ads';
+import { SAMPLE } from './sample';
 
 const SMALL_LIMIT = 3;
 const MEDIUM_LIMIT = 5;
@@ -20,13 +22,15 @@ const TABLE_COLUMNS: Record<WidgetSize, readonly ('runs' | 'average' | 'longest'
 
 const COLUMN_HEADS = { runs: 'Läufe', average: 'Ø Dauer', longest: 'Längste', errors: 'Fehler', last: 'Letzter Lauf' } as const;
 
-/** Average run time per bot command over the recent finished jobs, and how many of them failed. */
+/** Average run time per bot command over the finished jobs of the last 30 days, and how many of them failed. */
 export const JobDurations = memo(function JobDurations({ size, look = 'bars' }: { size: WidgetSize; look?: JobDurationsLook }) {
 
-  const { data } = useJobs(undefined, true, JOBS_MAX, true);
+  const { data: stored, isLoading, isError } = useData<JobsView>('jobs', 'summary');
+  const { data: sample, panel } = useSampleOf(SAMPLE, stored, [{ isLoading, isError }]);
+  const data = sample?.jobs ?? stored;
 
   const { durations, runs, errors } = useMemo(() => {
-    const list = commandDurations(data?.jobs ?? []);
+    const list = data?.durations ?? [];
     return {
       durations: list,
       runs: list.reduce((sum, d) => sum + d.runs, 0),
@@ -53,14 +57,12 @@ export const JobDurations = memo(function JobDurations({ size, look = 'bars' }: 
       case 'average': return formatDurationShort(d.averageMs);
       case 'longest': return formatDurationShort(d.longestMs);
       case 'errors': return d.errors;
-      case 'last': return formatDayMonthYear(d.lastStartedAt);
+      case 'last': return formatDayMonthYear(d.lastAt);
     }
   };
 
   let body;
-  if (durations.length === 0) {
-    body = <FieldHint>Noch keine abgeschlossenen Jobs.</FieldHint>;
-  } else if (look === 'table') {
+  if (look === 'table') {
     const columns = TABLE_COLUMNS[size];
     const rows = size === 's' ? durations.slice(0, SMALL_LIMIT) : size === 'm' ? durations.slice(0, MEDIUM_LIMIT) : durations;
     body = (
@@ -97,8 +99,9 @@ export const JobDurations = memo(function JobDurations({ size, look = 'bars' }: 
     <Panel
       title="Bot-Jobs"
       desc="Durchschnittliche Dauer je Befehl"
-      aside={runs > 0 ? errors === 0 ? <Badge variant="success" dot>stabil</Badge> : <Badge variant="warning">{errors === 1 ? '1 Fehler' : `${errors} Fehler`}</Badge> : undefined}
-      footer={runs > 0 ? <span>Aus den letzten {runs} abgeschlossenen {runs === 1 ? 'Lauf' : 'Läufen'}</span> : undefined}
+      aside={runs > 0 && !panel ? errors === 0 ? <Badge variant="success" dot>stabil</Badge> : <Badge variant="warning">{errors === 1 ? '1 Fehler' : `${errors} Fehler`}</Badge> : undefined}
+      footer={runs > 0 ? <span>Aus {runs} abgeschlossenen {runs === 1 ? 'Lauf' : 'Läufen'} der letzten 30 Tage</span> : undefined}
+      sample={panel}
     >
       {body}
     </Panel>

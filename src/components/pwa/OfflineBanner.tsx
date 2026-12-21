@@ -3,7 +3,8 @@
 import { useEffect } from 'react';
 import Link from 'next/link';
 import { useOnline } from '@/hooks/useOnline';
-import styles from './OfflineBanner.module.scss';
+import { SystemBanner } from '@/components/ui/SystemBanner/SystemBanner';
+import styles from '@/components/ui/SystemBanner/SystemBanner.module.scss';
 
 /** A thin bar while the device has no connection; the link leads to the page that works without a server. */
 export function OfflineBanner() {
@@ -14,8 +15,8 @@ export function OfflineBanner() {
   }, [online]);
   if (online) return null;
   return (
-    <div className={styles.banner} role="status">
+    <SystemBanner>
       <Link href="/offline-draft" className={styles.link}>Keine Verbindung – Offline-Entwurf anlegen</Link>
-    </div>
+    </SystemBanner>
   );
 }

@@ -1,42 +1,37 @@
-// MFA-specific styles — banner shell is in BotBanner.module.scss
+@use '../../styles/mixins' as *;
 
+// MFA-specific styles — the banner shell is the shared Notice
+
+// Code row and helper line fill the notice's content width
+.controls {
+  flex: 1 1 100%;
+  min-width: 0;
+}
+
+// Input and button share a row and wrap onto two when the box is too narrow for both
 .form {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--space-2);
   align-items: center;
 }
 
+// One-time code: the field look, set in mono type
 .input {
   width: var(--size-120);
+  max-width: 100%;
   height: var(--control-height);
   padding: var(--space-1) var(--space-2);
-  font-size: var(--font-size-base);
   font-family: var(--font-mono);
   letter-spacing: var(--tracking-wider);
   text-align: center;
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-sm);
-  background: var(--bg-elevated);
-  color: var(--text-primary);
-
-  &:focus {
-    outline: none;
-    border-color: var(--accent);
-    box-shadow: 0 0 0 2px var(--accent-alpha);
-  }
-
-  &:disabled {
-    opacity: var(--opacity-disabled);
-  }
+  @include field-control;
 }
 
-// MfaCodeInput-specific: styles the "Code abgelaufen?" helper line rendered below the form.
-// NOT the banner description (that comes from BotBanner.module.scss .desc via the description prop).
+// MfaCodeInput-specific: the expired-code helper line rendered below the form.
 .desc {
-  font-size: var(--font-size-xs);
-  color: var(--text-secondary);
+  @include text-caption(secondary);
   margin-top: var(--space-2);
-  margin-bottom: var(--space-2);
 }
 
 // Inside a Modal: input + button in a row, helper line below
@@ -54,6 +49,5 @@
   flex-wrap: wrap;
   gap: var(--space-1);
   margin-top: var(--space-3);
-  font-size: var(--font-size-xs);
-  color: var(--text-secondary);
+  @include text-caption(secondary);
 }

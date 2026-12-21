@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { useFormContext } from 'react-hook-form';
-import { Badge, Input, Select, Toggle, Segmented, SegmentButton, UiIcon, Section, LinkButton } from '@/components/ui';
+import { Badge, Input, Select, Toggle, Segmented, SegmentButton, UiIcon, Section, LinkButton, Notice } from '@/components/ui';
 import { formatDayMonthYear } from '@/lib/format-date';
 import { InfoTip } from './InfoTip';
 import { getMinPriceJump, projectReposts, type RepostProjection } from '@/lib/ads/pricing';
@@ -161,70 +161,55 @@ export function PriceReductionSection({ botInfo, onOpenReset }: { botInfo?: BotI
 
           {/* Warning when delay_days > interval (the delay is never satisfied) */}
           {(aprDelayDays ?? 0) > (republicationInterval ?? 7) && (
-            <div className={styles.priceReductionWarning}>
-              <UiIcon name="warning" />
-              <div>
-                <strong>Verzögerung (Tage) wirkungslos</strong>
-                <p>
-                  Der Bot setzt updated_on nach jedem Repost neu. Zwischen zwei Reposts vergehen nur ~{republicationInterval ?? 7} Tage,
-                  aber die Verzögerung erfordert {aprDelayDays} Tage — die Bedingung wird nie erfüllt.
-                  Nutze stattdessen Verzögerung (Reposts).
-                </p>
-              </div>
-            </div>
+            <Notice tone="warning" compact className={styles.priceReductionNotice} title="Verzögerung (Tage) wirkungslos">
+              Der Bot setzt updated_on nach jedem Repost neu. Zwischen zwei Reposts vergehen nur ~{republicationInterval ?? 7} Tage,
+              aber die Verzögerung erfordert {aprDelayDays} Tage — die Bedingung wird nie erfüllt.
+              Nutze stattdessen Verzögerung (Reposts).
+            </Notice>
           )}
 
           {/* Strategy or amount changed in the same edit: the surviving count replays with
               the NEW values on the next publish, so no jump can be computed from the old run. */}
           {aprConfigChanged && botInfo?.price_reduction_count ? (
-            <div className={styles.priceReductionInfo}>
-              <UiIcon name="info" />
-              <div>
-                <strong>Strategy oder Betrag geändert</strong>
-                <p>
-                  Die gezählten Reduktionen rechnet der Bot ab dem nächsten Repost mit den neuen
-                  Werten nach — der Preis kann sich dabei deutlich ändern.
-                </p>
-              </div>
-            </div>
+            <Notice tone="info" compact className={styles.priceReductionNotice} title="Strategy oder Betrag geändert">
+              Die gezählten Reduktionen rechnet der Bot ab dem nächsten Repost mit den neuen
+              Werten nach — der Preis kann sich dabei deutlich ändern.
+            </Notice>
           ) : null}
 
           {/* Warning when changing min_price lets the price jump: the bot replays ALL
               counted reductions against the new min, blocked steps apply immediately */}
           {minPriceJump && (
-            <div className={styles.priceReductionWarning}>
-              <UiIcon name="warning" />
-              <div>
-                <strong>
-                  {minPriceJump.nextPrice < minPriceJump.currentPrice
-                    ? `Preis springt beim nächsten Repost direkt auf ${minPriceJump.nextPrice} €`
-                    : `Preis steigt beim nächsten Repost auf ${minPriceJump.nextPrice} €`}
-                </strong>
-                <p>
-                  {minPriceJump.nextPrice < minPriceJump.currentPrice
-                    ? (minPriceJump.atFloor
-                      ? <>
-                          Der Preis sitzt am bisherigen Mindestpreis ({minPriceJump.currentPrice} €); blockierte
-                          Reduktionen greifen sofort — kein schrittweises Senken.
-                        </>
-                      : <>
-                          {minPriceJump.count} gezählte Reduktionen ergeben den nächsten Repost mit {minPriceJump.nextPrice} € statt eines einzelnen Schritts.
-                        </>)
-                    : <>
-                        Der neue Mindestpreis liegt über dem aktuellen Preis ({minPriceJump.currentPrice} €) — der Preis geht nach oben.
-                      </>}
-                </p>
-                {minPriceJump.blockedCycles > 0 && (
-                  <p>
-                    {minPriceJump.blockedCycles} {minPriceJump.blockedCycles === 1 ? 'Reduktion war' : 'Reduktionen waren'} blockiert.{' '}
-                    {onOpenReset
-                      ? <LinkButton onClick={onOpenReset}>Zähler zurücksetzen</LinkButton>
-                      : <>Zähler unter „Bot-Informationen &amp; Metadaten“ zurücksetzen</>}{' '}
-                    — die Senkung startet dann neu (nächster Repost: Startpreis − 1 Schritt).
-                  </p>
-                )}
-              </div>
-            </div>
+            <Notice
+              tone="warning"
+              compact
+              className={styles.priceReductionNotice}
+              title={minPriceJump.nextPrice < minPriceJump.currentPrice
+                ? `Preis springt beim nächsten Repost direkt auf ${minPriceJump.nextPrice} €`
+                : `Preis steigt beim nächsten Repost auf ${minPriceJump.nextPrice} €`}
+              note={minPriceJump.blockedCycles > 0 && (
+                <>
+                  {minPriceJump.blockedCycles} {minPriceJump.blockedCycles === 1 ? 'Reduktion war' : 'Reduktionen waren'} blockiert.{' '}
+                  {onOpenReset
+                    ? <LinkButton onClick={onOpenReset}>Zähler zurücksetzen</LinkButton>
+                    : <>Zähler unter „Bot-Informationen &amp; Metadaten“ zurücksetzen</>}{' '}
+                  — die Senkung startet dann neu (nächster Repost: Startpreis − 1 Schritt).
+                </>
+              )}
+            >
+              {minPriceJump.nextPrice < minPriceJump.currentPrice
+                ? (minPriceJump.atFloor
+                  ? <>
+                      Der Preis sitzt am bisherigen Mindestpreis ({minPriceJump.currentPrice} €); blockierte
+                      Reduktionen greifen sofort — kein schrittweises Senken.
+                    </>
+                  : <>
+                      {minPriceJump.count} gezählte Reduktionen ergeben den nächsten Repost mit {minPriceJump.nextPrice} € statt eines einzelnen Schritts.
+                    </>)
+                : <>
+                    Der neue Mindestpreis liegt über dem aktuellen Preis ({minPriceJump.currentPrice} €) — der Preis geht nach oben.
+                  </>}
+            </Notice>
           )}
 
           <Toggle
@@ -409,50 +394,38 @@ function PricePreview({
   return (
     <div className={styles.pricePreviewWrap}>
       {isFirstStepIneffective && (
-        <div className={styles.priceReductionWarning}>
-          <UiIcon name="warning" />
-          <div>
-            <strong>Preisreduktion wirkungslos</strong>
-            <p>
-              {strategy === 'PERCENTAGE'
-                ? `${amount}% von ${roundedPrice} € = ${rawReduction.toFixed(2)} € Reduktion`
-                : `${amount} € Reduktion`
-              } — nach Rundung auf ganze Euro bleibt der Preis bei {roundedPrice} €.
-              {strategy === 'PERCENTAGE'
-                ? ` Erhöhe den Prozentsatz oder wechsle zu „Fester Betrag" mit mindestens 1 €.`
-                : ` Setze den Betrag auf mindestens 1 €.`
-              }
-            </p>
-          </div>
-        </div>
+        <Notice tone="warning" compact className={styles.priceReductionNotice} title="Preisreduktion wirkungslos">
+          {strategy === 'PERCENTAGE'
+            ? `${amount}% von ${roundedPrice} € = ${rawReduction.toFixed(2)} € Reduktion`
+            : `${amount} € Reduktion`
+          } — nach Rundung auf ganze Euro bleibt der Preis bei {roundedPrice} €.
+          {strategy === 'PERCENTAGE'
+            ? ` Erhöhe den Prozentsatz oder wechsle zu „Fester Betrag" mit mindestens 1 €.`
+            : ` Setze den Betrag auf mindestens 1 €.`
+          }
+        </Notice>
       )}
 
       {isPriceStuck && stuckPrice != null && (
-        <div className={styles.priceReductionInfo}>
-          <UiIcon name="alertCircle" />
-          <div>
-            <strong>Der Preis würde bei {stuckPrice} € stecken bleiben</strong>
-            <p>
-              {stuckPrice} € × {100 - amount!}% = {(stuckPrice * (1 - amount! / 100)).toFixed(2)} € — nach Rundung auf ganze Euro wieder {stuckPrice} €.
-              Der Bot publiziert dann weiterhin zu diesem Preis.
-              {strategy === 'PERCENTAGE'
-                ? ` Tipp: Erhöhe den Prozentsatz oder setze den Mindestpreis auf ${stuckPrice} €.`
-                : ` Tipp: Erhöhe den Betrag oder setze den Mindestpreis auf ${stuckPrice} €.`
-              }
-            </p>
-          </div>
-        </div>
+        <Notice tone="info" compact className={styles.priceReductionNotice} title={`Der Preis würde bei ${stuckPrice} € stecken bleiben`}>
+          {stuckPrice} € × {100 - amount!}% = {(stuckPrice * (1 - amount! / 100)).toFixed(2)} € — nach Rundung auf ganze Euro wieder {stuckPrice} €.
+          Der Bot publiziert dann weiterhin zu diesem Preis.
+          {strategy === 'PERCENTAGE'
+            ? ` Tipp: Erhöhe den Prozentsatz oder setze den Mindestpreis auf ${stuckPrice} €.`
+            : ` Tipp: Erhöhe den Betrag oder setze den Mindestpreis auf ${stuckPrice} €.`
+          }
+        </Notice>
       )}
 
       <div className={styles.pricePreviewHeader}>
         <label className={styles.pricePreviewLabel}>Preisreduktion Vorschau</label>
         <Segmented label="Vorschau-Ansicht" size="sm">
           <SegmentButton size="sm" active={mode === 'chips'} onClick={() => setMode('chips')}>
-            <UiIcon name="list" size={14} />
+            <UiIcon name="list" size="xs" />
             Kompakt
           </SegmentButton>
           <SegmentButton size="sm" active={mode === 'timeline'} onClick={() => setMode('timeline')}>
-            <UiIcon name="clock" size={14} />
+            <UiIcon name="clock" size="xs" />
             Zeitleiste
           </SegmentButton>
         </Segmented>

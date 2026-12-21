@@ -1,3 +1,5 @@
+@use '../../styles/mixins' as *;
+
 /* Unified toolbar: search · count · status group · view switch — all controls share --toolbar-height */
 
 .toolbar {
@@ -12,20 +14,18 @@
 /* Card view: the search takes the free width left of the controls */
 .searchWrap {
   flex: 1 1 0%;
-  min-width: 240px;
+  min-width: var(--size-240);
 }
 
 .kbd {
+  @include text-micro(muted, bold);
   flex-shrink: 0;
-  margin-right: var(--space-1-5);
+  margin-right: var(--space-2);
   padding: var(--space-px) var(--space-1);
-  border: 1px solid var(--border-color-hover);
+  border: var(--border-width) solid var(--border-color-hover);
   border-radius: var(--radius-sm);
   background: var(--bg-elevated);
-  color: var(--text-muted);
   font-family: var(--font-sans);
-  font-size: var(--font-size-2xs);
-  font-weight: var(--font-bold);
 
   @media (pointer: coarse) {
     display: none;
@@ -36,7 +36,7 @@
 .right {
   display: flex;
   align-items: center;
-  gap: var(--space-2-5);
+  gap: var(--space-2);
   flex-wrap: wrap;
 }
 
@@ -44,10 +44,9 @@
   flex-shrink: 0;
 }
 
-/* Filter trigger: label, count and badge inside the dark small button, 2px taller than the `sm` size */
+/* Filter trigger: label, count and badge inside the dark small button */
 .right .trigger {
   max-width: 100%;
-  height: var(--space-8-5);
 }
 
 .triggerLabel {
@@ -57,10 +56,7 @@
 }
 
 .triggerCount {
-  padding: 0 var(--space-1-5);
-  border-radius: var(--radius-full);
-  background: color-mix(in srgb, currentColor 22%, transparent);
-  font-size: var(--font-size-xs-plus);
+  @include count-pill(inverse);
 }
 
 .triggerDivider {
@@ -70,7 +66,7 @@
 }
 
 
-@media (max-width: 900px) {
+@media (max-width: 767px) {
   .searchWrap {
     flex-basis: 100%;
   }
@@ -84,7 +80,7 @@
 /* Phone: search row, then status group (stretches) + icon-only view switch; slimmer 36px controls, 12px labels */
 @media (max-width: 560px) {
   .toolbar {
-    gap: var(--space-2-5);
+    gap: var(--space-2);
   }
 
   .searchWrap {

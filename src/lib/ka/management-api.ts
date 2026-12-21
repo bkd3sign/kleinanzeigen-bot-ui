@@ -57,12 +57,13 @@ interface KaManageResponse {
 /**
  * Outcome of one fetch of the own ad list; only 'ok' carries data (a partial list never does).
  * `blocked` = Kleinanzeigen refused (`retryAfterMs` from its Retry-After); `deferred` = a bot job or the login
- * window holds the browser, so nothing was asked and nothing is wrong.
+ * window holds the browser, so nothing was asked and nothing is wrong. `account_changed` = the session belongs to another
+ * Kleinanzeigen account than the stored history; nothing is asked or written until the user chooses (`ka-account`).
  */
 export type KaAdsResult =
   | { status: 'ok'; ads: KaManageAd[]; quota?: StatsQuota }
   | { status: 'blocked'; retryAfterMs?: number }
-  | { status: 'no-session' | 'expired' | 'unreachable' | 'deferred' };
+  | { status: 'no-session' | 'expired' | 'unreachable' | 'deferred' | 'account_changed' };
 
 /**
  * Account usage per quota bucket from the management response (`bizJsonModel.quotaUsageAccounts.userAccount
@@ -89,6 +90,16 @@ export function loadSessionCookies(workspace: string): string | null {
       fs.readFileSync(path.join(workspace, SESSION_FILE), 'utf-8'),
     ) as { cookies: string };
     return data.cookies || null;
+  } catch {
+    return null;
+  }
+}
+
+/** The account the stored session belongs to (`userId` of the login); null without a usable session file. */
+export function loadSessionUserId(workspace: string): number | null {
+  try {
+    const data = JSON.parse(fs.readFileSync(path.join(workspace, SESSION_FILE), 'utf-8')) as { userId?: unknown };
+    return typeof data.userId === 'number' && data.userId > 0 ? data.userId : null;
   } catch {
     return null;
   }

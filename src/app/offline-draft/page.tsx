@@ -313,7 +313,7 @@ export default function OfflineDraftPage() {
                           {`${draft.images.length} ${draft.images.length === 1 ? 'Foto' : 'Fotos'} · ${formatDayMonthTime(draft.createdAt)} · ${stateLabel(draft)}`}
                         </span>
                       </div>
-                      <Button variant="ghost" size="iconSm" className={styles.savedRemove} onClick={() => { void remove(draft); }} aria-label={`Entwurf „${draft.title || 'Ohne Titel'}“ löschen`}><UiIcon name="close" size={18} /></Button>
+                      <Button variant="ghost" size="iconSm" className={styles.savedRemove} onClick={() => { void remove(draft); }} aria-label={`Entwurf „${draft.title || 'Ohne Titel'}“ löschen`}><UiIcon name="close" size="md" /></Button>
                     </li>
                   ))}
                 </ul>

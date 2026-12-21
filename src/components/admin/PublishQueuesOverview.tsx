@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { Badge, Button, FieldHint, Table, TableCard, TableEmpty, Td, Th, Tr, showConfirm, useToast } from '@/components/ui';
+import { Badge, Button, FieldHint, RowMenu, Table, TableCard, TableEmpty, Td, Th, Tr, UiIcon, showConfirm, useToast } from '@/components/ui';
 import type { PublishQueueAccount, PublishQueuesOverviewData } from '@/types/publish-queue';
 import { invalidatePublishQueue, useAdminPublishQueues } from '@/hooks/usePublishQueue';
 import { api } from '@/lib/api/client';
@@ -102,16 +102,16 @@ export function PublishQueuesOverview({ enabled = true }: { enabled?: boolean })
         <TableEmpty>Keine wartenden Anzeigen</TableEmpty>
       ) : (
         <TableCard bare>
-          <Table compact aria-label="Warteschlangen der Konten">
+          <Table compact className={styles.table} aria-label="Warteschlangen der Konten">
             <thead>
               <tr>
                 <Th>Konto</Th>
                 <Th>Status</Th>
                 <Th align="end">Wartend</Th>
-                <Th align="end" hideNarrow>Zeitfenster</Th>
-                <Th align="end" hideNarrow>Kontingent</Th>
-                <Th hideNarrow hideMedium>Nächster Start</Th>
-                <Th align="end" sticky="end" className={styles.actions}>Aktion</Th>
+                <Th align="end">Zeitfenster</Th>
+                <Th align="end">Kontingent</Th>
+                <Th>Nächster Start</Th>
+                <Th actions>Aktion</Th>
               </tr>
             </thead>
             <tbody>
@@ -120,12 +120,15 @@ export function PublishQueuesOverview({ enabled = true }: { enabled?: boolean })
                   <Td strong truncate nowrap className={styles.name}>{account.user}</Td>
                   <Td nowrap>{statusBadge(account)}</Td>
                   <Td align="end" nowrap>{account.waiting}</Td>
-                  <Td align="end" nowrap hideNarrow>{windowCell(account, data)}</Td>
-                  <Td align="end" nowrap hideNarrow>{account.quota ? `${account.quota.used} / ${account.quota.limit}` : '–'}</Td>
-                  <Td nowrap hideNarrow hideMedium>{account.next_start_at ? formatDayMonthTime(account.next_start_at) : '–'}</Td>
-                  <Td align="end" nowrap sticky="end" className={styles.actions}>
+                  <Td align="end" nowrap>{windowCell(account, data)}</Td>
+                  <Td align="end" nowrap>{account.quota ? `${account.quota.used} / ${account.quota.limit}` : '–'}</Td>
+                  <Td nowrap>{account.next_start_at ? formatDayMonthTime(account.next_start_at) : '–'}</Td>
+                  <Td actions>
                     {account.user_id && (account.admin_paused || (account.stop && account.stop !== 'quota')) && (
-                      <Button variant="secondary" size="sm" loading={busy === account.user_id} onClick={() => resume(account.user_id!, account.user)}>Fortsetzen</Button>
+                      <RowMenu
+                        loading={busy === account.user_id}
+                        items={[{ label: 'Fortsetzen', icon: <UiIcon name="play" size="xs" />, onClick: () => resume(account.user_id!, account.user) }]}
+                      />
                     )}
                   </Td>
                 </Tr>

@@ -1,10 +1,12 @@
+@use '../../styles/mixins' as *;
+
 /* Auth pages: login & register — centered card layout */
 
 .authPage {
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 80vh;
+  min-height: var(--centered-page-min-height);
   padding: var(--space-4);
 }
 
@@ -12,49 +14,31 @@
   width: 100%;
   max-width: var(--size-420);
   padding: var(--space-8);
-  background: var(--bg-elevated);
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-card);
-  box-shadow: var(--shadow-card-rest);
+  @include card-surface(false);
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: var(--space-3);
-  animation: cardSlideUp var(--duration-slower-plus) var(--ease-out) both;
+  animation: cardSlideUp var(--duration-slower) var(--ease-out) both;
 }
 
 .authEyebrow {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1-5);
-  padding: var(--space-0-5) var(--space-2-5);
-  border-radius: var(--radius-full);
-  background: var(--accent-muted);
-  color: var(--accent);
-  font-size: var(--font-size-2xs);
-  font-weight: var(--font-semibold);
-  letter-spacing: var(--tracking-normal);
-  text-transform: uppercase;
+  @include eyebrow-pill;
 }
 
 .authEyebrowDot {
-  width: var(--space-1-5);
-  height: var(--space-1-5);
-  border-radius: var(--radius-full);
-  background: var(--accent);
+  @include eyebrow-dot;
 }
 
 /* Sign-in logo: bounces in, then floats */
 .authLogo {
-  animation: bounceIn var(--duration-intro) var(--ease-out) var(--duration-instant) both, logoFloat var(--duration-float) ease-in-out var(--duration-long) infinite;
+  animation: bounceIn var(--duration-long) var(--ease-out) var(--duration-fast) both, logoFloat var(--duration-float) ease-in-out var(--duration-long) infinite;
 }
 
 .authTitle {
+  @include text-role(2xl, primary, extrabold);
   margin: 0;
-  font-size: var(--font-size-2xl);
-  font-weight: var(--font-extrabold);
   letter-spacing: var(--tracking-display);
-  color: var(--text-primary);
 }
 
 .authForm {
@@ -79,18 +63,17 @@
 /* Error that belongs to no field (invite link, network): box above the form; field errors sit under their field */
 .authError {
   width: 100%;
-  padding: var(--space-3) var(--space-3-5);
+  padding: var(--space-3) var(--space-3);
   background: var(--red-muted);
   border-radius: var(--radius-xl);
   color: var(--red);
   font-size: var(--font-size-sm);
-  animation: shake var(--duration-slower-plus) var(--ease-out), errorSlideIn var(--duration-base) var(--ease-out);
+  animation: shake var(--duration-slower) var(--ease-out), errorSlideIn var(--duration-medium) var(--ease-out);
 }
 
 .authMessage {
   text-align: center;
-  color: var(--text-muted);
-  font-size: var(--font-size-sm);
+  @include text-note(muted);
   margin: 0;
 }
 

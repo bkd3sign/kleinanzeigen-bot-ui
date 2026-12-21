@@ -16,7 +16,7 @@ let workspace: string;
 let downloadDir: string;
 let adsDir: string;
 
-beforeEach(() => {
+beforeEach(async () => {
   workspace = fs.mkdtempSync(path.join(os.tmpdir(), 'archive-test-'));
   downloadDir = path.join(workspace, 'downloaded-ads');
   adsDir = path.join(workspace, 'ads');
@@ -24,35 +24,35 @@ beforeEach(() => {
   fs.mkdirSync(adsDir, { recursive: true });
 });
 
-afterEach(() => {
+afterEach(async () => {
   fs.rmSync(workspace, { recursive: true, force: true });
 });
 
 describe('resolveArchiveDir', () => {
-  it('returns archive dir at workspace root', () => {
+  it('returns archive dir at workspace root', async () => {
     expect(resolveArchiveDir('/workspace')).toBe(path.join('/workspace', 'archive'));
   });
 });
 
 describe('resolveArchiveSubDir', () => {
-  it('returns ads subdir', () => {
+  it('returns ads subdir', async () => {
     expect(resolveArchiveSubDir('/workspace', ARCHIVE_SUBDIR_ADS))
       .toBe(path.join('/workspace', 'archive', 'ads'));
   });
 
-  it('returns downloads subdir', () => {
+  it('returns downloads subdir', async () => {
     expect(resolveArchiveSubDir('/workspace', ARCHIVE_SUBDIR_DOWNLOADS))
       .toBe(path.join('/workspace', 'archive', 'downloads'));
   });
 });
 
 describe('archiveAdFolder', () => {
-  it('moves ad from downloaded-ads to archive/downloads', () => {
+  it('moves ad from downloaded-ads to archive/downloads', async () => {
     const adFolder = path.join(downloadDir, 'ad_my_item');
     fs.mkdirSync(adFolder);
     fs.writeFileSync(path.join(adFolder, 'ad_my_item.yaml'), 'id: 123\n');
 
-    archiveAdFolder(adFolder, workspace, ARCHIVE_SUBDIR_DOWNLOADS);
+    await archiveAdFolder(adFolder, workspace, ARCHIVE_SUBDIR_DOWNLOADS);
 
     expect(fs.existsSync(adFolder)).toBe(false);
     expect(
@@ -60,12 +60,12 @@ describe('archiveAdFolder', () => {
     ).toBe(true);
   });
 
-  it('moves ad from ads to archive/ads', () => {
+  it('moves ad from ads to archive/ads', async () => {
     const adFolder = path.join(adsDir, 'ad_my_draft');
     fs.mkdirSync(adFolder);
     fs.writeFileSync(path.join(adFolder, 'ad_my_draft.yaml'), 'active: false\n');
 
-    archiveAdFolder(adFolder, workspace, ARCHIVE_SUBDIR_ADS);
+    await archiveAdFolder(adFolder, workspace, ARCHIVE_SUBDIR_ADS);
 
     expect(fs.existsSync(adFolder)).toBe(false);
     expect(
@@ -73,40 +73,40 @@ describe('archiveAdFolder', () => {
     ).toBe(true);
   });
 
-  it('creates the archive subdir when it does not exist', () => {
+  it('creates the archive subdir when it does not exist', async () => {
     const adFolder = path.join(downloadDir, 'ad_new_item');
     fs.mkdirSync(adFolder);
-    archiveAdFolder(adFolder, workspace, ARCHIVE_SUBDIR_DOWNLOADS);
+    await archiveAdFolder(adFolder, workspace, ARCHIVE_SUBDIR_DOWNLOADS);
     expect(fs.existsSync(path.join(workspace, 'archive', 'downloads'))).toBe(true);
   });
 
-  it('is a no-op when the source folder does not exist', () => {
+  it('is a no-op when the source folder does not exist', async () => {
     const adFolder = path.join(downloadDir, 'ad_nonexistent');
-    expect(() => archiveAdFolder(adFolder, workspace, ARCHIVE_SUBDIR_DOWNLOADS)).not.toThrow();
+    await expect(archiveAdFolder(adFolder, workspace, ARCHIVE_SUBDIR_DOWNLOADS)).resolves.not.toThrow();
     expect(fs.existsSync(path.join(workspace, 'archive'))).toBe(false);
   });
 
-  it('moves images alongside the YAML', () => {
+  it('moves images alongside the YAML', async () => {
     const adFolder = path.join(downloadDir, 'ad_with_images');
     fs.mkdirSync(adFolder);
     fs.writeFileSync(path.join(adFolder, 'ad_with_images.yaml'), 'id: 789\n');
     fs.writeFileSync(path.join(adFolder, 'ad_with_images__img1.jpg'), 'img');
 
-    archiveAdFolder(adFolder, workspace, ARCHIVE_SUBDIR_DOWNLOADS);
+    await archiveAdFolder(adFolder, workspace, ARCHIVE_SUBDIR_DOWNLOADS);
 
     expect(
       fs.existsSync(path.join(workspace, 'archive', 'downloads', 'ad_with_images', 'ad_with_images__img1.jpg'))
     ).toBe(true);
   });
 
-  it('is a no-op when the destination already exists', () => {
+  it('is a no-op when the destination already exists', async () => {
     const adFolder = path.join(downloadDir, 'ad_duplicate');
     const archiveFolder = path.join(workspace, 'archive', 'downloads', 'ad_duplicate');
     fs.mkdirSync(adFolder);
     fs.mkdirSync(archiveFolder, { recursive: true });
     fs.writeFileSync(path.join(archiveFolder, 'existing.yaml'), 'id: 123\n');
 
-    archiveAdFolder(adFolder, workspace, ARCHIVE_SUBDIR_DOWNLOADS);
+    await archiveAdFolder(adFolder, workspace, ARCHIVE_SUBDIR_DOWNLOADS);
 
     expect(fs.existsSync(adFolder)).toBe(true);
     expect(fs.existsSync(path.join(archiveFolder, 'existing.yaml'))).toBe(true);
@@ -114,7 +114,7 @@ describe('archiveAdFolder', () => {
 });
 
 describe('unarchiveAdFolder', () => {
-  it('restores from archive/downloads to downloaded-ads', () => {
+  it('restores from archive/downloads to downloaded-ads', async () => {
     const archiveSubDir = path.join(workspace, 'archive', 'downloads', 'ad_my_item');
     fs.mkdirSync(archiveSubDir, { recursive: true });
     fs.writeFileSync(path.join(archiveSubDir, 'ad_my_item.yaml'), 'id: 123\n');
@@ -125,7 +125,7 @@ describe('unarchiveAdFolder', () => {
     expect(fs.existsSync(path.join(downloadDir, 'ad_my_item', 'ad_my_item.yaml'))).toBe(true);
   });
 
-  it('restores from archive/ads back to ads dir', () => {
+  it('restores from archive/ads back to ads dir', async () => {
     const archiveSubDir = path.join(workspace, 'archive', 'ads', 'ad_my_draft');
     fs.mkdirSync(archiveSubDir, { recursive: true });
     fs.writeFileSync(path.join(archiveSubDir, 'ad_my_draft.yaml'), 'active: false\n');
@@ -136,12 +136,12 @@ describe('unarchiveAdFolder', () => {
     expect(fs.existsSync(path.join(adsDir, 'ad_my_draft', 'ad_my_draft.yaml'))).toBe(true);
   });
 
-  it('is a no-op when the archived folder does not exist', () => {
+  it('is a no-op when the archived folder does not exist', async () => {
     const archiveSubDir = path.join(workspace, 'archive', 'downloads', 'ad_nonexistent');
     expect(() => unarchiveAdFolder(archiveSubDir, workspace, adsDir, downloadDir)).not.toThrow();
   });
 
-  it('is a no-op when the destination already exists', () => {
+  it('is a no-op when the destination already exists', async () => {
     const adFolder = path.join(downloadDir, 'ad_existing');
     const archiveSubDir = path.join(workspace, 'archive', 'downloads', 'ad_existing');
     fs.mkdirSync(adFolder, { recursive: true });
@@ -156,7 +156,7 @@ describe('unarchiveAdFolder', () => {
 });
 
 describe('migrateArchiveIfNeeded', () => {
-  it('moves old downloaded-ads/archive contents to workspace/archive/downloads', () => {
+  it('moves old downloaded-ads/archive contents to workspace/archive/downloads', async () => {
     const oldArchiveDir = path.join(downloadDir, 'archive');
     const oldFolder = path.join(oldArchiveDir, 'ad_old_item');
     fs.mkdirSync(oldFolder, { recursive: true });
@@ -170,7 +170,7 @@ describe('migrateArchiveIfNeeded', () => {
     ).toBe(true);
   });
 
-  it('removes old archive dir after all items are migrated', () => {
+  it('removes old archive dir after all items are migrated', async () => {
     const oldArchiveDir = path.join(downloadDir, 'archive');
     fs.mkdirSync(path.join(oldArchiveDir, 'ad_item'), { recursive: true });
     fs.writeFileSync(path.join(oldArchiveDir, 'ad_item', 'ad_item.yaml'), 'id: 1\n');
@@ -180,12 +180,12 @@ describe('migrateArchiveIfNeeded', () => {
     expect(fs.existsSync(oldArchiveDir)).toBe(false);
   });
 
-  it('is a no-op when there is no old archive', () => {
+  it('is a no-op when there is no old archive', async () => {
     expect(() => migrateArchiveIfNeeded(workspace, downloadDir)).not.toThrow();
     expect(fs.existsSync(path.join(workspace, 'archive'))).toBe(false);
   });
 
-  it('does not overwrite existing entry in the new location', () => {
+  it('does not overwrite existing entry in the new location', async () => {
     const oldArchiveDir = path.join(downloadDir, 'archive');
     const oldFolder = path.join(oldArchiveDir, 'ad_conflict');
     const newFolder = path.join(workspace, 'archive', 'downloads', 'ad_conflict');
@@ -200,7 +200,7 @@ describe('migrateArchiveIfNeeded', () => {
     expect(fs.readFileSync(path.join(newFolder, 'ad_conflict.yaml'), 'utf-8')).toBe('id: 2\n');
   });
 
-  it('keeps old archive dir when some items could not be migrated', () => {
+  it('keeps old archive dir when some items could not be migrated', async () => {
     const oldArchiveDir = path.join(downloadDir, 'archive');
     const oldFolder = path.join(oldArchiveDir, 'ad_conflict');
     const newFolder = path.join(workspace, 'archive', 'downloads', 'ad_conflict');
@@ -215,7 +215,7 @@ describe('migrateArchiveIfNeeded', () => {
     expect(fs.existsSync(oldArchiveDir)).toBe(true);
   });
 
-  it('removes empty old archive dir', () => {
+  it('removes empty old archive dir', async () => {
     const oldArchiveDir = path.join(downloadDir, 'archive');
     fs.mkdirSync(oldArchiveDir, { recursive: true });
 
@@ -224,7 +224,7 @@ describe('migrateArchiveIfNeeded', () => {
     expect(fs.existsSync(oldArchiveDir)).toBe(false);
   });
 
-  it('removes old archive dir along with stray non-directory files after full migration', () => {
+  it('removes old archive dir along with stray non-directory files after full migration', async () => {
     const oldArchiveDir = path.join(downloadDir, 'archive');
     fs.mkdirSync(path.join(oldArchiveDir, 'ad_item'), { recursive: true });
     fs.writeFileSync(path.join(oldArchiveDir, 'ad_item', 'ad_item.yaml'), 'id: 1\n');

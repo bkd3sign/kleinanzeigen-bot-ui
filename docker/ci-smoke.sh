@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runtime smoke test of a built image (start, health, setup + login, bot, bot-sync, uploads, shutdown); only `bot version` runs.
+# Runtime smoke test of a built image (start, health, setup + login, bot, bot-sync, uploads, legacy workspace migration, hard kill, shutdown); only `bot version` runs.
 # Usage: ci-smoke.sh <image> [host-port]. Helpers: start_container NAME [ENV=value…], auth_token (admin JWT),
 # seed_ad_with_jpg TOKEN BYTES (ad plus a JPEG of BYTES bytes; prints "<ad file> <image name>").
 set -euo pipefail
@@ -16,8 +16,34 @@ ADMIN_PASSWORD="SmokeTest123!"
 # 10 MiB that Next buffers for middleware by default, but the file itself is accepted.
 UPLOAD_NEAR_LIMIT_BYTES=10485700
 
-cleanup() { docker rm -f "$NAME" >/dev/null 2>&1 || true; rm -f "$BODY_FILE" "$JPG_FILE"; }
+WRITER=""
+# Kill a process and all its descendants (the writer's curl runs two levels down, inside a command substitution).
+kill_tree() {
+  local child
+  for child in $(pgrep -P "$1" 2>/dev/null || true); do kill_tree "$child"; done
+  kill "$1" 2>/dev/null || true
+}
+# The loop checks the stop file before every request, so no new curl starts once it exists; then the tree is killed and swept.
+stop_writer() {
+  [ -n "$WRITER" ] || return 0
+  touch "$WRITES_FILE.stop"
+  for _ in $(seq 1 20); do kill -0 "$WRITER" 2>/dev/null || break; sleep 0.5; done
+  kill_tree "$WRITER"
+  sleep 0.2
+  kill_tree "$WRITER"
+  kill -9 "$WRITER" 2>/dev/null || true
+  wait "$WRITER" 2>/dev/null || true
+  WRITER=""
+}
+# Further INT/TERM must not interrupt the cleanup (a second Ctrl-C would skip `docker rm`).
+cleanup() {
+  trap '' INT TERM
+  stop_writer
+  docker rm -f "$NAME" "kbu-legacy-$$" >/dev/null 2>&1 || true
+  rm -f "$BODY_FILE" "$JPG_FILE" "${WRITES_FILE:-}" "${WRITES_FILE:+$WRITES_FILE.stop}"
+}
 trap cleanup EXIT
+trap 'exit 130' INT TERM
 fail() {
   echo "SMOKE FAIL: $*" >&2
   echo "--- container log (last 40 lines) ---" >&2
@@ -25,6 +51,15 @@ fail() {
   exit 1
 }
 ok() { echo "SMOKE OK: $*"; }
+
+wait_healthy() {
+  local healthy=0
+  for _ in $(seq 1 45); do
+    if curl -fsS -o /dev/null "$BASE/api/system/ping" 2>/dev/null; then healthy=1; break; fi
+    sleep 2
+  done
+  [ "$healthy" = 1 ] || fail "health: /api/system/ping never answered"
+}
 
 start_container() {
   local name="$1"; shift
@@ -35,12 +70,25 @@ start_container() {
   docker rm -f "$NAME" >/dev/null 2>&1 || true
   docker run -d --name "$NAME" --shm-size=512m -e BOT_AUTO_SYNC=false ${env_args[@]+"${env_args[@]}"} \
     -p "127.0.0.1:${PORT}:3000" "$IMG" >/dev/null
-  local healthy=0
-  for _ in $(seq 1 45); do
-    if curl -fsS -o /dev/null "$BASE/api/system/ping" 2>/dev/null; then healthy=1; break; fi
-    sleep 2
-  done
-  [ "$healthy" = 1 ] || fail "health: /api/system/ping never answered"
+  wait_healthy
+}
+
+# A container whose workspace starts like one of the previous release: legacy stats and last-download files, no `.data/`.
+start_legacy_container() {
+  NAME="$LEGACY_NAME"
+  docker rm -f "$NAME" >/dev/null 2>&1 || true
+  docker create --name "$NAME" --shm-size=512m -e BOT_AUTO_SYNC=false -p "127.0.0.1:${PORT}:3000" "$IMG" >/dev/null
+  # /workspace does not exist in a created-only container: ship the directory together with the file.
+  local stage
+  stage="$(mktemp -d)"
+  mkdir "$stage/workspace"
+  cp "$LEGACY_FIXTURE" "$stage/workspace/.ad-stats.json"
+  chmod 755 "$stage/workspace"
+  # COPYFILE_DISABLE and --no-xattrs keep macOS metadata out; the daemon rejects com.apple.* xattrs.
+  COPYFILE_DISABLE=1 tar --no-xattrs -C "$stage" -cf - workspace | docker cp - "$NAME:/"
+  rm -rf "$stage"
+  docker start "$NAME" >/dev/null
+  wait_healthy
 }
 
 auth_token() {
@@ -143,6 +191,91 @@ grep -q 'unregister' <<<"$sw_kill" || fail "/sw.js does not contain the kill scr
 curl -fsS "$BASE/api/system/pwa-config" > "$BODY_FILE" || fail "pwa-config not served with PWA_DISABLED=true"
 grep -q '"disabled":true' "$BODY_FILE" || fail "pwa-config should report disabled:true"
 ok "PWA_DISABLED=true serves the self-destroying worker"
+
+# Storage migration: a workspace of the previous release (legacy files, no `.data/`) must migrate on start, keep its legacy
+# files, and survive a hard kill in the middle of writes.
+docker rm -f "$NAME" >/dev/null 2>&1 || true
+LEGACY_NAME="kbu-legacy-$$"
+LEGACY_FIXTURE="$(cd "$(dirname "$0")" && pwd)/../src/lib/store/__tests__/fixtures/legacy/ad-stats.json"
+[ -s "$LEGACY_FIXTURE" ] || fail "legacy stats fixture missing: $LEGACY_FIXTURE"
+start_legacy_container
+journal_ready=0
+for _ in $(seq 1 30); do
+  if docker exec "$NAME" test -s /workspace/.data/migration.json 2>/dev/null; then journal_ready=1; break; fi
+  sleep 1
+done
+[ "$journal_ready" = 1 ] || fail "migration journal /workspace/.data/migration.json never appeared"
+docker exec "$NAME" node -e "const j=require('/workspace/.data/migration.json');const r=j.datasets['ad-stats'];process.exit(r&&r.status==='done'?0:1)" \
+  || fail "ad-stats was not migrated from the legacy file: $(docker exec "$NAME" cat /workspace/.data/migration.json | head -c 600)"
+want=$(shasum -a 256 "$LEGACY_FIXTURE" | cut -d' ' -f1)
+got=$(docker exec "$NAME" sha256sum /workspace/.ad-stats.json | cut -d' ' -f1)
+[ "$want" = "$got" ] || fail "the legacy stats file was changed by the migration"
+docker exec "$NAME" test -s /workspace/.data/ad-stats/current.json || fail "ad-stats/current.json missing after the migration"
+ok "legacy workspace migrates, legacy file untouched"
+
+code=$(curl -s -o "$BODY_FILE" -w '%{http_code}' -H 'Content-Type: application/json' -d "$setup" "$BASE/api/system/setup")
+[ "$code" = 200 ] || fail "setup on the legacy workspace returned HTTP $code"
+TOKEN="$(auth_token)"
+code=$(curl -s -o "$BODY_FILE" -w '%{http_code}' -H "Authorization: Bearer $TOKEN" "$BASE/api/data/ad-stats/current")
+[ "$code" = 200 ] || fail "ad-stats/current answered HTTP $code on the migrated workspace"
+grep -q '"ads":{"' "$BODY_FILE" || fail "ad-stats/current holds no ads after the migration: $(head -c 300 "$BODY_FILE")"
+ok "migrated history is served"
+
+# Hard kill while the app writes settings (what a sync does too): atomic files stay whole, no leftovers, nothing quarantined.
+WRITES_FILE="$(mktemp)"
+WRITER_TARGET="$NAME"
+(
+  trap 'exit 0' TERM
+  i=0
+  # Bounded: at most 4000 writes, and it ends as soon as the container is no longer running.
+  while [ "$i" -lt 4000 ]; do
+    [ -e "$WRITES_FILE.stop" ] && break
+    i=$((i + 1))
+    if [ $((i % 10)) = 0 ] && [ "$(docker inspect -f '{{.State.Running}}' "$WRITER_TARGET" 2>/dev/null)" != true ]; then break; fi
+    code=$(curl -s --connect-timeout 2 --max-time 5 -o /dev/null -w '%{http_code}' -X PATCH -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+      -d "{\"key\":\"quotaBar.hiddenUntil\",\"value\":$((1800000000000 + i))}" "$BASE/api/settings") || code=000
+    [ "$code" = 200 ] && echo . >> "$WRITES_FILE"
+  done
+) &
+WRITER=$!
+# Kill only once enough writes are confirmed, so the kill really lands in a stream of writes.
+for _ in $(seq 1 60); do
+  [ "$(wc -l < "$WRITES_FILE" | tr -d ' ')" -ge 20 ] && break
+  sleep 0.5
+done
+[ "$(wc -l < "$WRITES_FILE" | tr -d ' ')" -ge 20 ] || { stop_writer; fail "fewer than 20 settings writes were confirmed before the kill"; }
+docker kill "$NAME" >/dev/null
+stop_writer
+rm -f "$WRITES_FILE"
+docker start "$NAME" >/dev/null
+wait_healthy
+TOKEN="$(auth_token)"
+code=$(curl -s -o "$BODY_FILE" -w '%{http_code}' -H "Authorization: Bearer $TOKEN" "$BASE/api/settings")
+[ "$code" = 200 ] || fail "settings unreadable after the kill (HTTP $code)"
+grep -q '"quotaBar.hiddenUntil":{"value":18' "$BODY_FILE" || fail "the written setting is gone after the kill: $(head -c 300 "$BODY_FILE")"
+code=$(curl -s -o "$BODY_FILE" -w '%{http_code}' -H "Authorization: Bearer $TOKEN" "$BASE/api/data/ad-stats/current")
+[ "$code" = 200 ] || fail "ad-stats/current unreadable after the kill (HTTP $code)"
+# Integrity: every JSON file under .data parses and nothing was quarantined. A .tmp younger than 60 s may remain (kept on purpose).
+docker exec "$NAME" node -e "
+const fs=require('fs'),path=require('path');const bad=[];
+(function walk(d){for(const e of fs.readdirSync(d,{withFileTypes:true})){const f=path.join(d,e.name);
+if(e.isDirectory())walk(f);else if(e.name.endsWith('.json')){try{JSON.parse(fs.readFileSync(f,'utf8'))}catch{bad.push(f)}}}})('/workspace/.data');
+if(bad.length){console.error(bad.join(' '));process.exit(1)}" || fail "a JSON file under /workspace/.data does not parse after the kill"
+if docker exec "$NAME" test -d /workspace/.data/broken; then fail "a file was quarantined after the kill: $(docker exec "$NAME" ls /workspace/.data/broken)"; fi
+# Age any leftover past the stale threshold, restart: the startup cleanup must remove it and the data must still read.
+docker exec "$NAME" sh -c "find /workspace -path '*/.data/*' -name '*.tmp' -exec touch -d '5 minutes ago' {} +"
+docker restart -t 15 "$NAME" >/dev/null
+wait_healthy
+TOKEN="$(auth_token)"
+if docker exec "$NAME" sh -c 'find /workspace -path "*/.data/*" -name "*.tmp" | grep -q .'; then fail "a stale .tmp file survived the restart"; fi
+code=$(curl -s -o "$BODY_FILE" -w '%{http_code}' -H "Authorization: Bearer $TOKEN" "$BASE/api/settings")
+[ "$code" = 200 ] || fail "settings unreadable after the restart (HTTP $code)"
+grep -q '"quotaBar.hiddenUntil":{"value":18' "$BODY_FILE" || fail "the written setting is gone after the restart: $(head -c 300 "$BODY_FILE")"
+code=$(curl -s -o "$BODY_FILE" -w '%{http_code}' -H "Authorization: Bearer $TOKEN" "$BASE/api/data/ad-stats/current")
+[ "$code" = 200 ] || fail "ad-stats/current unreadable after the restart (HTTP $code)"
+ok "docker kill during writes leaves settings and history whole"
+docker rm -f "$NAME" >/dev/null 2>&1 || true
+NAME="kbu-smoke-$$"
 # The shutdown check below needs a fresh, plain container again.
 start_container "$NAME"
 

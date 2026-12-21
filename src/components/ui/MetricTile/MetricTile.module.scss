@@ -3,11 +3,11 @@
 /* Overview tiles above a page's content (automation, logs): label, big value, mono hint */
 .grid {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: var(--space-3);
 
   @media (max-width: 767px) {
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
@@ -16,9 +16,7 @@
   flex-direction: column;
   gap: var(--space-1);
   padding: var(--tile-pad);
-  background: var(--bg-elevated);
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-xl);
+  @include box-surface;
   box-shadow: var(--shadow-card-rest);
   min-width: 0;
 }
@@ -60,7 +58,7 @@
 
 .label {
   position: relative;
-  font-size: var(--font-size-xs-plus);
+  font-size: var(--font-size-xs);
   font-weight: var(--font-semibold);
   letter-spacing: var(--tracking-wide);
   text-transform: uppercase;
@@ -123,7 +121,7 @@
 
 /* Subline under the value: medium weight, muted, not the mono face */
 .hint {
-  font-size: var(--font-size-sm-minus);
+  font-size: var(--font-size-sm);
   font-weight: var(--font-medium);
   color: var(--text-muted);
 }

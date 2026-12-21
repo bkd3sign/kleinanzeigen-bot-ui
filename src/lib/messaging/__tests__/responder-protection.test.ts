@@ -1,4 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { seedDataset } from '@/lib/store/__tests__/seed';
+import { emptyAiStats } from '@/lib/store/function-datasets';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
@@ -93,9 +95,9 @@ describe('responder protection', () => {
     fs.writeFileSync(path.join(workspace, '.messaging-rules.yaml'),
       'mode: auto\nprotection:\n  auto_relogin: false\n  max_logins_per_day: 3\n  max_replies_per_hour: 10\n  max_replies_per_conversation: 10\n');
     const now = Date.now();
-    fs.writeFileSync(path.join(workspace, '.ai-stats.json'), JSON.stringify({
+    seedDataset(workspace, 'ai-stats', { ...emptyAiStats(),
       aiSentMessages: Array.from({ length: 10 }, (_, i) => ({ conversationId: `other-${i}`, text: 'x', sentAt: now - i * 60_000, kind: 'ai' })),
-    }));
+    });
     gateway.listConversations.mockResolvedValue({ conversations: [conversation('c1')] });
     gateway.getConversation.mockResolvedValue(detail('c1'));
     startResponder(workspace, 'auto');

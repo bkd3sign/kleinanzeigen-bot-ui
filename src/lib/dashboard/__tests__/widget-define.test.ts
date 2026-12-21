@@ -3,7 +3,7 @@ import { anotherLook, firstLook } from '../widget-define';
 
 const base = firstLook({
   id: 'quota', title: 'Kontingent', category: 'account', description: 'd', helps: 'h', sizes: ['s', 'm'], defaultSize: 's',
-  sizeNotes: { s: 's', m: 'm' }, needs: ['quota'], formerIds: ['quota-old'],
+  sizeNotes: { s: 's', m: 'm' }, data: ['quota/current'], formerIds: ['quota-old'],
 });
 
 describe('widget-define', () => {

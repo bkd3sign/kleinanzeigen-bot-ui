@@ -1,11 +1,13 @@
 'use client';
 
 import { memo, useMemo, type ReactNode } from 'react';
-import { Badge, MetricTile, Sparkline } from '@/components/ui';
+import { Badge, MetricTile, SamplePreview, Sparkline } from '@/components/ui';
 import {
-  formatInt, isExpiringSoon, jobsPerDay, JOBS_MAX, lastValues, priceDropStats, statsFor, summarizeJobs, useAdStats, useJobs, weekOverWeek,
-  type AdListItem, type PlanDay, type WidgetSize,
+  formatInt, isExpiringSoon, JOBS_MAX, lastValues, priceDropStats, statsSums, statsFor, summarizeJobs, useData, useJobs, weekOverWeek,
+  type AdListItem, type CurrentStats, type DailyTotal, type JobsView, type PlanDay, type WidgetSize,
 } from '../sdk';
+import { useSampleOf } from '../sample/ads';
+import { SAMPLE, SAMPLE_ACTIVE_JOBS } from './sample';
 import styles from './KpiRow.module.scss';
 
 interface KpiRowProps {
@@ -26,34 +28,38 @@ function DeltaBadge({ percent }: { percent: number }) {
   return <Badge variant={variant} title="Letzte 7 Tage gegenüber den 7 Tagen davor">{deltaText(percent)}</Badge>;
 }
 
+const JOBS_SPARK_DAYS = 7;
+
 /** Four tiles: running jobs, ads expiring soon, active price reductions, views — with a trend line where the data has one. */
-export const KpiRow = memo(function KpiRow({ ads, plan, size }: KpiRowProps) {
-  const { data: statsData } = useAdStats();
+export const KpiRow = memo(function KpiRow({ ads: stored, plan: storedPlan, size }: KpiRowProps) {
+  const { data: storedStats } = useData<CurrentStats>('ad-stats', 'current');
+  const { data: storedDaily } = useData<DailyTotal[]>('ad-stats', 'totals');
+  const { data: storedJobsView } = useData<JobsView>('jobs', 'summary');
   const { data: jobData } = useJobs(undefined, true, JOBS_MAX, true);
+  // Without any ad the card draws the sample account
+  const running = summarizeJobs(jobData?.jobs ?? []).active;
+  const { data: sample, panel } = useSampleOf(SAMPLE, { ads: stored, activeJobs: running }, []);
+  const ads = sample?.ads ?? stored;
+  const plan = sample?.plan ?? storedPlan;
+  const statsData = sample?.stats ?? storedStats;
+  const daily = sample?.dailyTotals ?? storedDaily;
+  const jobsView = sample?.jobs ?? storedJobsView;
 
   const figures = useMemo(() => {
-    const jobs = jobData?.jobs ?? [];
-    let views = 0;
-    let synced = 0;
-    for (const ad of ads) {
-      const st = statsFor(ad, statsData);
-      if (!st) continue;
-      synced += 1;
-      views += st.views;
-    }
-    const daily = statsData?.daily ?? [];
+    const { views, synced } = statsSums(ads, statsData);
+    const totals = daily ?? [];
     return {
-      activeJobs: summarizeJobs(jobs).active,
-      jobsSpark: jobsPerDay(jobs, 7),
+      activeJobs: sample ? SAMPLE_ACTIVE_JOBS : running,
+      jobsSpark: jobsView?.perDay.slice(-JOBS_SPARK_DAYS) ?? [],
       expiring: ads.filter((ad) => isExpiringSoon(ad, statsFor(ad, statsData))).length,
       expirySpark: plan.map((day) => day.items.filter((item) => item.kind === 'expiry').length),
       drops: priceDropStats(ads),
       views,
       synced,
-      viewsSpark: lastValues(daily, 'views', 7),
-      viewsDelta: weekOverWeek(daily, 'views'),
+      viewsSpark: lastValues(totals, 'views', 7),
+      viewsDelta: weekOverWeek(totals, 'views'),
     };
-  }, [ads, plan, statsData, jobData]);
+  }, [ads, plan, statsData, daily, jobsView, running, sample]);
 
   /** Hint, badge and trend line of a tile: the same at every size; the S cell puts the badge under the label, one column of tiles beside it again. */
   const extras = (hint: string, badge: ReactNode, spark: ReactNode) => ({ hint, badge, spark, badgeBelow: size === 's', compactInColumn: true });
@@ -63,7 +69,7 @@ export const KpiRow = memo(function KpiRow({ ads, plan, size }: KpiRowProps) {
   const viewsSpark = figures.viewsSpark.length > 1 ? <Sparkline values={figures.viewsSpark} tone="green" label="Aufrufe pro Tag, letzte Tage" area /> : undefined;
   const averageDrop = figures.drops.averageDropPercent;
 
-  return (
+  const grid = (
     <div className={size === 'l' ? `${styles.kpis} ${styles.sizeL}` : styles.kpis} data-size={size}>
       <MetricTile
         label="Jobs"
@@ -105,4 +111,5 @@ export const KpiRow = memo(function KpiRow({ ads, plan, size }: KpiRowProps) {
       />
     </div>
   );
+  return panel ? <SamplePreview standalone title={panel.title} message={panel.message} state={panel.state} failed={panel.failed}>{grid}</SamplePreview> : grid;
 });

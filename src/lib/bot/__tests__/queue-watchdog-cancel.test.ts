@@ -3,7 +3,10 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 const { runs, env, mockStopVncKiosk } = vi.hoisted(() => ({
   runs: [] as Array<{ forceVisible: boolean }>,
   env: {
-    behavior: 'cancelled' as 'cancelled' | 'rejected' | 'paused' | 'paused-payment' | 'ok',
+    behavior: 'cancelled' as 'cancelled' | 'rejected' | 'paused' | 'paused-payment' | 'ok' | 'silent',
+    // Log the fake bot has written when it goes silent, and the merged config per workspace
+    silentOutput: '',
+    configs: {} as Record<string, Record<string, unknown>>,
     mode: 'visible' as 'auto' | 'visible',
     release: null as null | (() => void),
   },
@@ -16,6 +19,12 @@ vi.mock('@/lib/bot/runner', () => ({
   runBotCommand: vi.fn(async (_command: string, jobId: string) => {
     const job = (globalThis as unknown as { __jobs: Map<string, import('@/types/bot').Job> }).__jobs.get(jobId)!;
     runs.push({ forceVisible: !!job.force_visible });
+    if (env.behavior === 'silent') {
+      job.output += env.silentOutput;
+      job.last_output_at = new Date().toISOString();
+      await new Promise<void>((resolve) => { env.release = resolve; });
+      return;
+    }
     if (env.behavior === 'paused' || env.behavior === 'paused-payment') {
       job.status = 'waiting_for_user';
       job.waiting_for_user = true;
@@ -34,11 +43,11 @@ vi.mock('@/lib/bot/runner', () => ({
     job.status = 'completed';
   }),
 }));
-vi.mock('@/lib/bot/hooks', () => ({ onJobStarting: vi.fn(), onJobCompleted: vi.fn() }));
+vi.mock('@/lib/bot/hooks', () => ({ onJobStarting: vi.fn(), runCompletionHooks: vi.fn() }));
 vi.mock('@/lib/bot/legacy/inactive-ids', () => ({ activateForLegacyBot: vi.fn(async () => {}), restoreLegacyFlips: vi.fn() }));
 vi.mock('@/lib/messaging/gateway', () => ({ stopForBot: vi.fn(async () => {}), restartAllBrowserless: vi.fn(async () => {}) }));
-vi.mock('@/lib/bot/browser-cleanup', () => ({ ensureProfileFreeForLaunch: vi.fn(async () => true), getProfileHolderPids: vi.fn(async () => []) }));
-vi.mock('@/lib/yaml/config', () => ({ readMergedConfig: () => ({ browser: { mode: env.mode } }) }));
+vi.mock('@/lib/bot/browser-cleanup', () => ({ ensureProfileFreeForLaunch: vi.fn(async () => ({ free: true, holders: [] })) }));
+vi.mock('@/lib/yaml/config', () => ({ readMergedConfig: (workspace: string) => ({ browser: { mode: env.mode }, ...env.configs[workspace] }) }));
 vi.mock('@/lib/vnc/lifecycle', () => ({ getVncSession: () => undefined, isVncWindowIdle: () => true, stopVncKiosk: mockStopVncKiosk }));
 vi.mock('@/lib/vnc/stack', () => ({ isVncStackAvailable: () => true }));
 vi.mock('@/lib/bot/auto-visible', () => ({ AUTO_VISIBLE_DAYS: 7, autoVisibleUntil: () => null, recordHeadlessRejection: vi.fn() }));
@@ -54,6 +63,8 @@ beforeEach(() => {
   env.behavior = 'cancelled';
   env.mode = 'visible';
   env.release = null;
+  env.silentOutput = '';
+  env.configs = {};
   mockStopVncKiosk.mockClear();
   // Headless server (Docker): visible runs target the VNC display.
   Object.defineProperty(process, 'platform', { value: 'linux', configurable: true });
@@ -115,6 +126,62 @@ describe('queue: paused job watchdog', () => {
     expect(after.status).toBe('failed');
     expect(after.output).toContain('keine Antwort auf die Bezahlaufforderung');
     expect(after.pause_reason).toBeUndefined();
+    env.release?.();
+  });
+});
+
+const SUCCESS_LINE = '2026-12-19 10:00:00,000 [INFO]  -> ERFOLG: Anzeige mit ID 123 veröffentlicht\n';
+
+describe('queue: stale limit follows the bot result wait', () => {
+  const MIN = 60_000;
+  const start = async (command: string, workspace: string) => {
+    env.behavior = 'silent';
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
+    const job = startJob(command, workspace, 'u1');
+    await vi.waitFor(() => expect(env.release).not.toBeNull());
+    return job.job_id;
+  };
+
+  it('cancels at 10 minutes with the default config and names the last bot line', async () => {
+    env.silentOutput = SUCCESS_LINE;
+    const id = await start('publish --ads=new', '/ws-default');
+    await vi.advanceTimersByTimeAsync(9 * MIN);
+    expect(jobs.get(id)?.status).toBe('running');
+    await vi.advanceTimersByTimeAsync(2 * MIN);
+    const after = jobs.get(id)!;
+    expect(after.status).toBe('failed');
+    expect(after.output).toContain('Job automatisch abgebrochen: kein Output seit 10 Minuten (zuletzt: „ERFOLG: Anzeige mit ID 123 veröffentlicht“) ---');
+    env.release?.();
+  });
+
+  it('keeps a job with multiplier 2 after a success line alive at 14 minutes and cancels after 15', async () => {
+    env.silentOutput = SUCCESS_LINE;
+    env.configs['/ws-mult2'] = { timeouts: { multiplier: 2 } };
+    const id = await start('publish --ads=new', '/ws-mult2');
+    await vi.advanceTimersByTimeAsync(14 * MIN);
+    expect(jobs.get(id)?.status).toBe('running');
+    await vi.advanceTimersByTimeAsync(2 * MIN);
+    expect(jobs.get(id)?.status).toBe('failed');
+    expect(jobs.get(id)?.output).toContain('kein Output seit 15 Minuten');
+    env.release?.();
+  });
+
+  it('reads the config of the workspace the job runs in (multi-user)', async () => {
+    env.silentOutput = SUCCESS_LINE;
+    env.configs['/bot/users/anna'] = { timeouts: { multiplier: 5 } };
+    const id = await start('publish --ads=new', '/bot/users/bob');
+    await vi.advanceTimersByTimeAsync(11 * MIN);
+    expect(jobs.get(id)?.status).toBe('failed');
+    env.release?.();
+  });
+
+  it('reads the config once at job start, not on every tick', async () => {
+    env.silentOutput = SUCCESS_LINE;
+    env.configs['/ws-once'] = { timeouts: { multiplier: 2 } };
+    const id = await start('publish --ads=new', '/ws-once');
+    delete env.configs['/ws-once'];
+    await vi.advanceTimersByTimeAsync(11 * MIN);
+    expect(jobs.get(id)?.status).toBe('running');
     env.release?.();
   });
 });

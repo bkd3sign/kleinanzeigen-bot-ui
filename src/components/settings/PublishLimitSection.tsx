@@ -31,11 +31,17 @@ export interface PublishLimitMeta {
 
 interface PublishLimitSectionProps {
   value: StoredPublishLimit;
+  /** The persisted state as loaded; keeps the summary truthful while the draft differs. */
+  saved: StoredPublishLimit;
   onChange: (value: StoredPublishLimit) => void;
   meta: PublishLimitMeta;
   open: boolean;
   onToggle: () => void;
 }
+
+const sameLimit = (a: StoredPublishLimit, b: StoredPublishLimit): boolean =>
+  a.enabled === b.enabled && a.per_window === b.per_window && a.window_hours === b.window_hours
+  && a.scope === b.scope && a.resume_at_percent === b.resume_at_percent && a.captcha_resume_hours === b.captcha_resume_hours;
 
 const NO_LIMIT = 'none';
 
@@ -57,24 +63,35 @@ const CAPTCHA_RESUME_OPTIONS = CAPTCHA_RESUME_HOURS_VALUES.map((h) => ({
   label: h === 0 ? 'Nie – nur mit „Jetzt fortsetzen“' : `Nach ${h} h`,
 }));
 
-/** The "Aktuell" summary line under the fields. */
-function summarize(value: StoredPublishLimit, accounts: number): string {
-  if (value.per_window === null) return 'Aktuell: kein Limit · Kontingent-Bremse aktiv';
+/** The summary of one state, without the "Aktuell" claim (used for both draft and saved). */
+function limitText(value: StoredPublishLimit, accounts: number): string {
+  if (!value.enabled) return 'Aus';
+  if (value.per_window === null) return 'kein Limit · Kontingent-Bremse aktiv';
   const n = value.per_window;
   const konten = `${accounts} ${accounts === 1 ? 'Konto' : 'Konten'}`;
   return value.scope === 'account'
-    ? `Aktuell: ${konten} · bis zu ${n} Anzeigen alle ${value.window_hours} h pro Konto (${accounts * n} insgesamt)`
-    : `Aktuell: ${konten} · bis zu ${n} Anzeigen alle ${value.window_hours} h, insgesamt`;
+    ? `bis zu ${n} Anzeigen alle ${value.window_hours} h pro Konto (${accounts * n} insgesamt)`
+    : `bis zu ${n} Anzeigen alle ${value.window_hours} h, insgesamt (${konten})`;
 }
 
-/** The section's collapsed summary. */
-function metaOf(value: StoredPublishLimit): string {
-  if (!value.enabled) return 'Aus';
-  return value.per_window !== null ? `${value.per_window} pro ${value.window_hours} h` : 'Kein Limit';
+/** The summary line under the fields: the saved state is "Aktuell", the draft appears as unsaved as long as it differs. */
+function summarize(value: StoredPublishLimit, saved: StoredPublishLimit, accounts: number): string[] {
+  if (sameLimit(value, saved)) return [`Aktuell: ${limitText(saved, accounts)}`];
+  return [
+    `Ungespeichert: ${limitText(value, accounts)}`,
+    `Aktuell (gespeichert): ${limitText(saved, accounts)}`,
+  ];
+}
+
+/** The section's collapsed summary: the draft with an unsaved marker while it differs from the saved state. */
+function metaOf(value: StoredPublishLimit, saved: StoredPublishLimit): string {
+  if (!value.enabled) return sameLimit(value, saved) ? 'Aus' : 'Aus · ungespeichert';
+  const base = value.per_window !== null ? `${value.per_window} pro ${value.window_hours} h` : 'Kein Limit';
+  return sameLimit(value, saved) ? base : `${base} · ungespeichert`;
 }
 
 /** Admin settings of the publish protection; the page owns the value and saves it with the other settings. */
-export function PublishLimitSection({ value, onChange, meta, open, onToggle }: PublishLimitSectionProps) {
+export function PublishLimitSection({ value, saved, onChange, meta, open, onToggle }: PublishLimitSectionProps) {
   const multiUser = meta.accounts > 1;
   const limited = value.per_window !== null;
 
@@ -83,7 +100,7 @@ export function PublishLimitSection({ value, onChange, meta, open, onToggle }: P
       icon="publish"
       title="Veröffentlichungs-Limit"
       desc="Schützt vor zu vielen Veröffentlichungen: Zeitfenster-Limit, Kontingent-Bremse und Pausen nach Fehlern. Weitere Anzeigen warten und starten automatisch."
-      meta={metaOf(value)}
+      meta={metaOf(value, saved)}
       open={open}
       onToggle={onToggle}
     >
@@ -136,7 +153,7 @@ export function PublishLimitSection({ value, onChange, meta, open, onToggle }: P
               onChange={(e) => onChange({ ...value, captcha_resume_hours: Number(e.target.value) as StoredPublishLimit['captcha_resume_hours'] })}
             />
           </div>
-          <FieldHint>{summarize(value, meta.accounts)}</FieldHint>
+          <FieldHint>{summarize(value, saved, meta.accounts).map((line) => <span key={line}>{line}</span>)}</FieldHint>
           <PublishQueuesOverview enabled={open} />
         </>
       )}

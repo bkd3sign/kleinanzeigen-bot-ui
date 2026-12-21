@@ -20,19 +20,19 @@ export interface FilterOption {
 }
 
 export const FILTER_OPTIONS: FilterOption[] = [
-  { value: null, label: 'Aktiv', countKey: 'active', icon: <UiIcon name="checkCircle" size={14} /> },
-  { value: 'waiting', label: 'Wartet', countKey: 'waiting', icon: <UiIcon name="clock" size={14} /> },
-  { value: 'all', label: 'Alle Anzeigen', countKey: 'all', icon: <UiIcon name="list" size={14} /> },
-  { value: 'online', label: 'Online', countKey: 'online', icon: <UiIcon name="globe" size={14} /> },
-  { value: 'draft', label: 'Entwürfe', countKey: 'draft', icon: <UiIcon name="pencilClosed" size={14} /> },
-  { value: 'reserved', label: 'Reserviert', countKey: 'reserved', icon: <UiIcon name="heart" size={14} /> },
-  { value: 'inactive', label: 'Inaktiv', countKey: 'inactive', icon: <UiIcon name="ban" size={14} /> },
-  { value: 'expired', label: 'Abgelaufen', countKey: 'expired', icon: <UiIcon name="clock" size={14} /> },
-  { value: 'orphaned', label: 'Verwaist', countKey: 'orphaned', icon: <UiIcon name="unlink" size={14} /> },
-  { value: 'outdated', label: 'Veraltet', countKey: 'outdated', icon: <UiIcon name="loader" size={14} /> },
-  { value: 'incomplete', label: 'Unvollständig', countKey: 'incomplete', icon: <UiIcon name="alertCircle" size={14} /> },
-  { value: 'expiring', label: 'Bald auslaufen', countKey: 'expiring', icon: <UiIcon name="warning" size={14} /> },
-  { value: 'changed', label: 'Geändert', countKey: 'changed', icon: <UiIcon name="rotateCw" size={14} /> },
+  { value: null, label: 'Aktiv', countKey: 'active', icon: <UiIcon name="checkCircle" size="xs" /> },
+  { value: 'waiting', label: 'Wartet', countKey: 'waiting', icon: <UiIcon name="clock" size="xs" /> },
+  { value: 'all', label: 'Alle Anzeigen', countKey: 'all', icon: <UiIcon name="list" size="xs" /> },
+  { value: 'online', label: 'Online', countKey: 'online', icon: <UiIcon name="globe" size="xs" /> },
+  { value: 'draft', label: 'Entwürfe', countKey: 'draft', icon: <UiIcon name="pencilClosed" size="xs" /> },
+  { value: 'reserved', label: 'Reserviert', countKey: 'reserved', icon: <UiIcon name="heart" size="xs" /> },
+  { value: 'inactive', label: 'Inaktiv', countKey: 'inactive', icon: <UiIcon name="ban" size="xs" /> },
+  { value: 'expired', label: 'Abgelaufen', countKey: 'expired', icon: <UiIcon name="clock" size="xs" /> },
+  { value: 'orphaned', label: 'Verwaist', countKey: 'orphaned', icon: <UiIcon name="unlink" size="xs" /> },
+  { value: 'outdated', label: 'Veraltet', countKey: 'outdated', icon: <UiIcon name="loader" size="xs" /> },
+  { value: 'incomplete', label: 'Unvollständig', countKey: 'incomplete', icon: <UiIcon name="alertCircle" size="xs" /> },
+  { value: 'expiring', label: 'Bald auslaufen', countKey: 'expiring', icon: <UiIcon name="warning" size="xs" /> },
+  { value: 'changed', label: 'Geändert', countKey: 'changed', icon: <UiIcon name="rotateCw" size="xs" /> },
 ];
 
 /** Sort fields of the filter dialog: a tap picks the field in its usual direction (`first`), a second tap flips it. */
@@ -206,7 +206,7 @@ function AdFilterPanel({
           <div className={styles.grabber} aria-hidden="true" />
           <div className={styles.header}>
             <span className={styles.title}>
-              <UiIcon name="sliders" size={18} className={styles.titleIcon} />
+              <UiIcon name="sliders" size="md" className={styles.titleIcon} />
               Ansicht &amp; Filter
             </span>
             <Segmented label="Ansicht">

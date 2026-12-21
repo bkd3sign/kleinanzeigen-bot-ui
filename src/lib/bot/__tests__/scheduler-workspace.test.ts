@@ -24,12 +24,12 @@ const userSchedule: Schedule = {
   id: 'custom-1', name: 'x', command: 'download --ads=new', cron: '0 6 * * *', enabled: true, created_by: 'u1',
 };
 
-beforeEach(() => {
+beforeEach(async () => {
   botDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sched-ws-'));
   startJob.mockClear();
 });
 
-afterEach(() => {
+afterEach(async () => {
   delete process.env.BOT_DIR;
   fs.rmSync(botDir, { recursive: true, force: true });
 });
@@ -60,7 +60,7 @@ describe('triggerSchedule', () => {
     writeUsers(['u1', 'u2']); // multi-user, but users/u1 was never created
     fs.writeFileSync(path.join(botDir, 'schedules.yaml'), `schedules:\n  - id: custom-1\n    name: x\n    command: download --ads=new\n    cron: 0 6 * * *\n    enabled: true\n    created_by: u1\n`);
     const { triggerSchedule } = await loadScheduler();
-    expect(triggerSchedule('custom-1')).toBeNull();
+    expect(await triggerSchedule('custom-1')).toBeNull();
     expect(startJob).not.toHaveBeenCalled();
   });
 
@@ -70,7 +70,7 @@ describe('triggerSchedule', () => {
     writeUsers(['u1']); // u2 was deleted
     fs.writeFileSync(path.join(botDir, 'schedules.yaml'), `schedules:\n  - id: custom-2\n    name: x\n    command: download --ads=new\n    cron: 0 6 * * *\n    enabled: true\n    created_by: u2\n`);
     const { triggerSchedule } = await loadScheduler();
-    expect(triggerSchedule('custom-2')).toBeNull();
+    expect(await triggerSchedule('custom-2')).toBeNull();
     expect(startJob).not.toHaveBeenCalled();
   });
 });
@@ -83,7 +83,7 @@ describe('triggerSchedule of a system schedule', () => {
     fs.mkdirSync(path.join(botDir, 'users', 'u2'), { recursive: true });
     fs.writeFileSync(path.join(botDir, 'schedules.yaml'), seed);
     const { triggerSchedule } = await loadScheduler();
-    expect(triggerSchedule('verify', 'u2')).toBe('job-1');
+    expect(await triggerSchedule('verify', 'u2')).toBe('job-1');
     expect(startJob).toHaveBeenCalledWith('verify', path.join(botDir, 'users', 'u2'), 'u2', 'verify');
   });
 
@@ -91,7 +91,7 @@ describe('triggerSchedule of a system schedule', () => {
     writeUsers(['u1', 'u2']);
     fs.writeFileSync(path.join(botDir, 'schedules.yaml'), seed);
     const { triggerSchedule } = await loadScheduler();
-    expect(triggerSchedule('verify')).toBeNull();
+    expect(await triggerSchedule('verify')).toBeNull();
     expect(startJob).not.toHaveBeenCalled();
   });
 
@@ -99,7 +99,7 @@ describe('triggerSchedule of a system schedule', () => {
     writeUsers(['u1']);
     fs.writeFileSync(path.join(botDir, 'schedules.yaml'), seed);
     const { triggerSchedule } = await loadScheduler();
-    expect(triggerSchedule('verify', 'u1')).toBe('job-1');
+    expect(await triggerSchedule('verify', 'u1')).toBe('job-1');
     expect(startJob).toHaveBeenCalledWith('verify', botDir, 'u1', 'verify');
   });
 });
@@ -148,8 +148,8 @@ describe('triggerSchedule command re-validation', () => {
     writeUsers(['u1']);
     fs.writeFileSync(path.join(botDir, 'schedules.yaml'), `schedules:\n  - id: custom-3\n    name: x\n    command: verify --workspace-mode=xdg --config=/tmp/o.yaml\n    cron: 0 6 * * *\n    enabled: true\n    created_by: u1\n`);
     const { triggerSchedule } = await loadScheduler();
-    expect(() => triggerSchedule('custom-3')).toThrow('Ungültiger Bot-Befehl');
-    expect(() => triggerSchedule('custom-3')).toThrow(expect.objectContaining({ statusCode: 400 }));
+    await expect(triggerSchedule('custom-3')).rejects.toThrow('Ungültiger Bot-Befehl');
+    await expect(triggerSchedule('custom-3')).rejects.toThrow(expect.objectContaining({ statusCode: 400 }));
     expect(startJob).not.toHaveBeenCalled();
   });
 });

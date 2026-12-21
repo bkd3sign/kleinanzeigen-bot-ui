@@ -227,6 +227,16 @@ describe('migrateOwnerToMultiUser — push files and offline drafts', () => {
     expect(fs.existsSync(path.join(tmpDir, '.offline-drafts'))).toBe(false);
   });
 
+  it('creates the owner folder before the store settings move into it', async () => {
+    const { setSetting, getSetting } = await import('@/lib/store/settings');
+    await setSetting(tmpDir, 'shipping.reviewIds', [7]);
+    expect(fs.existsSync(path.join(tmpDir, owner))).toBe(false);
+    const { migrateOwnerToMultiUser } = await importUsers();
+    migrateOwnerToMultiUser('owner');
+    expect(fs.existsSync(path.join(tmpDir, owner, '.data', 'settings.json'))).toBe(true);
+    expect(getSetting(path.join(tmpDir, owner), 'shipping.reviewIds')).toEqual([7]);
+  });
+
   it('is a no-op for push files when the root has none', async () => {
     const { migrateOwnerToMultiUser } = await importUsers();
     migrateOwnerToMultiUser('owner');
@@ -248,5 +258,45 @@ describe('migrateOwnerToMultiUser — push files and offline drafts', () => {
     const { migrateOwnerToMultiUser } = await importUsers();
     migrateOwnerToMultiUser('owner');
     expect(fs.readFileSync(path.join(tmpDir, owner, '.dashboard-layout.json'), 'utf-8')).toBe('{"layout":"keep"}');
+  });
+
+  it('carries the owner\'s settings keys into the owner workspace and leaves only the installation-wide ones at the root', async () => {
+    const { migrateOwnerToMultiUser } = await importUsers();
+    fs.mkdirSync(path.join(tmpDir, owner), { recursive: true });
+    const { setSetting, getSetting, getSettingRevision } = await import('@/lib/store/settings');
+    await setSetting(tmpDir, 'dashboard.layout', [{ id: 'quota', size: 'm' }]);
+    await setSetting(tmpDir, 'dashboard.seenWidgets', ['quota']);
+    await setSetting(tmpDir, 'push.state', { guiUpdateNotified: '3.0.0' });
+    await setSetting(tmpDir, 'push.quotaWarn', { 'https://p/1': 90 });
+    await setSetting(tmpDir, 'shipping.reviewIds', [4, 5]);
+    await setSetting(tmpDir, 'download.lastAll', { timestamp: '', ids: [1, 2] });
+    await setSetting(tmpDir, 'bot.channel', 'preview');
+
+    migrateOwnerToMultiUser('owner');
+
+    const ws = path.join(tmpDir, owner);
+    expect(getSetting(ws, 'dashboard.layout')).toEqual([{ id: 'quota', size: 'm' }]);
+    expect(getSettingRevision(ws, 'dashboard.layout')).toBe(1);
+    expect(getSetting(ws, 'dashboard.seenWidgets')).toEqual(['quota']);
+    expect(getSetting(ws, 'push.state')).toEqual({ guiUpdateNotified: '3.0.0' });
+    expect(getSetting(ws, 'push.quotaWarn')).toEqual({ 'https://p/1': 90 });
+    expect(getSetting(ws, 'shipping.reviewIds')).toEqual([4, 5]);
+    expect(getSetting(ws, 'download.lastAll')).toEqual({ timestamp: '', ids: [1, 2] });
+    // the root keeps only what belongs to the installation
+    const root = JSON.parse(fs.readFileSync(path.join(tmpDir, '.data', 'settings.json'), 'utf-8'));
+    expect(Object.keys(root.values)).toEqual(['bot.channel']);
+    expect(getSetting(tmpDir, 'bot.channel')).toBe('preview');
+    expect(getSetting(tmpDir, 'dashboard.layout')).toBeNull();
+  });
+
+  it('a value the owner workspace already has wins over the root one', async () => {
+    const { migrateOwnerToMultiUser } = await importUsers();
+    const { setSetting, getSetting } = await import('@/lib/store/settings');
+    const ws = path.join(tmpDir, owner);
+    fs.mkdirSync(ws, { recursive: true });
+    await setSetting(ws, 'shipping.reviewIds', [9]);
+    await setSetting(tmpDir, 'shipping.reviewIds', [1]);
+    migrateOwnerToMultiUser('owner');
+    expect(getSetting(ws, 'shipping.reviewIds')).toEqual([9]);
   });
 });

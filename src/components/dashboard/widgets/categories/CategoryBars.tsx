@@ -1,8 +1,10 @@
 'use client';
 
 import { memo, useMemo } from 'react';
-import { Badge, BarList, FieldHint, Panel, ShowMoreList, type BarItem, type BarTone } from '@/components/ui';
+import { Badge, BarList, Panel, ShowMoreList, type BarItem, type BarTone } from '@/components/ui';
 import { categoryCounts, formatEuro, formatPercent1, UNCATEGORIZED, unknownCategoryTitle, useCategoryName, type AdListItem, type WidgetSize } from '../sdk';
+import { useSampleOf } from '../sample/ads';
+import { SAMPLE } from './sample';
 
 const TONES: readonly BarTone[] = ['green', 'purple', 'blue', 'accent'];
 
@@ -17,14 +19,8 @@ const ROWS: Record<WidgetSize, number> = { s: 3, m: 5, l: 12 };
 /** Number of ads per category as bars, biggest first; each row filters the ads list by its category. */
 export const CategoryBars = memo(function CategoryBars({ ads, size }: CategoryBarsProps) {
   const catName = useCategoryName();
-  const groups = useMemo(() => categoryCounts(ads), [ads]);
-  if (groups.length === 0) {
-    return (
-      <Panel title="Kategorien" desc="Anzahl der Anzeigen je Kategorie">
-        <FieldHint>Noch keine Anzeigen.</FieldHint>
-      </Panel>
-    );
-  }
+  const { data: sample, panel } = useSampleOf(SAMPLE, ads, []);
+  const groups = useMemo(() => categoryCounts(sample ? sample.ads : ads), [sample, ads]);
 
   const max = groups[0].count;
   const total = groups.reduce((sum, g) => sum + g.count, 0);
@@ -62,7 +58,12 @@ export const CategoryBars = memo(function CategoryBars({ ads, size }: CategoryBa
   }
 
   return (
-    <Panel title="Kategorien" desc="Anzahl der Anzeigen je Kategorie" aside={<Badge variant="muted">{groups.length}</Badge>}>
+    <Panel
+      title="Kategorien"
+      desc="Anzahl der Anzeigen je Kategorie"
+      aside={sample ? undefined : <Badge variant="muted">{groups.length}</Badge>}
+      sample={panel}
+    >
       {size === 'l' ? (
         <BarList items={listed} columns={2} />
       ) : (

@@ -52,6 +52,14 @@ export class RateLimiter {
   }
 
   /**
+   * Forget a key's attempts after a verified success (login): legitimate traffic does not fill
+   * the bucket; failed attempts stay counted and keep the brute-force protection intact.
+   */
+  reset(key: string): void {
+    this.attempts.delete(key);
+  }
+
+  /**
    * Remove expired entries to prevent memory growth.
    */
   cleanup(): void {

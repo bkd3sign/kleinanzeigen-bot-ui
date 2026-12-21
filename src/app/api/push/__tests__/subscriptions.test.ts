@@ -14,12 +14,12 @@ let dir: string;
 const ENDPOINT = 'https://fcm.googleapis.com/fcm/send/abc';
 const KEYS = { p256dh: 'p256', auth: 'auth' };
 
-beforeEach(() => {
+beforeEach(async () => {
   dir = makeTmpBotDir();
   vi.resetModules();
 });
 
-afterEach(() => {
+afterEach(async () => {
   fs.rmSync(dir, { recursive: true, force: true });
   delete process.env.BOT_DIR;
   delete process.env.PUSH_DISABLED;
@@ -93,8 +93,8 @@ describe('/api/push/subscriptions', () => {
   it('GET returns this user\'s records without keys but with endpoint', async () => {
     writeUsers(dir, ['anna', 'ben']);
     const s = await store();
-    s.upsertSubscription(ws('anna'), rec('https://fcm.googleapis.com/a'));
-    s.upsertSubscription(ws('ben'), rec('https://fcm.googleapis.com/b'));
+    await s.upsertSubscription(ws('anna'), rec('https://fcm.googleapis.com/a'));
+    await s.upsertSubscription(ws('ben'), rec('https://fcm.googleapis.com/b'));
     const { GET } = await route();
     const list = await (await GET(req('GET', 'anna'))).json();
     expect(list).toHaveLength(1);
@@ -108,7 +108,7 @@ describe('/api/push/subscriptions', () => {
   it('subscribing removes the endpoint from other workspaces and keeps prefs on re-subscribe', async () => {
     writeUsers(dir, ['anna', 'ben']);
     const s = await store();
-    s.upsertSubscription(ws('anna'), rec(ENDPOINT));
+    await s.upsertSubscription(ws('anna'), rec(ENDPOINT));
     const { POST, PATCH } = await route();
     await POST(req('POST', 'ben', { endpoint: ENDPOINT, keys: KEYS, label: 'Gerät' }, ORIGIN));
     expect(s.readSubscriptions(ws('anna'))).toEqual([]);
@@ -142,8 +142,8 @@ describe('/api/push/subscriptions', () => {
     });
     old.prefs.job_completed = true;
     old.prefs.new_message = false;
-    s.upsertSubscription(ws('anna'), old);
-    s.upsertSubscription(ws('anna'), rec('https://fcm.googleapis.com/other'));
+    await s.upsertSubscription(ws('anna'), old);
+    await s.upsertSubscription(ws('anna'), rec('https://fcm.googleapis.com/other'));
     const { POST } = await route();
     const res = await POST(req('POST', 'anna', { endpoint: ENDPOINT, keys: KEYS, label: 'Neu', replaces: OLD }, ORIGIN));
     expect(res.status).toBe(200);
@@ -158,7 +158,7 @@ describe('/api/push/subscriptions', () => {
     writeUsers(dir, ['anna', 'ben']);
     const s = await store();
     const OLD = 'https://fcm.googleapis.com/old';
-    s.upsertSubscription(ws('anna'), rec(OLD, { quota_warn: { enabled: true, percent: 95 } }));
+    await s.upsertSubscription(ws('anna'), rec(OLD, { quota_warn: { enabled: true, percent: 95 } }));
     const { POST } = await route();
     expect((await POST(req('POST', 'anna', { endpoint: ENDPOINT, keys: KEYS, label: 'Neu', replaces: OLD }, ORIGIN))).status).toBe(200);
     expect(s.readSubscriptions(ws('anna')).find((r) => r.endpoint === ENDPOINT)?.quota_warn).toEqual({ enabled: true, percent: 95 });
@@ -168,7 +168,7 @@ describe('/api/push/subscriptions', () => {
     writeUsers(dir, ['anna', 'ben']);
     const s = await store();
     const bens = rec('https://fcm.googleapis.com/bens', { quiet: { enabled: true, from: '01:00', to: '02:00', tz: 'UTC' } });
-    s.upsertSubscription(ws('ben'), bens);
+    await s.upsertSubscription(ws('ben'), bens);
     const { POST } = await route();
     await POST(req('POST', 'anna', { endpoint: ENDPOINT, keys: KEYS, label: 'x', replaces: bens.endpoint }, ORIGIN));
     expect(s.readSubscriptions(ws('ben'))).toHaveLength(1);
@@ -200,7 +200,7 @@ describe('/api/push/subscriptions', () => {
   it('PATCH only touches own workspace', async () => {
     writeUsers(dir, ['anna', 'ben']);
     const s = await store();
-    s.upsertSubscription(ws('anna'), rec('https://fcm.googleapis.com/a'));
+    await s.upsertSubscription(ws('anna'), rec('https://fcm.googleapis.com/a'));
     const { PATCH } = await route();
     const res = await PATCH(req('PATCH', 'ben', { endpoint: 'https://fcm.googleapis.com/a', prefs: { new_message: false } }));
     expect(res.status).toBe(404);
@@ -210,8 +210,8 @@ describe('/api/push/subscriptions', () => {
   it('PATCH updates prefs, quiet and badge of one device', async () => {
     writeUsers(dir, ['anna', 'ben']);
     const s = await store();
-    s.upsertSubscription(ws('anna'), rec('https://fcm.googleapis.com/a'));
-    s.upsertSubscription(ws('anna'), rec('https://fcm.googleapis.com/b'));
+    await s.upsertSubscription(ws('anna'), rec('https://fcm.googleapis.com/a'));
+    await s.upsertSubscription(ws('anna'), rec('https://fcm.googleapis.com/b'));
     const { PATCH } = await route();
     const quiet = { enabled: true, from: '23:00', to: '06:30', tz: 'Europe/Berlin' };
     const badge = { messages: false, reviews: true, actions: true };
@@ -227,8 +227,8 @@ describe('/api/push/subscriptions', () => {
   it('PATCH with admin-only type is rejected for non-admin (403)', async () => {
     writeUsers(dir, ['anna', 'ben']);
     const s = await store();
-    s.upsertSubscription(ws('ben'), rec('https://fcm.googleapis.com/b'));
-    s.upsertSubscription(ws('anna'), rec('https://fcm.googleapis.com/a'));
+    await s.upsertSubscription(ws('ben'), rec('https://fcm.googleapis.com/b'));
+    await s.upsertSubscription(ws('anna'), rec('https://fcm.googleapis.com/a'));
     const { PATCH } = await route();
     expect((await PATCH(req('PATCH', 'ben', { endpoint: 'https://fcm.googleapis.com/b', prefs: { gui_update: true } }))).status).toBe(403);
     expect((await PATCH(req('PATCH', 'ben', { endpoint: 'https://fcm.googleapis.com/b', prefs: { others_alerts: false } }))).status).toBe(403);
@@ -238,7 +238,7 @@ describe('/api/push/subscriptions', () => {
   it('PATCH quiet validates HH:MM and tz', async () => {
     writeUsers(dir, ['anna', 'ben']);
     const s = await store();
-    s.upsertSubscription(ws('anna'), rec('https://fcm.googleapis.com/a'));
+    await s.upsertSubscription(ws('anna'), rec('https://fcm.googleapis.com/a'));
     const { PATCH } = await route();
     const bad = [
       { enabled: true, from: '25:00', to: '06:00', tz: 'UTC' },
@@ -254,8 +254,8 @@ describe('/api/push/subscriptions', () => {
   it('PATCH stores quota_warn for one device and rejects other shares and extra keys', async () => {
     writeUsers(dir, ['anna', 'ben']);
     const s = await store();
-    s.upsertSubscription(ws('anna'), rec('https://fcm.googleapis.com/a'));
-    s.upsertSubscription(ws('anna'), rec('https://fcm.googleapis.com/b'));
+    await s.upsertSubscription(ws('anna'), rec('https://fcm.googleapis.com/a'));
+    await s.upsertSubscription(ws('anna'), rec('https://fcm.googleapis.com/b'));
     const { PATCH } = await route();
     const patch = (quota_warn: unknown) => PATCH(req('PATCH', 'anna', { endpoint: 'https://fcm.googleapis.com/a', quota_warn }));
     expect((await patch({ enabled: true, percent: 95 })).status).toBe(200);
@@ -271,7 +271,7 @@ describe('/api/push/subscriptions', () => {
   it('DELETE removes only own device', async () => {
     writeUsers(dir, ['anna', 'ben']);
     const s = await store();
-    s.upsertSubscription(ws('anna'), rec('https://fcm.googleapis.com/a'));
+    await s.upsertSubscription(ws('anna'), rec('https://fcm.googleapis.com/a'));
     const { DELETE } = await route();
     expect(await (await DELETE(req('DELETE', 'ben', { endpoint: 'https://fcm.googleapis.com/a' }))).json()).toEqual({ removed: false });
     expect(s.readSubscriptions(ws('anna'))).toHaveLength(1);
@@ -283,16 +283,16 @@ describe('/api/push/subscriptions', () => {
     writeUsers(dir, ['solo'], {}, { workspaces: false });
     let handlers = await route();
     await handlers.POST(req('POST', 'solo', { endpoint: ENDPOINT, keys: KEYS, label: 'x' }, ORIGIN));
-    expect(fs.existsSync(path.join(dir, '.push-subscriptions.json'))).toBe(true);
-    expect(fs.existsSync(path.join(dir, 'users', 'solo', '.push-subscriptions.json'))).toBe(false);
+    expect(fs.existsSync(path.join(dir, '.data', 'push-subscriptions.json'))).toBe(true);
+    expect(fs.existsSync(path.join(dir, 'users', 'solo', '.data', 'push-subscriptions.json'))).toBe(false);
 
-    fs.rmSync(path.join(dir, '.push-subscriptions.json'));
+    fs.rmSync(path.join(dir, '.data', 'push-subscriptions.json'));
     vi.resetModules();
     writeUsers(dir, ['anna', 'ben']);
     handlers = await route();
     await handlers.POST(req('POST', 'ben', { endpoint: ENDPOINT, keys: KEYS, label: 'x' }, ORIGIN));
-    expect(fs.existsSync(path.join(dir, 'users', 'ben', '.push-subscriptions.json'))).toBe(true);
-    expect(fs.existsSync(path.join(dir, '.push-subscriptions.json'))).toBe(false);
+    expect(fs.existsSync(path.join(dir, 'users', 'ben', '.data', 'push-subscriptions.json'))).toBe(true);
+    expect(fs.existsSync(path.join(dir, '.data', 'push-subscriptions.json'))).toBe(false);
   });
 });
 

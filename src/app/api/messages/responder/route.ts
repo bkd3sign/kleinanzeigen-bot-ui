@@ -79,7 +79,7 @@ export async function POST(request: NextRequest) {
         if (typeof convId !== 'string' || !convId || typeof body.unlimited !== 'boolean') {
           return NextResponse.json({ detail: 'conversationId und unlimited erforderlich' }, { status: 400 });
         }
-        setConversationUnlimited(user.workspace, convId, body.unlimited);
+        await setConversationUnlimited(user.workspace, convId, body.unlimited);
         return NextResponse.json({ message: body.unlimited ? 'Limit aufgehoben' : 'Limit wieder aktiv' });
       }
       case 'lift_hourly_limit': {

@@ -1,3 +1,5 @@
+@use '../../../styles/mixins' as *;
+
 // Dashboard board: 12 columns on desktops and tablets (each with its own cell spans), one on phones and narrow tablets.
 
 .board {
@@ -42,7 +44,7 @@
 
   // Edit mode: a ring shows which two widgets belong together.
   &[data-editing] {
-    border-radius: var(--radius-panel);
+    border-radius: var(--radius-xl);
     box-shadow: 0 0 0 var(--space-1) var(--accent-muted);
   }
 }
@@ -53,6 +55,7 @@
 
 // Drop target while dragging: a dashed accent box spanning the columns the dragged widget would take.
 .placeholder {
+  @include text-caption(accent, semibold);
   display: grid;
   grid-column: span var(--cell-span);
   place-items: center;
@@ -60,9 +63,6 @@
   border: var(--border-width-thick) dashed var(--accent);
   border-radius: var(--radius-card-lg);
   background: var(--accent-muted);
-  color: var(--text-accent);
-  font-size: var(--font-size-xs);
-  font-weight: var(--font-semibold);
   pointer-events: none;
 }
 
@@ -95,8 +95,8 @@
   }
 }
 
-// Below 900px an S beside an M shares the row evenly.
-@media (max-width: 899px) {
+// Below 1024px an S beside an M shares the row evenly.
+@media (max-width: 1023px) {
   .cell,
   .stack,
   .placeholder {

@@ -74,7 +74,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
             {field}
             {/* preventDefault on mousedown keeps focus and caret in the field while toggling */}
             <button ref={revealRef} type="button" className={styles.revealButton} onMouseDown={(e) => e.preventDefault()} onClick={() => setReveal((v) => !v)} aria-label={reveal ? 'Passwort verbergen' : 'Passwort anzeigen'} disabled={rest.disabled}>
-              <UiIcon name={reveal ? 'eyeOff' : 'eye'} size={18} />
+              <UiIcon name={reveal ? 'eyeOff' : 'eye'} size="md" />
             </button>
           </div>
         ) : suffix ? (

@@ -1,10 +1,11 @@
 'use client';
 
-import { useCallback, useMemo } from 'react';
+import { useCallback, useMemo, useRef } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api/client';
 import { useToast } from '@/components/ui';
 import { catalogFamilies } from '@/lib/dashboard/seen-widgets';
+import { isStaleRevision, STALE_REVISION_TEXT } from '@/lib/api/stale-revision';
 import { DEFAULT_LAYOUT, WIDGET_META } from '@/lib/dashboard/widget-meta';
 import { layoutsEqual } from '@/lib/dashboard/layout';
 import type { Layout } from '@/lib/dashboard/widget-types';
@@ -17,9 +18,11 @@ interface LayoutResponse {
   layout: Layout;
   /** Family ids the user has seen; absent from an answer that carries only the layout */
   seen_widgets?: string[];
+  /** Version of the stored arrangement; absent from a request */
+  revision?: number;
 }
 
-type SaveRequest = LayoutResponse;
+type SaveRequest = Pick<LayoutResponse, 'layout' | 'seen_widgets'>;
 
 interface DashboardLayoutState {
   layout: Layout;
@@ -41,9 +44,16 @@ interface DashboardLayoutState {
 export function useDashboardLayout(): DashboardLayoutState {
   const queryClient = useQueryClient();
   const { toast } = useToast();
+  // Version of the stored arrangement this tab last saw; each save carries it forward, so one tab's rapid saves never clash
+  const revision = useRef<number | undefined>(undefined);
   const { data, isLoading, isError } = useQuery<LayoutResponse>({
     queryKey: QUERY_KEY,
-    queryFn: () => api.get(LAYOUT_URL),
+    queryFn: async () => {
+      const answer = await api.get<LayoutResponse>(LAYOUT_URL);
+      // An answer that overtakes a save in flight would hand back a version the save is about to replace
+      if (typeof answer.revision === 'number' && queryClient.isMutating({ mutationKey: SAVE_KEY }) === 0) revision.current = answer.revision;
+      return answer;
+    },
     staleTime: 30_000,
   });
 
@@ -53,18 +63,19 @@ export function useDashboardLayout(): DashboardLayoutState {
   const { mutate, isPending } = useMutation<LayoutResponse, Error, SaveRequest>({
     mutationKey: SAVE_KEY,
     scope: { id: 'dashboard-layout' },
-    mutationFn: (request) => api.put(LAYOUT_URL, request),
+    mutationFn: (request) => api.put(LAYOUT_URL, { ...request, expectedRevision: revision.current }),
     onMutate: async ({ layout, seen_widgets }) => {
       await queryClient.cancelQueries({ queryKey: QUERY_KEY });
       const previous = queryClient.getQueryData<LayoutResponse>(QUERY_KEY);
       queryClient.setQueryData<LayoutResponse>(QUERY_KEY, { layout, seen_widgets: seen_widgets ?? previous?.seen_widgets });
     },
     onSuccess: (stored) => {
+      if (typeof stored.revision === 'number') revision.current = stored.revision;
       if (isNewestSave()) queryClient.setQueryData<LayoutResponse>(QUERY_KEY, stored);
     },
     // The board may show a state that was never stored (an earlier failed save), so it reloads what the server has
-    onError: () => {
-      toast('error', 'Anordnung konnte nicht gespeichert werden');
+    onError: (error) => {
+      toast('error', isStaleRevision(error) ? STALE_REVISION_TEXT : 'Anordnung konnte nicht gespeichert werden');
       if (isNewestSave()) queryClient.invalidateQueries({ queryKey: QUERY_KEY });
     },
   });

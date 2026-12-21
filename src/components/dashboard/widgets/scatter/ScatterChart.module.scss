@@ -21,37 +21,35 @@
 
 .dot {
   fill: var(--blue);
-  fill-opacity: 0.9;
+  fill-opacity: var(--opacity-near);
   /* Card-coloured halo: overlapping dots separate instead of melting into one blob */
   stroke: var(--bg-elevated);
-  stroke-width: 2;
+  stroke-width: var(--border-width-thick);
 }
 
 .dotRed {
   fill: var(--red);
-  fill-opacity: 0.95;
+  fill-opacity: var(--opacity-near);
   stroke: var(--bg-elevated);
-  stroke-width: 2;
+  stroke-width: var(--border-width-thick);
 }
 
 .coldLine {
   stroke: var(--red);
-  stroke-width: 1;
+  stroke-width: var(--space-px);
   stroke-dasharray: 4 4;
-  opacity: 0.7;
+  opacity: var(--opacity-strong);
 }
 
 
 .dotActive {
   stroke: var(--text-primary);
-  stroke-width: 2;
+  stroke-width: var(--border-width-thick);
   fill-opacity: 1;
 }
 
 /* Dot tooltip: right of the dot, left when there is no room, across the whole chart on a narrow one */
-.tooltip {
-  @include chart-tooltip;
-
+.tipLayout {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
@@ -125,7 +123,5 @@
 
 .redTitle {
   margin: 0;
-  color: var(--text-primary);
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-semibold);
+  @include text-title-sm;
 }

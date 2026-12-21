@@ -5,16 +5,16 @@
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  min-width: var(--space-4-5);
-  height: var(--space-4-5);
-  padding: 0 var(--space-1-5);
+  min-width: var(--space-4);
+  height: var(--space-4);
+  padding: 0 var(--space-2);
   box-sizing: border-box;
   border-radius: var(--radius-full);
   background-color: var(--accent);
   color: var(--accent-text);
   font-size: var(--font-size-2xs);
   font-weight: var(--font-bold);
-  line-height: 1;
+  line-height: var(--leading-none);
   font-variant-numeric: tabular-nums;
   text-align: center;
 }
@@ -31,8 +31,8 @@
 
 /* Beside a label inside a chip or nav row: same round shape, one step smaller */
 .quiet {
-  min-width: var(--space-3-5);
-  height: var(--space-3-5);
+  min-width: var(--space-3);
+  height: var(--space-3);
   padding: 0 var(--space-1);
-  font-size: var(--font-size-3xs);
+  font-size: var(--font-size-2xs);
 }

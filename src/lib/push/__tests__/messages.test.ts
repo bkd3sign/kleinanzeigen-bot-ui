@@ -13,7 +13,7 @@ vi.mock('@/lib/bot/runner', () => ({ runBotCommand: vi.fn(), hasBrowserConnectio
 
 let dir: string;
 
-beforeEach(() => {
+beforeEach(async () => {
   dir = makeTmpBotDir();
   sendNotification.mockReset();
   sendNotification.mockResolvedValue({ statusCode: 201 });
@@ -22,7 +22,7 @@ beforeEach(() => {
   delete (globalThis as { __pushJobNotified?: unknown }).__pushJobNotified;
 });
 
-afterEach(() => {
+afterEach(async () => {
   vi.restoreAllMocks();
   fs.rmSync(dir, { recursive: true, force: true });
   delete process.env.BOT_DIR;
@@ -264,8 +264,8 @@ describe('others_alerts delivery by preference', () => {
   it('admin with it off gets nothing', async () => {
     writeUsers(dir, ['a', 'b']);
     const store = await import('../store');
-    store.upsertSubscription(path.join(dir, 'users', 'a'), rec('https://fcm.googleapis.com/a')); // others_alerts default off
-    store.upsertSubscription(path.join(dir, 'users', 'b'), rec('https://fcm.googleapis.com/b')); // the owner gets their own push
+    await store.upsertSubscription(path.join(dir, 'users', 'a'), rec('https://fcm.googleapis.com/a')); // others_alerts default off
+    await store.upsertSubscription(path.join(dir, 'users', 'b'), rec('https://fcm.googleapis.com/b')); // the owner gets their own push
     const messages = await import('../messages');
     messages.notifyJobStatus(job({ workspace: path.join(dir, 'users', 'b') }), 'failed');
     // The owner's push proves the sends ran; a delivered copy would show up beside it.
@@ -280,7 +280,7 @@ describe('others_alerts delivery by preference', () => {
     const store = await import('../store');
     const r = rec('https://fcm.googleapis.com/a');
     r.prefs.others_alerts = true;
-    store.upsertSubscription(path.join(dir, 'users', 'a'), r);
+    await store.upsertSubscription(path.join(dir, 'users', 'a'), r);
     const messages = await import('../messages');
     messages.notifyJobStatus(job({ workspace: path.join(dir, 'users', 'b') }), 'failed');
     await vi.waitFor(() => expect(sendNotification).toHaveBeenCalledTimes(1));
@@ -329,7 +329,7 @@ describe('skipped scheduled runs', () => {
     const r = rec('https://fcm.googleapis.com/x');
     r.prefs.job_completed = false;
     r.prefs.job_failed = true;
-    store.upsertSubscription(dir, r);
+    await store.upsertSubscription(dir, r);
     const jobs = await import('@/lib/bot/jobs');
     jobs.recordSkippedJob('publish --ads=new', dir, 'scheduler', 'publish-new', 'x', { kind: 'fees' });
     await vi.waitFor(() => expect(sendNotification).toHaveBeenCalledTimes(1));

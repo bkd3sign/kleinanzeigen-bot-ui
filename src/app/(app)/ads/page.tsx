@@ -22,13 +22,19 @@ import { api } from '@/lib/api/client';
 import type { AdListItem } from '@/types/ad';
 import type { Job } from '@/types/bot';
 import { sortItems, type SortDir } from '@/hooks/useSort';
-import { clearStoredColumns, clearStoredColumnOrder, clearStoredFilter, clearStoredSort, readStoredFilterQuery, readStoredSort, storeFilterQuery, storeSort, urlHasFilterParam } from '@/lib/ads/view-persist';
+import { clearStoredColumns, clearStoredColumnOrder, clearStoredFilter, readStoredFilterQuery, storeFilterQuery, urlHasFilterParam } from '@/lib/ads/view-persist';
+import { useDeviceSetting, type DeviceCodec } from '@/hooks/useDeviceSetting';
+import { useSetting } from '@/hooks/useSetting';
 
 import { activeCriteriaCount, countStatuses, filterAds, parseListFilter, type AdListFilter } from '@/lib/ads/list-filter';
 import { formatWeekdayDayMonth } from '@/lib/format-date';
 import styles from './ads.module.scss';
 
 type ViewMode = 'grid' | 'table';
+interface StoredSort { key: string; dir: SortDir }
+
+// Stored as plain text; anything but the two known modes counts as nothing stored
+const viewCodec: DeviceCodec<ViewMode> = { parse: (raw) => (raw === 'grid' || raw === 'table' ? raw : undefined), serialize: (value) => value };
 
 export default function AdsPage() {
   const { data, isLoading } = useAds();
@@ -40,17 +46,16 @@ export default function AdsPage() {
   const searchParams = useSearchParams();
   const listFilter = useMemo(() => parseListFilter(new URLSearchParams(searchParams.toString())), [searchParams]);
   const [search, setSearch] = useState('');
-  // Restored sort from the last visit (adListView pattern: read in the initializer, guarded for SSR)
-  const [tableSortKey, setTableSortKey] = useState<AdSortKey>(() => (typeof window !== 'undefined' ? readStoredSort()?.key ?? 'title' : 'title'));
-  const [tableSortDir, setTableSortDir] = useState<SortDir>(() => (typeof window !== 'undefined' ? readStoredSort()?.dir ?? 'asc' : 'asc'));
+  // The sort of the last visit follows the account (every device); until it is loaded the default shows
+  const [storedSort, setStoredSort] = useSetting<StoredSort | null>('adList.sort');
+  const tableSortKey = (storedSort?.key ?? 'title') as AdSortKey;
+  const tableSortDir: SortDir = storedSort?.dir ?? 'asc';
   const compareFn = useMemo(() => makeCompare(statsData), [statsData]);
   const isMissing = useMemo(() => makeIsMissing(statsData), [statsData]);
 
   const handleTableSortChange = useCallback((key: AdSortKey, dir: SortDir) => {
-    setTableSortKey(key);
-    setTableSortDir(dir);
-    storeSort(key, dir);
-  }, []);
+    void setStoredSort({ key, dir });
+  }, [setStoredSort]);
 
   // Criteria (category, shipping, price, interval, APR) live in the URL next to the status;
   // the filter popover applies status + criteria together on „Ergebnisse anzeigen“.
@@ -78,13 +83,11 @@ export default function AdsPage() {
   // title/asc order) stays the next visit's default.
   const handleResetFilter = useCallback(() => {
     clearStoredFilter();
-    clearStoredSort();
+    void setStoredSort(null);
     clearStoredColumns();
     clearStoredColumnOrder();
-    setTableSortKey('title');
-    setTableSortDir('asc');
     router.replace('?');
-  }, [router]);
+  }, [router, setStoredSort]);
 
   // URL wins: a deep-link param never gets restored over. Whenever the URL becomes param-less
   // (fresh mount, logo click back to /ads, back-navigation), the stored filter of the last choice
@@ -103,12 +106,7 @@ export default function AdsPage() {
     restoredRef.current = stored;
     router.replace(`?${stored}`);
   }, [searchParams, router]);
-  const [view, setView] = useState<ViewMode>(() => {
-    if (typeof window !== 'undefined') {
-      return (localStorage.getItem('adListView') as ViewMode) || 'grid';
-    }
-    return 'grid';
-  });
+  const [view, setView] = useDeviceSetting<ViewMode>('adListView', 'grid', viewCodec);
   const [selectMode, setSelectMode] = useState(false);
   const [selectedFiles, setSelectedFiles] = useState<Set<string>>(new Set());
   const [downloading, setDownloading] = useState(false);
@@ -202,10 +200,7 @@ export default function AdsPage() {
     setSelectMode(true);
   }, [filteredAds]);
 
-  const handleViewChange = useCallback((v: ViewMode) => {
-    setView(v);
-    localStorage.setItem('adListView', v);
-  }, []);
+  const handleViewChange = useCallback((v: ViewMode) => setView(v), [setView]);
 
   // File-drop overlay: only real file drags run this logic. Column drags carry
   // 'text/plain' and must not be forced to dropEffect='copy' (invalidates the
@@ -299,7 +294,7 @@ export default function AdsPage() {
             <ChoiceList>
               {/* Download all */}
               <ChoiceItem
-                icon={<UiIcon name="download" size={20} />}
+                icon={<UiIcon name="download" size="lg" />}
                 title="Alle herunterladen"
                 description="Bestehende Anzeigen importieren"
                 onClick={handleDownloadAll}
@@ -307,7 +302,7 @@ export default function AdsPage() {
               />
               {/* Manual create */}
               <ChoiceItem
-                icon={<UiIcon name="edit" size={20} />}
+                icon={<UiIcon name="edit" size="lg" />}
                 title="Manuell erstellen"
                 description="Alle Felder selbst ausfüllen"
                 onClick={() => router.push('/ads/new')}
@@ -315,7 +310,7 @@ export default function AdsPage() {
               {/* AI create — only when API key is configured */}
               {isAiAvailable && (
                 <ChoiceItem
-                  icon={<UiIcon name="sparkle" size={20} />}
+                  icon={<UiIcon name="sparkle" size="lg" />}
                   title="Mit KI erstellen"
                   description="KI füllt alle Felder aus"
                   onClick={() => router.push('/ads/ai')}

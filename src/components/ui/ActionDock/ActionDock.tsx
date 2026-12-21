@@ -53,7 +53,7 @@ export function ActionDock({
           {trailing}
           {onClose && (
             <Button variant="darkSecondary" size="iconSm" onClick={onClose} aria-label={closeLabel} title={closeLabel}>
-              <UiIcon name="close" size={14} />
+              <UiIcon name="close" size="xs" />
             </Button>
           )}
         </div>

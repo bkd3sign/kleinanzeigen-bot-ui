@@ -15,7 +15,7 @@ const JOB_DURATIONS = firstLook({
     m: 'Bis zu 5 Befehle als Balken mit Ø Dauer; Läufe und Fehler beim Überfahren.',
     l: 'Alle Befehle als Balken mit Ø Dauer; Läufe und Fehler beim Überfahren.',
   },
-  needs: ['jobs'],
+  data: ['jobs/summary'],
 });
 
 /** The looks of this family in board order, its first look first. */

@@ -85,7 +85,7 @@ beforeEach(() => {
   Object.values(mocks.api).forEach((fn) => fn.mockReset());
   mocks.api.post.mockResolvedValue({});
   // The PLZ picker keeps the stored location only when the lookup lists it.
-  mocks.api.get.mockImplementation(async (url: string) => (url.startsWith('/api/system/locations') ? { locations: [{ name: 'Berlin - Mitte' }] } : {}));
+  mocks.api.get.mockImplementation(async (url: string) => (url.startsWith('/api/system/locations') ? { locations: [{ name: 'Berlin - Mitte' }] } : url === '/api/data/quota/current' ? null : {}));
   mocks.toast.mockReset();
   mocks.submit.mockReset();
   mocks.submit.mockResolvedValue(undefined);

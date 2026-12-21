@@ -15,6 +15,6 @@ export const looks: readonly WidgetMeta[] = [
       m: 'Bewertung, vier Kacheln und die Abzeichen untereinander.',
       l: 'Bewertung, vier Kacheln und die Abzeichen untereinander.',
     },
-    needs: ['messages'],
+    data: ['live:ka-profile'],
   }),
 ];

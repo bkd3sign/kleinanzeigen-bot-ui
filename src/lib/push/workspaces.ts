@@ -22,10 +22,15 @@ export function otherAdminWorkspaces(ws: string): string[] {
   return adminWorkspaces().filter((w) => w !== own);
 }
 
+/** A display name that is safe to show or send: trimmed, never empty and never an e-mail address; null otherwise. */
+export function safeLabel(displayName: string | undefined): string | null {
+  const name = displayName?.trim() ?? '';
+  return name === '' || name.includes('@') ? null : name;
+}
+
 /** Display name of the user owning `ws`; never an e-mail address (it ends up in a push payload). */
 export function ownerLabel(ws: string): string {
   const own = path.resolve(ws);
   const user = (loadUsers()?.users ?? []).find((u) => path.resolve(getUserWorkspace(u.id)) === own);
-  const name = user?.display_name?.trim() ?? '';
-  return name === '' || name.includes('@') ? 'Anderer Nutzer' : name;
+  return safeLabel(user?.display_name) ?? 'Anderer Nutzer';
 }

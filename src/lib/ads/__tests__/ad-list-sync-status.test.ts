@@ -3,6 +3,7 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { buildAdList } from '../ad-list';
+import { seedAdStats } from '@/lib/store/__tests__/seed';
 
 let ws: string;
 
@@ -43,7 +44,7 @@ describe('buildAdList: values the bot sync-status wrote', () => {
 describe('buildAdList: once the own KA sync ran', () => {
   it('drops online_state (a stale state must not mark a deleted ad online) but keeps expires_on as a per-ad fallback', () => {
     writeRaw('stale', "title: stale\ncategory: 161/173\nid: 7\nonline_state: active\nexpires_on: '2027-01-30'\n");
-    fs.writeFileSync(path.join(ws, '.ad-stats.json'), JSON.stringify({ last_updated: '2026-12-05T10:00:00.000Z', ads: {} }));
+    seedAdStats(ws, { last_updated: '2026-12-05T10:00:00.000Z', ads: {} });
     const listed = item('stale');
     expect(listed).not.toHaveProperty('online_state');
     expect(listed).toMatchObject({ expires_on: '2027-01-30' });

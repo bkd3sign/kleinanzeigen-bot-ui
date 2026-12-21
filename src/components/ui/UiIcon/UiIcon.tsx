@@ -158,6 +158,7 @@ export type UiIconName =
   | 'outlineLocation'
   | 'outlineEuro'
   | 'outlineChip'
+  | 'outlineDatabase'
   | 'grip';
 
 // Element lists in a 24×24 box; rect/circle/line/polyline stay as such (as paths they would antialias differently).
@@ -321,14 +322,19 @@ const GLYPHS: Record<UiIconName, ReactElement> = {
   outlineLocation: <><path d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0zM15 11a3 3 0 11-6 0 3 3 0 016 0z" /></>,
   outlineEuro: <><path d="M14.121 15.536c-1.171 1.952-3.07 1.952-4.242 0-1.172-1.953-1.172-5.119 0-7.072 1.171-1.952 3.07-1.952 4.242 0M8 10.5h4m-4 3h4m9-1.5a9 9 0 11-18 0 9 9 0 0118 0z" /></>,
   outlineChip: <><path d="M9 3v2m6-2v2M9 19v2m6-2v2M5 9H3m2 6H3m18-6h-2m2 6h-2M7 19h10a2 2 0 002-2V7a2 2 0 00-2-2H7a2 2 0 00-2 2v10a2 2 0 002 2zM9 9h6v6H9V9z" /></>,
+  outlineDatabase: <><path d="M4 7c0 1.657 3.582 3 8 3s8-1.343 8-3-3.582-3-8-3-8 1.343-8 3zM4 7v5c0 1.657 3.582 3 8 3s8-1.343 8-3V7M4 12v5c0 1.657 3.582 3 8 3s8-1.343 8-3v-5" /></>,
   grip: <path d="M9 6V6.01M9 12V12.01M9 18V18.01M15 6V6.01M15 12V12.01M15 18V18.01" />,
 };
 
 export const UI_ICON_NAMES = Object.keys(GLYPHS) as UiIconName[];
 
+/** Named icon steps in px; mirrors the `--icon-*` tokens in tokens.css (pinned by a test). */
+export const ICON_PX = { '2xs': 10, 'xs-minus': 12, xs: 14, 'sm-plus': 15, sm: 16, md: 18, lg: 20, xl: 24, '2xl': 28, '3xl': 32, '4xl': 48 } as const;
+export type IconSize = keyof typeof ICON_PX;
+
 interface UiIconBase {
-  /** Box size in px (width = height); `null` omits width/height so CSS sizes the icon. Default 16. */
-  size?: number | null;
+  /** Named step (width = height); `null` omits width/height so CSS sizes the icon. Default `sm` (16 px). */
+  size?: IconSize | null;
   /** Default: 3 for `more`, else 2 from 14px up, 2.5 below. `null` omits the attribute. */
   strokeWidth?: number | string | null;
   /** Default `currentColor`; `null` omits the attribute. */
@@ -357,8 +363,8 @@ export type UiIconProps = UiIconBase & (
 /** Stroke icon for buttons, menus, tiles and notices. Colour comes from `currentColor`. */
 export function UiIcon({ name, paths, size, strokeWidth, stroke, fill, strokeLinecap, strokeLinejoin, viewBox = '0 0 24 24', bare = false, className, style, title }: UiIconProps): ReactElement {
   const pick = <T,>(value: T | null | undefined, fallback: T): T | undefined => (value === undefined ? (bare ? undefined : fallback) : (value ?? undefined));
-  const box = pick(size, 16);
-  const autoWidth = name === 'more' ? 3 : (box ?? 16) >= 14 ? 2 : 2.5;
+  const box = pick(size ? ICON_PX[size] : size, ICON_PX.sm);
+  const autoWidth = name === 'more' ? 3 : (box ?? ICON_PX.sm) >= ICON_PX.xs ? 2 : 2.5;
   return (
     <svg
       width={box}

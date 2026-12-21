@@ -3,7 +3,7 @@
 .treemap {
   display: flex;
   gap: var(--space-3);
-  height: 256px;
+  height: var(--size-256);
 }
 
 // Fixed split (lead a bit under half): columns scaled by value would leave the side tiles too narrow to read

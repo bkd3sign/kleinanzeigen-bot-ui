@@ -1,12 +1,12 @@
 'use client';
 
-import { useCallback, useRef, useState } from 'react';
+import { useCallback } from 'react';
 import { api } from '@/lib/api/client';
 import { copyText } from '@/lib/clipboard';
 import { useAuth } from '@/hooks/useAuth';
 import { useSort } from '@/hooks/useSort';
 import { useAdminUsers } from '@/hooks/useAdminUsers';
-import { Badge, Button, DropdownMenu, PageLoader, ShowMoreList, Table, TableActions, TableCard, TableEmpty, Td, Th, Tr, UiIcon, showConfirm, useToast } from '@/components/ui';
+import { Badge, PageLoader, RowMenu, ShowMoreList, Table, TableCard, TableEmpty, Td, Th, Tr, UiIcon, showConfirm, useToast } from '@/components/ui';
 import type { DropdownMenuItem } from '@/components/ui';
 import type { User } from '@/types/auth';
 import { AdminTable } from './AdminTableCols';
@@ -92,7 +92,7 @@ export function UserList() {
         <thead>
           <tr>
             <Th onSort={() => handleSort('name')} sortIcon={sortIcon('name')}>Name</Th>
-            <Th hideNarrow onSort={() => handleSort('email')} sortIcon={sortIcon('email')}>E-Mail</Th>
+            <Th onSort={() => handleSort('email')} sortIcon={sortIcon('email')}>E-Mail</Th>
             <Th onSort={() => handleSort('role')} sortIcon={sortIcon('role')}>Rolle</Th>
             <Th actions>Aktion</Th>
           </tr>
@@ -106,7 +106,7 @@ export function UserList() {
                 <Td strong truncate>
                   {user.display_name || user.email.split('@')[0]}
                 </Td>
-                <Td hideNarrow truncate>{user.email}</Td>
+                <Td truncate>{user.email}</Td>
                 <Td truncate>
                   <Badge variant={user.role === 'admin' ? 'success' : 'muted'}>
                     {isOwner ? 'Owner' : user.role === 'admin' ? 'Admin' : 'Benutzer'}
@@ -145,48 +145,25 @@ function ActionMenu({
   onDelete: (user: User) => void;
   onReset: (user: User) => void;
 }) {
-  const [menuPos, setMenuPos] = useState<{ top: number; right: number } | null>(null);
-  const menuBtnRef = useRef<HTMLButtonElement>(null);
-
   const items: DropdownMenuItem[] = [
     {
       label: user.role === 'admin' ? 'Zum Benutzer machen' : 'Zum Admin machen',
-      icon: <UiIcon name="users" size={14} />,
+      icon: <UiIcon name="users" size="xs" />,
       onClick: () => onRoleChange(user.id, user.role === 'admin' ? 'user' : 'admin'),
     },
     {
       label: 'Passwort zurücksetzen',
-      icon: <UiIcon name="lock" size={14} />,
+      icon: <UiIcon name="lock" size="xs" />,
       onClick: () => onReset(user),
     },
     {
       label: 'Benutzer entfernen',
-      icon: <UiIcon name="trash" size={14} />,
+      icon: <UiIcon name="trash" size="xs" />,
       onClick: () => onDelete(user),
       danger: true,
       separator: true,
     },
   ];
 
-  return (
-    <TableActions>
-      <Button
-        ref={menuBtnRef}
-        variant="ghost"
-        size="iconSm"
-        onClick={(e) => {
-          e.stopPropagation();
-          const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
-          setMenuPos(menuPos ? null : { top: rect.bottom + 4, right: window.innerWidth - rect.right });
-        }}
-        aria-label="Aktionen"
-        title="Aktionen"
-      >
-        <UiIcon name="more" />
-      </Button>
-      {menuPos && (
-        <DropdownMenu items={items} pos={menuPos} anchorRef={menuBtnRef} onClose={() => setMenuPos(null)} />
-      )}
-    </TableActions>
-  );
+  return <RowMenu items={items} />;
 }

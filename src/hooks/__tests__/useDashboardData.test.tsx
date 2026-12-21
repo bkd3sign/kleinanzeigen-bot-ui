@@ -11,7 +11,7 @@ const { mocks } = vi.hoisted(() => ({
   mocks: { ads: undefined as unknown, adsLoading: false, stats: undefined as unknown },
 }));
 vi.mock('@/hooks/useAds', () => ({ useAds: () => ({ data: mocks.ads, isLoading: mocks.adsLoading }) }));
-vi.mock('@/hooks/useAdStats', () => ({ useAdStats: () => ({ data: mocks.stats }) }));
+vi.mock('@/hooks/useData', () => ({ useData: () => ({ data: mocks.stats }) }));
 vi.mock('@/hooks/useNow', () => ({ useNow: () => NOW }));
 
 import { useDashboardData } from '../useDashboardData';

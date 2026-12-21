@@ -77,6 +77,14 @@ describe('KaProfile rating block', () => {
     expect(text()).not.toContain('1 Bewertungen');
   });
 
+  it('shows the sample instead of crashing when the profile route answers an empty object', async () => {
+    // The route returns {} while Kleinanzeigen has delivered no summary yet; badges is then absent.
+    mocks.profile = {};
+    await render();
+    expect(text()).toContain('Noch keine Konto-Daten');
+    expect(text()).not.toContain('konnte nicht geladen werden');
+  });
+
   it('clamps an out-of-range average into the 0-5 star bar', async () => {
     mocks.profile = {
       totalAds: 1729, averageRating: 7, ratingCount: 3, badges: [], fetchedAt: new Date().toISOString(),

@@ -1,6 +1,7 @@
 // Service worker of the installed app. Served as /sw.js?build=<id> by src/app/sw.js/route.ts.
-// Plain JS, no imports. It only keeps the app shell reachable: hashed build assets are cached,
+// Plain JS, no imports. Caches hashed build assets, the offline draft page and the category catalog;
 // pages and API calls always go to the network (the offline page answers a failed page load).
+// Also handles the share target inbox, uploading offline drafts, and push notifications.
 'use strict';
 
 // ---- constants ----
@@ -14,7 +15,7 @@ const PRECACHE_URLS = [OFFLINE_URL, '/icons/icon-192.png', '/icons/icon-512.png'
 // Production assets carry a content hash; dev chunks (main-app.js, app/page.js) do not and are never cached.
 const HASHED_ASSET = /^\/_next\/static\/(?:chunks|css)\/(?:.*[.-])?[0-9a-f]{8,}\.(?:js|css)$/;
 const MEDIA_ASSET = /^\/_next\/static\/media\//;
-// Share target (Task 6): shared photos and text wait here until the app page picks them up.
+// Share target: shared photos and text wait here until the app page picks them up.
 const SHARE_URL = '/share-target';
 const SHARE_CACHE = 'share-inbox';
 const SHARE_PREFIX = '/share-inbox/';
@@ -33,7 +34,7 @@ function isShareImage(file) {
   return file.type ? file.type.startsWith('image/') : SHARE_IMAGE_NAME.test(file.name || '');
 }
 
-// Offline drafts (Task 8): a static page without user data; the page and its build assets are cached on install.
+// Offline drafts: a static page without user data; the page and its build assets are cached on install.
 const DRAFT_PAGE = '/offline-draft';
 // The category catalog: 3.7 MB, changes only with a release (the app version is the cache key).
 // Cached lazily on first fetch, never precached: the install must stay light.

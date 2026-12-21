@@ -15,6 +15,6 @@ export const looks: readonly WidgetMeta[] = [
       m: 'Die Heatmap aus Wochentag und Tageszeit mit der aktivsten Zeit darunter.',
       l: 'Die Heatmap aus Wochentag und Tageszeit mit der aktivsten Zeit darunter.',
     },
-    needs: ['messages'],
+    data: ['live:buyer-activity'],
   }),
 ];

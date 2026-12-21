@@ -14,7 +14,7 @@ export function getSyncState(workspace: string): SyncState {
 
 /**
  * Was Kleinanzeigen asked within the minimum interval? The recorded attempt answers that for every request but the
- * first after a restart; only then is `.ad-stats.json` parsed (`last_updated`). A refused attempt is governed by
+ * first after a restart; only then are the stored stats read (`last_updated`). A refused attempt is governed by
  * its own staged backoff (checked before this), so once that is over the next request tries again.
  */
 function isFresh(workspace: string): boolean {

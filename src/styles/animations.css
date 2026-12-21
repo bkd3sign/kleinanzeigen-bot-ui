@@ -97,7 +97,7 @@ html[data-vt="page"]::view-transition-old(app-tabbar) {
   /* Back: the page being left slides out to the right, the page behind it is already there */
   html[data-vt="page"][data-vt-direction="back"]::view-transition-old(root) {
     animation: vtSlideOutRight var(--duration-medium) var(--ease-out) both;
-    z-index: 1;
+    z-index: var(--z-local-1);
   }
   html[data-vt="page"][data-vt-direction="back"]::view-transition-new(root) {
     animation: none;
@@ -109,7 +109,7 @@ html[data-vt="page"]::view-transition-old(app-tabbar) {
 @keyframes pageEnter {
   from {
     opacity: 0;
-    transform: translateY(6px);
+    transform: translateY(var(--space-2));
   }
   to {
     opacity: 1;
@@ -119,7 +119,7 @@ html[data-vt="page"]::view-transition-old(app-tabbar) {
 
 .animPageEnter {
   /* backwards fill: no transform persists after animation ends, so position:fixed children stay viewport-relative */
-  animation: pageEnter var(--duration-base) var(--ease-out) backwards;
+  animation: pageEnter var(--duration-medium) var(--ease-out) backwards;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -148,7 +148,7 @@ html[data-vt="page"]::view-transition-old(app-tabbar) {
 @keyframes slideUp {
   from {
     opacity: 0;
-    transform: translateY(8px);
+    transform: translateY(var(--space-2));
   }
   to {
     opacity: 1;
@@ -163,6 +163,16 @@ html[data-vt="page"]::view-transition-old(app-tabbar) {
   }
   to {
     opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+/* Side drawer entering from the right edge */
+@keyframes drawerIn {
+  from {
+    transform: translateX(100%);
+  }
+  to {
     transform: translateX(0);
   }
 }
@@ -199,7 +209,7 @@ html[data-vt="page"]::view-transition-old(app-tabbar) {
 @keyframes slideDown {
   from {
     opacity: 0;
-    transform: translateY(-4px);
+    transform: translateY(calc(var(--space-1) * -1));
   }
   to {
     opacity: 1;
@@ -208,7 +218,7 @@ html[data-vt="page"]::view-transition-old(app-tabbar) {
 }
 
 @keyframes popoverIn {
-  from { opacity: 0; transform: translateY(-6px) scale(0.985); }
+  from { opacity: 0; transform: translateY(calc(var(--space-2) * -1)) scale(0.985); }
   to { opacity: 1; transform: none; }
 }
 
@@ -228,7 +238,7 @@ html[data-vt="page"]::view-transition-old(app-tabbar) {
 }
 
 @keyframes popoverOut {
-  to { opacity: 0; transform: translateY(-6px) scale(0.985); }
+  to { opacity: 0; transform: translateY(calc(var(--space-2) * -1)) scale(0.985); }
 }
 
 @keyframes sheetOut {
@@ -265,24 +275,24 @@ html[data-vt="page"]::view-transition-old(app-tabbar) {
 }
 
 .animStagger > *:nth-child(1) { animation-delay: 0ms; }
-.animStagger > *:nth-child(2) { animation-delay: 50ms; }
-.animStagger > *:nth-child(3) { animation-delay: 100ms; }
-.animStagger > *:nth-child(4) { animation-delay: 150ms; }
-.animStagger > *:nth-child(5) { animation-delay: 200ms; }
-.animStagger > *:nth-child(6) { animation-delay: 250ms; }
-.animStagger > *:nth-child(7) { animation-delay: 300ms; }
-.animStagger > *:nth-child(8) { animation-delay: 350ms; }
+.animStagger > *:nth-child(2) { animation-delay: var(--stagger-step); }
+.animStagger > *:nth-child(3) { animation-delay: calc(var(--stagger-step) * 2); }
+.animStagger > *:nth-child(4) { animation-delay: calc(var(--stagger-step) * 3); }
+.animStagger > *:nth-child(5) { animation-delay: calc(var(--stagger-step) * 4); }
+.animStagger > *:nth-child(6) { animation-delay: calc(var(--stagger-step) * 5); }
+.animStagger > *:nth-child(7) { animation-delay: calc(var(--stagger-step) * 6); }
+.animStagger > *:nth-child(8) { animation-delay: calc(var(--stagger-step) * 7); }
 
 /* --- Micro-Interactions --- */
 
 @keyframes shake {
   0%, 100% { transform: translateX(0); }
-  15% { transform: translateX(-6px); }
-  30% { transform: translateX(5px); }
-  45% { transform: translateX(-4px); }
-  60% { transform: translateX(3px); }
-  75% { transform: translateX(-2px); }
-  90% { transform: translateX(1px); }
+  15% { transform: translateX(calc(var(--space-2) * -1)); }
+  30% { transform: translateX(var(--size-5)); }
+  45% { transform: translateX(calc(var(--space-1) * -1)); }
+  60% { transform: translateX(var(--space-0-75)); }
+  75% { transform: translateX(calc(var(--space-0-5) * -1)); }
+  90% { transform: translateX(var(--space-px)); }
 }
 
 /* --- Micro-Interaction Keyframes --- */
@@ -297,7 +307,7 @@ html[data-vt="page"]::view-transition-old(app-tabbar) {
 @keyframes cardSlideUp {
   from {
     opacity: 0;
-    transform: translateY(16px);
+    transform: translateY(var(--space-4));
   }
   to {
     opacity: 1;
@@ -308,7 +318,7 @@ html[data-vt="page"]::view-transition-old(app-tabbar) {
 @keyframes errorSlideIn {
   from {
     opacity: 0;
-    transform: translateY(-6px);
+    transform: translateY(calc(var(--space-2) * -1));
   }
   to {
     opacity: 1;
@@ -318,7 +328,102 @@ html[data-vt="page"]::view-transition-old(app-tabbar) {
 
 @keyframes logoFloat {
   0%, 100% { transform: translateY(0); }
-  50%       { transform: translateY(-3px); }
+  50%       { transform: translateY(calc(var(--space-0-75) * -1)); }
+}
+
+/* --- Component Keyframes (moved from component stylesheets) --- */
+
+/* Selection dock rising into place: centred on desktop, full-width on phones */
+@keyframes dockIn {
+  from {
+    opacity: 0;
+    transform: translate(-50%, var(--space-6));
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+
+@keyframes dockInMobile {
+  from {
+    opacity: 0;
+    transform: translateY(var(--space-6));
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Soft glow of the job pill while a job runs */
+@keyframes pillGlow {
+  0%, 100% { box-shadow: var(--shadow-popover), 0 0 0 0 color-mix(in srgb, var(--accent) 0%, transparent); }
+  50% { box-shadow: var(--shadow-popover), 0 0 var(--glow-size-sm) var(--space-0-75) color-mix(in srgb, var(--accent) 30%, transparent); }
+}
+
+/* Status dot that dims at its midpoint while something is live (running job, live log) */
+@keyframes livePulse {
+  50% { opacity: var(--opacity-faded); }
+}
+
+/* Theme icon turning in */
+@keyframes spinIn {
+  0% {
+    transform: rotate(-90deg) scale(0.5);
+    opacity: 0;
+  }
+  100% {
+    transform: rotate(0deg) scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes btnSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes modalBounceIn {
+  0% {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+  70% {
+    opacity: 1;
+    transform: scale(1.02);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+/* The sample's own ink is faint: it fades up to that, not to full strength */
+@keyframes sampleIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: var(--opacity-sample);
+  }
+}
+
+@keyframes toastIn {
+  from {
+    opacity: 0;
+    transform: translateY(var(--space-2)) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes progressDrain {
+  from { transform: scaleX(1); }
+  to   { transform: scaleX(0); }
 }
 
 /* --- Reduced Motion --- */

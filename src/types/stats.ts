@@ -19,7 +19,7 @@ export interface AdStatsEntry extends AdStatsHistoryEntry {
    */
   snapshot_at?: string | null;
   /**
-   * Position in Kleinanzeigen's own listing order ("zuletzt geändert oben") at the last sync;
+   * Position in Kleinanzeigen's own listing order (most recently changed first) at the last sync;
    * absent when the ad was not in the synced list (draft, orphaned, sync-status fallback).
    */
   ka_order?: number;
@@ -36,7 +36,7 @@ export interface AdStatsEntry extends AdStatsHistoryEntry {
   activity_last_7d?: boolean;
   /** Built from the `online_state`/`expires_on` the bot's `sync-status` wrote into the ad file; only used while the own sync has no entry. */
   from_sync_status?: true;
-  /** Price recommendation stored with the ad's stats record (filled by the background fetch after a sync). */
+  /** Price recommendation of the ad (from the `price-suggestions` dataset); filled by the background fetch after a sync. */
   price_suggestion?: PriceSuggestion;
 }
 
@@ -58,7 +58,7 @@ export interface PriceSuggestion {
 export interface AdStatsRecord {
   current: AdStatsEntry;
   history: Record<string, AdStatsHistoryEntry>; // key = YYYY-MM-DD
-  /** Section the stats sync does not own: it survives every rebuild of `current` and `history`. */
+  /** Price recommendation of the ad; stored in the `price-suggestions` dataset and merged in when the stats are loaded. */
   price_suggestion?: PriceSuggestion;
 }
 
@@ -78,14 +78,14 @@ export interface StatsQuota {
 
 export interface StatsFile {
   last_updated: string;
-  /** Format version of the file; absent counts as 1. A file with a higher version is read but never written. */
+  /** Format version of the legacy stats file this object was built from. */
   schema_version?: number;
   ads: Record<string, AdStatsRecord>; // key = KA ad ID (string)
-  /** Absent in files written before the quota was synced and while no sync carried one. */
+  /** Account usage of the last sync; absent while no sync carried one. */
   quota?: StatsQuota;
 }
 
-/** One day of `GET /api/stats` `daily`: gains of views/replies since the ad's previous recorded day, summed over all ads; watchlist = summed stock. */
+/** One day of the `ad-stats/daily` view: gains of views/replies since the ad's previous recorded day, summed over all ads; watchlist = summed stock. */
 export interface DailyTotal {
   date: string; // YYYY-MM-DD
   views: number;
@@ -94,7 +94,7 @@ export interface DailyTotal {
 }
 
 // Result of one on-demand sync with Kleinanzeigen (src/lib/stats/live-sync.ts).
-export type SyncFailure = 'no-session' | 'expired' | 'blocked' | 'unreachable' | 'deferred';
+export type SyncFailure = 'no-session' | 'expired' | 'blocked' | 'unreachable' | 'deferred' | 'account_changed';
 export type SyncStatus = 'ok' | SyncFailure;
 
 export type SyncOutcome =
@@ -114,8 +114,46 @@ export interface StatsResponse extends SyncState {
   last_updated: string | null;
   ads: Record<string, AdStatsEntry>;
   quota?: StatsQuota;
-  /** Per-day totals over all ads, oldest first; empty without enough history. */
-  daily?: DailyTotal[];
+}
+
+/** The figures of one id of a repost chain (one round). */
+export interface AdChainRound {
+  /** Position in the chain, 1 for the first id. */
+  index: number;
+  /** First recorded day (`yyyy-mm-dd`); null when no day of the round is known. */
+  from: string | null;
+  /** Last recorded day of a closed round; null while the round is online (and when the end is unknown, see `online`). */
+  to: string | null;
+  /** The round of the id that is still online. */
+  online: boolean;
+  views: number;
+  watchlist: number;
+  replies: number;
+}
+
+/**
+ * One row of the `ad-stats/chains` view: an ad that was reposted (under its newest id) or that is gone for good.
+ * Figures are totals over every id of the chain; `deleted` rows have no online id left and carry the last title.
+ */
+export interface AdChainRow {
+  /** Newest id of the chain. */
+  id: string;
+  /** Every id of the chain in repost order. */
+  ids: string[];
+  title: string;
+  deleted: boolean;
+  reposts: number;
+  /** The figures of every id of the chain in repost order; the row's totals are their sums. */
+  rounds: AdChainRound[];
+  views: number;
+  watchlist: number;
+  replies: number;
+}
+
+/** `ad-stats/current`: the current values of every ad (what the readers of the stats need; no sync state). */
+export interface CurrentStats {
+  last_updated?: string | null;
+  ads: Record<string, AdStatsEntry>;
 }
 
 /** `POST /api/stats/refresh` */

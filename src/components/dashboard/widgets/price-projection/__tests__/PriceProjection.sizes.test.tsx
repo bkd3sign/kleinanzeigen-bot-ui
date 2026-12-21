@@ -4,9 +4,10 @@ import { createRoot, type Root } from 'react-dom/client';
 import type { AdListItem } from '@/types/ad';
 import type { SalesValueProjection } from '@/lib/dashboard/projection';
 
-const mocks = vi.hoisted(() => ({ projection: null as unknown, horizons: [] as number[] }));
+// `projection` answers for the user's ads, `sampleProjection` for the sample account the card falls back to
+const mocks = vi.hoisted(() => ({ projection: null as unknown, sampleProjection: null as unknown, ads: null as unknown, horizons: [] as number[] }));
 vi.mock('@/lib/dashboard/projection', () => ({
-  salesValueProjection: (_ads: unknown, days: number) => { mocks.horizons.push(days); return mocks.projection; },
+  salesValueProjection: (ads: unknown, days: number) => { mocks.horizons.push(days); return ads === mocks.ads ? mocks.projection : mocks.sampleProjection; },
 }));
 vi.mock('next/link', () => ({ default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => <a href={href} {...rest}>{children}</a> }));
 
@@ -35,6 +36,8 @@ beforeEach(() => {
   document.body.appendChild(host);
   root = createRoot(host);
   mocks.projection = projection;
+  mocks.sampleProjection = projection;
+  mocks.ads = ads;
   mocks.horizons = [];
 });
 afterEach(async () => {
@@ -167,12 +170,29 @@ describe('PriceProjection figures', () => {
 });
 
 describe('PriceProjection without a projection', () => {
-  it.each(['chart', 'figures'] as const)('%s shows the empty state in every size', async (look) => {
+  it.each(['chart', 'figures'] as const)('%s shows the sample and its message in every size', async (look) => {
     mocks.projection = null;
     for (const size of ['s', 'm', 'l'] as const) {
       await render(size, look);
       expect(host.textContent).toContain('Keine Preisprojektion');
-      expect(host.querySelector('svg')).toBeNull();
+      expect(host.textContent).toContain('Beispiel');
+      const drawn = [...host.querySelectorAll('svg')];
+      expect(drawn.length).toBeGreaterThan(0);
+      expect(drawn.every((svg) => svg.closest('[aria-hidden="true"]'))).toBe(true);
     }
+  });
+
+  it.each(['chart', 'figures'] as const)('%s keeps the sample\'s ad count out of the live header', async (look) => {
+    mocks.projection = null;
+    for (const size of ['s', 'm', 'l'] as const) {
+      await render(size, look);
+      expect(host.querySelector('header')?.textContent).not.toMatch(/\d+ Anzeigen? mit Auto-Senkung/);
+    }
+  });
+
+  it('shows no sample while a projection exists', async () => {
+    await render('m');
+    expect(host.textContent).not.toContain('Beispiel');
+    expect(host.querySelector('[aria-hidden="true"] svg')).toBeNull();
   });
 });

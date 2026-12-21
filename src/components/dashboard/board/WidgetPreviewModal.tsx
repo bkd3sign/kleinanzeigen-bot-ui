@@ -3,7 +3,7 @@
 import { type ReactNode, useRef, useState } from 'react';
 import { Badge, Button, Modal, ModalStack, SegmentButton, Segmented, SegmentedRow, UiIcon } from '@/components/ui';
 import { familyOf, nearestSize } from '@/lib/dashboard/layout';
-import { DATA_SOURCE_LABELS, DATA_SOURCE_REFRESH, WIDGET_CATEGORY_LABELS } from '@/lib/dashboard/widget-meta';
+import { DATA_SOURCE_LABELS, DATA_SOURCE_REFRESH, WIDGET_CATEGORY_LABELS, sourcesOf } from '@/lib/dashboard/widget-meta';
 import type { WidgetSize } from '@/lib/dashboard/widget-types';
 import { WIDGETS, getWidget } from '../widgets/registry';
 import type { DashboardData, WidgetDefinition } from '../widgets/types';
@@ -41,12 +41,13 @@ export function WidgetPreviewModal({ widgetId, size, data, placed, onClose, onCo
   const shownSize = widget.sizes.includes(chosen.size) ? chosen.size : nearestSize(widget.sizes, chosen.size);
   // `placed` is the only look of the family on the board, so every look can be applied
   const unchanged = placed?.id === widget.id && placed.size === shownSize;
-  const refresh = [...new Set(widget.needs.map((need) => DATA_SOURCE_REFRESH[need]))].join(', ');
+  const sources = sourcesOf(widget);
+  const refresh = [...new Set(sources.map((source) => DATA_SOURCE_REFRESH[source]))].join(', ');
   const facts: Array<[string, ReactNode]> = [
     ['Zeigt', widget.description],
     ['Hilft bei', widget.helps],
     ['In dieser Größe', widget.sizeNotes[shownSize] ?? '–'],
-    ['Datenquelle', <span key="sources" className={styles.sources}>{widget.needs.map((need) => <Badge key={need} variant="muted">{DATA_SOURCE_LABELS[need]}</Badge>)}</span>],
+    ['Datenquelle', <span key="sources" className={styles.sources}>{sources.map((source) => <Badge key={source} variant="muted">{DATA_SOURCE_LABELS[source]}</Badge>)}</span>],
     ['Aktualisiert', refresh],
     ['Größen', widget.sizes.map((option) => `${SIZE_LABELS[option]} – ${SIZE_WIDTHS[option]}`).join(' · ')],
     ...(looks.length >= 2 ? [['Darstellungen', looks.map((look, i) => `V${i + 1} ${look.lookLabel}`).join(' · ')] as [string, ReactNode]] : []),

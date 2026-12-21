@@ -8,31 +8,12 @@
   padding-right: var(--space-1);
 }
 
-.chip {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  padding: var(--space-0-5) var(--space-2);
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-full);
-  font-size: var(--font-size-xs);
-  line-height: var(--leading-loose);
-  background: var(--bg-secondary);
-  color: var(--text-primary);
-}
-
+// The label before a value inside a Badge
 .chipLabel {
   color: var(--text-muted);
 }
 
-.chipMissing {
-  border-color: var(--yellow-muted);
-  background: var(--yellow-muted);
-  color: var(--text-warning);
-}
-
 .chipLabelMissing {
-  color: var(--text-warning);
   opacity: var(--opacity-high);
 }
 

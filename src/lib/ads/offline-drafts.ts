@@ -7,7 +7,7 @@ import { offlineDraftFieldsSchema } from '@/lib/ads/offline-draft-fields';
 import { isValidImage, MAX_UPLOAD_SIZE } from '@/lib/images/upload';
 
 /**
- * Drafts written offline on a device (Task 8) and uploaded by the service worker: one folder per draft,
+ * Drafts written offline on a device and uploaded by the service worker: one folder per draft,
  * `<workspace>/.offline-drafts/<id>/draft.json` plus `img-<n>.jpg|gif|png`. The panel thumbnails are served by
  * `/api/images/file?file=.offline-drafts/<id>/draft.json&name=img-<n>.jpg` (the only image route an `<img>` can use).
  */

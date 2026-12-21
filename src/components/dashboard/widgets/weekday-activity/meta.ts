@@ -15,7 +15,7 @@ const WEEKDAY_ACTIVITY = firstLook({
     m: 'Die sieben Felder mit dem Aufrufe-Durchschnitt je Tag als Zahl darunter.',
     l: 'Die Felder in drei Reihen für Aufrufe, Merkliste und Anfragen, dazu ein Satz zum stärksten und schwächsten Tag.',
   },
-  needs: ['stats'],
+  data: ['ad-stats/totals'],
 });
 
 /** The looks of this family in board order, its first look first. */

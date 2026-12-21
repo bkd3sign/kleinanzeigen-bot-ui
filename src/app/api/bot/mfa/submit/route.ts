@@ -20,10 +20,12 @@ const schema = z.object({
  * Re-run after a successful code. Like repeat, it keeps the quota override but never the fee override: a later repeat of it asks about the fees again.
  * A publish goes back through the publish queue (its files are reserved), every other command starts directly.
  */
-function restart(job: Job, workspace: string, userId: string): Record<string, unknown> {
+async function restart(job: Job, workspace: string, userId: string): Promise<Record<string, unknown>> {
   const owner = job.user_id || userId;
   if (job.command.split(/\s+/)[0] === 'publish') {
-    const { started, requeued, allPublished, heldElsewhere, waitReason, nextStartAt } = restartPublishAfterMfa(workspace, owner, job);
+    const { started, requeued, allPublished, heldElsewhere, waitReason, nextStartAt } = await restartPublishAfterMfa(workspace, owner, job);
+    // The successor owns the files from here on: the old job must never settle or requeue them again (ghost cancel).
+    job.reservation_released = true;
     if (started) return { message: 'MFA erfolgreich — Befehl wird wiederholt', job: withUserLabel(started) };
     if (allPublished) return { message: 'MFA erfolgreich — alle Anzeigen sind bereits veröffentlicht, kein erneuter Lauf' };
     if (heldElsewhere) return { message: 'MFA erfolgreich — die Anzeigen laufen bereits in einem anderen Auftrag' };
@@ -75,7 +77,7 @@ export async function POST(request: NextRequest) {
         // Bot crashed — Chrome survived for code injection, now kill it and restart job. Like repeat, the restart
         // keeps the quota override but never the fee override: a later repeat of it asks about the fees again.
         await killOrphanedChromium(workspace);
-        return NextResponse.json(restart(job, workspace, user.id));
+        return NextResponse.json(await restart(job, workspace, user.id));
       }
       // CDP failed (Chrome died) — fall through to legacy prepare flow
     }
@@ -85,7 +87,7 @@ export async function POST(request: NextRequest) {
     if (!result.success) return NextResponse.json({ detail: result.error }, { status: 422 });
 
     job.mfa_required = false;
-    return NextResponse.json(restart(job, workspace, user.id));
+    return NextResponse.json(await restart(job, workspace, user.id));
   } catch (error) {
     return handleApiError(error);
   }

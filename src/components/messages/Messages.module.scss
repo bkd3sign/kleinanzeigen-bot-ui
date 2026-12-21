@@ -25,11 +25,7 @@
   display: flex;
   flex: 1;
   min-height: 0;
-  overflow: hidden;
-  border-radius: var(--radius-card);
-  border: 1px solid var(--border-color);
-  background: var(--bg-elevated);
-  box-shadow: var(--shadow-card-rest);
+  @include card-surface;
 }
 
 // Left panel: conversation list
@@ -37,7 +33,7 @@
   width: var(--size-300);
   min-width: 0;
   flex-shrink: 0;
-  border-right: 1px solid var(--border-color);
+  border-right: var(--border-width) solid var(--border-color);
   background: var(--bg-secondary);
   display: flex;
   flex-direction: column;
@@ -76,10 +72,7 @@
 .listEmpty {
   flex: 1;
   margin: 0;
-  padding: var(--space-6) var(--space-4);
-  text-align: center;
-  font-size: var(--font-size-sm);
-  color: var(--text-muted);
+  @include text-empty;
 }
 
 .list {
@@ -98,7 +91,7 @@
   width: 100%;
   text-align: left;
   cursor: pointer;
-  border-bottom: 1px solid var(--border-color);
+  border-bottom: var(--border-width) solid var(--border-color);
   transition: background var(--duration-fast) var(--ease-out);
   position: relative;
 
@@ -110,7 +103,7 @@
 
   // Phones: iOS list row — 44px minimum, press tint, hairline inset past the avatar
   @media (max-width: 560px) {
-    min-height: var(--touch-target);
+    min-height: var(--hit-area);
     border-bottom: none;
 
     &::after {
@@ -119,8 +112,7 @@
       left: calc(2 * var(--space-3) + var(--conv-avatar-size));
       right: 0;
       bottom: 0;
-      height: var(--space-px);
-      background: var(--border-color);
+      @include divider-h;
     }
 
     &:active {
@@ -172,7 +164,7 @@
 .convNameGroup {
   display: flex;
   align-items: center;
-  gap: var(--space-1-5);
+  gap: var(--space-2);
   min-width: 0;
 }
 
@@ -183,10 +175,8 @@
 }
 
 .convName {
-  font-weight: var(--font-semibold);
-  font-size: var(--font-size-base);
+  @include text-title;
   line-height: var(--leading-snug);
-  color: var(--text-primary);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -198,8 +188,7 @@
 }
 
 .convDate {
-  font-size: var(--font-size-xs-plus);
-  color: var(--text-muted);
+  @include text-caption(muted);
   white-space: nowrap;
   flex-shrink: 0;
 
@@ -211,9 +200,8 @@
 }
 
 .convTitle {
-  font-size: var(--font-size-xs);
+  @include text-caption(secondary);
   font-weight: var(--font-medium);
-  color: var(--text-secondary);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -221,10 +209,9 @@
 
 /* One line, then an ellipsis */
 .convPreview {
-  margin-top: var(--space-1-5);
-  font-size: var(--font-size-sm);
+  margin-top: var(--space-2);
+  @include text-note(secondary);
   line-height: var(--leading-snug);
-  color: var(--text-secondary);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -255,34 +242,17 @@
 .listEnd {
   padding: var(--space-2) var(--space-4);
   text-align: center;
-  border-top: 1px solid var(--border-color);
+  border-top: var(--border-width) solid var(--border-color);
   flex-shrink: 0;
 }
 
 .listEndText {
-  color: var(--text-muted);
-  font-size: var(--font-size-xs);
+  @include text-caption(muted);
 }
 
+// Notices above the card: spacing to what follows
 .upsellBanner {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  padding: var(--space-2) var(--space-3) var(--space-2) var(--space-4);
-  border-radius: var(--radius-lg);
   margin: 0 0 var(--space-3);
-  font-size: var(--font-size-xs);
-  color: var(--text-secondary);
-  line-height: var(--leading-relaxed);
-}
-
-.upsellIcon {
-  flex-shrink: 0;
-  color: var(--accent);
-}
-
-.upsellText {
-  flex: 1;
 }
 
 .chatLoading {
@@ -301,7 +271,7 @@
 
 .chatHeader {
   padding: var(--space-3) var(--space-4);
-  border-bottom: 1px solid var(--border-color);
+  border-bottom: var(--border-width) solid var(--border-color);
   background: var(--bg-elevated);
   display: flex;
   align-items: center;
@@ -323,9 +293,7 @@
 }
 
 .chatHeaderName {
-  font-size: var(--font-size-base);
-  font-weight: var(--font-semibold);
-  color: var(--text-primary);
+  @include text-title;
   margin: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -333,8 +301,7 @@
 }
 
 .chatHeaderAd {
-  font-size: var(--font-size-sm);
-  color: var(--text-secondary);
+  @include text-note(secondary);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -365,15 +332,18 @@
   margin: var(--space-2) 0;
 }
 
-.dayDividerLabel {
-  display: block;
+// Neutral label pill in the chat flow: day divider and system line
+.dayDividerLabel,
+.systemMessage {
+  @include text-caption(secondary, semibold);
   padding: var(--space-1) var(--space-3);
   border-radius: var(--radius-full);
   background: var(--bg-secondary);
-  color: var(--text-secondary);
-  font-size: var(--font-size-xs-plus);
-  font-weight: var(--font-semibold);
   letter-spacing: var(--tracking-wide);
+}
+
+.dayDividerLabel {
+  display: block;
 }
 
 // Bubbles
@@ -407,12 +377,12 @@
 
 .bubbleText {
   font-size: var(--font-size-sm);
-  line-height: var(--leading-relaxed);
+  line-height: var(--leading-loose);
 }
 
 .bubbleTime {
   display: block;
-  font-size: var(--font-size-xs-plus);
+  font-size: var(--font-size-xs);
   opacity: var(--opacity-strong);
   margin-top: var(--space-1);
   text-align: right;
@@ -420,13 +390,6 @@
 
 .systemMessage {
   align-self: center;
-  font-size: var(--font-size-xs-plus);
-  font-weight: var(--font-semibold);
-  letter-spacing: var(--tracking-wide);
-  color: var(--text-secondary);
-  padding: var(--space-1) var(--space-3);
-  background: var(--bg-secondary);
-  border-radius: var(--radius-full);
 }
 
 // Composer: one rounded field box, send action in a bottom row
@@ -441,15 +404,9 @@
   flex-direction: column;
   gap: var(--space-1);
   padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-2xl);
-  background: var(--bg-secondary);
+  @include box-surface(var(--radius-2xl), var(--bg-secondary));
   transition: border-color var(--duration-fast) var(--ease-out), box-shadow var(--duration-fast) var(--ease-out);
-
-  &:focus-within {
-    border-color: var(--accent);
-    box-shadow: var(--ring-accent);
-  }
+  @include field-focus-within;
 }
 
 .composerActions {
@@ -458,15 +415,14 @@
 }
 
 .chatTextarea {
+  @include text-note(primary);
   width: 100%;
   resize: none;
   border: none;
   padding: var(--space-1) 0;
-  font-size: var(--font-size-sm);
   line-height: var(--leading-normal);
   font-family: inherit;
   background: transparent;
-  color: var(--text-primary);
   outline: none;
   max-height: var(--size-120);
 
@@ -483,15 +439,14 @@
 
 // Per-conversation auto-reply limit (banner when reached, note while lifted)
 .limitBanner {
-  padding: var(--space-3) var(--space-4) 0;
-  border-top: 1px solid var(--border-color);
+  padding: var(--space-3) var(--space-4);
+  border-top: var(--border-width) solid var(--border-color);
 }
 
 .limitNote {
   padding: var(--space-2) var(--space-4);
-  border-top: 1px solid var(--border-color);
-  font-size: var(--font-size-xs);
-  color: var(--text-muted);
+  border-top: var(--border-width) solid var(--border-color);
+  @include text-caption(muted);
 }
 
 .loginBtn {
@@ -506,52 +461,15 @@
   margin-top: var(--space-2);
 }
 
-// Pending reply banner (AI needs confirmation)
-.pendingBanner {
+// Pending reply banner (AI needs confirmation): the box itself is the shared ReplyComposer (ui)
+.pendingBannerWrap {
   margin: 0 var(--space-4) var(--space-2);
-  padding: var(--space-3) var(--space-4);
-  border: 1px solid var(--accent);
-  border-radius: var(--radius-2xl);
-  background: var(--accent-muted);
-}
-
-.pendingHeader {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  font-size: var(--font-size-xs);
-  font-weight: var(--font-semibold);
-  color: var(--accent);
-  margin-bottom: var(--space-2);
-}
-
-.pendingTextarea {
-  width: 100%;
-  resize: none;
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-xl);
-  padding: var(--space-2) var(--space-3);
-  font-size: var(--control-font-size);
-  font-family: inherit;
-  background: var(--bg-primary);
-  color: var(--text-primary);
-  outline: none;
-  margin-bottom: var(--space-2);
-
-  &:focus {
-    border-color: var(--accent);
-  }
-}
-
-.pendingActions {
-  display: flex;
-  gap: var(--space-2);
 }
 
 // Phone: page head, notices and the list card in the normal flow; the list grows with its rows and the page
 // scrolls (a fixed-height card left almost no room for rows under the head and filters).
 // An open chat becomes a full-screen overlay below the app header (fixed, see .containerChatOpen).
-@media (max-width: 768px) {
+@media (max-width: 767px) {
   .page {
     height: auto;
     min-height: 0;
@@ -607,7 +525,7 @@
       left: 0;
       right: 0;
       bottom: var(--bottom-chrome);
-      z-index: var(--z-elevated-plus);
+      z-index: var(--z-elevated);
       overflow: hidden;
       background: var(--bg-primary);
     }
@@ -628,7 +546,7 @@
   }
 }
 
-@media (min-width: 769px) {
+@media (min-width: 768px) {
   .chatBack {
     display: none;
   }
@@ -650,31 +568,20 @@
 }
 
 .statusText {
-  color: var(--text-muted);
-  font-size: var(--font-size-sm);
+  @include text-note(muted);
   text-align: center;
-  max-width: 480px;
+  max-width: var(--size-480);
 }
 
 // Heading above statusText (e.g. paused auto-responder on the login view)
 .statusTitle {
   margin-bottom: calc(-1 * var(--space-2));
-  color: var(--text-primary);
-  font-size: var(--font-size-base);
-  font-weight: var(--font-semibold);
+  @include text-title;
   text-align: center;
 }
 // What actually went wrong with the last login (real error text / redirect loop)
 .statusReason {
-  margin: 0;
-  padding: var(--space-2) var(--space-3);
-  max-width: 480px;
-  border: 1px solid var(--warning-border);
-  border-radius: var(--radius-md);
-  background: var(--warning-bg);
-  color: var(--text-primary);
-  font-size: var(--font-size-sm);
-  text-align: center;
+  max-width: var(--size-480);
 }
 
 .statusCenterRow {
@@ -689,7 +596,11 @@
   align-items: center;
   justify-content: center;
   padding: var(--space-10);
-  min-height: 400px;
+  min-height: var(--size-400);
+
+  > * {
+    max-width: var(--size-480);
+  }
 }
 
 
@@ -697,24 +608,6 @@
 .browserlessBanner,
 .blockedNotice {
   margin: 0 0 var(--space-3);
-  padding: var(--space-3) var(--space-4);
-  background: var(--accent-subtle);
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-xl);
-  font-size: var(--font-size-xs);
-  color: var(--text-secondary);
-  line-height: var(--leading-relaxed);
-}
-
-.browserlessBanner {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-
-  svg {
-    flex-shrink: 0;
-    color: var(--accent);
-  }
 }
 
 // Nachrichten blocked by a busy browser or a refusal
@@ -724,33 +617,12 @@
   padding: var(--space-10);
 }
 
-.blockedNotice {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-
-.blockedTitle {
-  color: var(--text-primary);
-  font-weight: var(--font-semibold);
-}
-
+// Buttons of the full-page „not retrievable“ state, centred under the message
 .blockedActions {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
   gap: var(--space-2);
-}
-
-.blockedActionsStart {
-  justify-content: flex-start;
-}
-
-// Touch target: 44 px high on phones
-@media (max-width: 767px) {
-  .blockedButton {
-    min-height: var(--space-11);
-  }
 }
 
 // Responder protection banner wrapper (empty when nothing to report)

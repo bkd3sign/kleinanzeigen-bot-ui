@@ -8,6 +8,9 @@ import {
   LOGINS_PER_DAY_CHOICES, REPLIES_PER_HOUR_CHOICES, REPLIES_PER_CONVERSATION_CHOICES, PROTECTION_DEFAULTS, LEGACY_PROTECTION,
 } from './protection-options';
 import { BLOCKED_MESSAGES, type BlockReason, type ProfileOwner } from './blocked-messages';
+import { dataset } from '@/lib/store/dataset';
+import { normalizeProtectionState } from '@/lib/store/function-datasets';
+import { updateWithLegacy } from '@/lib/store/legacy/dual-write';
 
 // YAML shape in .messaging-rules.yaml; 0 = unlimited.
 const choice = (values: readonly number[]) => z.number().int().refine((n) => n === 0 || values.includes(n));
@@ -83,8 +86,6 @@ const localDay = (ms: number): string => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
 
-export const emptyLoginGuard = (): LoginGuard => ({ failures: 0, lastFailureAt: 0, day: '', attemptsToday: 0 });
-
 export type AutoLoginDecision =
   | { allowed: true }
   | { allowed: false; reason: 'disabled' | 'daily_limit' }
@@ -112,7 +113,7 @@ export function recordAutoLoginFailure(guard: LoginGuard, now: number): LoginGua
   return { ...guard, failures: guard.failures + 1, lastFailureAt: now };
 }
 
-// ─── Persisted protection state (.temp/messaging-protection.json) ────────────
+// ─── Persisted protection state (dataset messaging-protection) ──────────────
 
 export interface ProtectionState {
   loginGuard: LoginGuard;
@@ -120,29 +121,12 @@ export interface ProtectionState {
   unlimitedConversations: string[];
 }
 
-const stateFile = (workspace: string): string => path.join(workspace, '.temp', 'messaging-protection.json');
-
 export function readProtectionState(workspace: string): ProtectionState {
-  try {
-    const raw = JSON.parse(fs.readFileSync(stateFile(workspace), 'utf-8')) as Partial<ProtectionState>;
-    return {
-      loginGuard: { ...emptyLoginGuard(), ...raw.loginGuard },
-      unlimitedConversations: Array.isArray(raw.unlimitedConversations) ? raw.unlimitedConversations.filter((c) => typeof c === 'string') : [],
-    };
-  } catch {
-    return { loginGuard: emptyLoginGuard(), unlimitedConversations: [] };
-  }
+  return normalizeProtectionState({ ...dataset<ProtectionState>('messaging-protection', workspace).read() });
 }
 
-export function writeProtectionState(workspace: string, state: ProtectionState): void {
-  fs.mkdirSync(path.dirname(stateFile(workspace)), { recursive: true });
-  fs.writeFileSync(stateFile(workspace), JSON.stringify(state), 'utf-8');
-}
-
-export function updateProtectionState(workspace: string, update: (s: ProtectionState) => ProtectionState): ProtectionState {
-  const next = update(readProtectionState(workspace));
-  writeProtectionState(workspace, next);
-  return next;
+export function updateProtectionState(workspace: string, update: (s: ProtectionState) => ProtectionState): Promise<ProtectionState> {
+  return updateWithLegacy<ProtectionState>('messaging-protection', workspace, (cur) => update(normalizeProtectionState({ ...cur })));
 }
 
 export function loadProtection(workspace: string): ResponderProtection {

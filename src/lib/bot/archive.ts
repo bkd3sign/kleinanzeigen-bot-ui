@@ -15,14 +15,14 @@ export function resolveArchiveSubDir(workspace: string, origin: ArchiveOrigin): 
 }
 
 // Move an ad folder into workspace/archive/<origin>/
-export function archiveAdFolder(adFolderPath: string, workspace: string, origin: ArchiveOrigin): void {
+export async function archiveAdFolder(adFolderPath: string, workspace: string, origin: ArchiveOrigin): Promise<void> {
   if (!fs.existsSync(adFolderPath)) return;
   const archiveSubDir = resolveArchiveSubDir(workspace, origin);
   const dest = path.join(archiveSubDir, path.basename(adFolderPath));
   if (fs.existsSync(dest)) return;
   fs.mkdirSync(archiveSubDir, { recursive: true });
   fs.renameSync(adFolderPath, dest);
-  removeFolderFromQueue(workspace, adFolderPath);
+  await removeFolderFromQueue(workspace, adFolderPath);
 }
 
 // Move an archived folder back to its origin directory.

@@ -5,9 +5,10 @@ import type { StatsResponse } from '@/types/stats';
 import type { AdListItem } from '@/types/ad';
 
 const { hook } = vi.hoisted(() => ({ hook: { data: undefined as unknown, unread: undefined as number | undefined } }));
-vi.mock('@/hooks/useAdStats', () => ({ useAdStats: () => ({ data: hook.data }) }));
+vi.mock('@/hooks/useData', () => ({
+  useData: (name: string) => ({ data: name === 'ad-stats' ? hook.data : hook.unread === undefined ? undefined : { unread: hook.unread, conversations: 0, at: '2026-12-02T10:00:00.000Z' } }),
+}));
 vi.mock('@/hooks/useCountUp', () => ({ useCountUp: (n: number) => n }));
-vi.mock('@/hooks/useMessages', () => ({ useUnreadCount: () => ({ data: hook.unread === undefined ? undefined : { numUnreadMessages: hook.unread } }) }));
 vi.mock('next/link', () => ({ default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => <a href={href} {...rest}>{children}</a> }));
 // The real tooltip measures itself for the viewport clamp, which jsdom cannot; the stand-in keeps its text.
 vi.mock('@/components/ads/AdForm/InfoTip', () => ({ InfoTip: ({ text, label }: { text: string; label?: string }) => <span className="infoTip" data-text={text} data-label={label} /> }));
@@ -56,6 +57,24 @@ const syncedAgo = (min: number) => ({
 
 // Text of the (i) tooltip of a cell: it sits beside the cell, in its wrapper.
 const infoText = async (cellEl: HTMLElement) => cellEl.parentElement?.querySelector('.infoTip')?.getAttribute('data-text') ?? '';
+
+describe('HeroSummary without any ad', () => {
+  it('draws the sample while nothing is unread', async () => {
+    await act(async () => { root.render(view([])); });
+    expect(host.textContent).toContain('Beispiel');
+    expect(host.querySelector('[aria-hidden="true"][inert]')).not.toBeNull();
+    expect(host.querySelector('[aria-hidden="true"][inert] a[href]')).toBeNull();
+  });
+
+  it('keeps the real card when messages are unread: the count stays readable and linked', async () => {
+    hook.unread = 4;
+    await act(async () => { root.render(view([])); });
+    expect(host.textContent).not.toContain('Beispiel');
+    expect(host.querySelector('[inert]')).toBeNull();
+    expect(cell('Nachrichten').textContent).toContain('4');
+    expect(host.querySelector('a[href="/messages"]')).not.toBeNull();
+  });
+});
 
 describe('HeroSummary „Online“ cell', () => {
   it('counts what Kleinanzeigen lists as online and says where the number comes from', async () => {

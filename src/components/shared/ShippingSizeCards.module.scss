@@ -1,3 +1,5 @@
+@use '../../styles/mixins' as *;
+
 /* Shipping size cards (S/M/L/Individuell) — shared by ShippingPicker + settings exclusion picker */
 .shippingSizeCards {
   display: grid;
@@ -12,8 +14,8 @@
   align-items: center;
   gap: var(--space-1);
   padding: var(--space-4) var(--space-3);
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-lg);
+  border: var(--border-width) solid var(--border-color);
+  border-radius: var(--radius-xl);
   background: transparent;
   cursor: pointer;
   transition: all var(--transition-fast);
@@ -34,19 +36,17 @@
 }
 
 .shippingSizeCardLabel {
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-semibold);
+  @include text-note(null, semibold);
   color: inherit;
 }
 
 .shippingSizeCardExample {
-  font-size: var(--font-size-xs);
-  color: var(--text-secondary);
+  @include text-caption(secondary);
 }
 
 @media (max-width: 767px) {
   .shippingSizeCards {
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .shippingSizeCard {
@@ -65,7 +65,7 @@
     flex-direction: row;
     justify-content: space-between;
     gap: var(--space-3);
-    padding: var(--space-3) var(--space-3-5);
+    padding: var(--space-3) var(--space-3);
     text-align: left;
   }
 

@@ -21,16 +21,18 @@ vi.mock('@/lib/stats/live-sync', () => ({ syncLiveStatus, getSyncState }));
 vi.mock('@/lib/publish-throttle/runtime', () => ({ reevaluateQuota }));
 
 import { GET } from '../route';
+import { seedAdStats } from '@/lib/store/__tests__/seed';
 import { POST } from '../refresh/route';
 
 let ws: string;
 const entry = (views: number) => ({ views, watchlist: 1, replies: 0, state: 'active', expires_at: '1.12.2026', activated_at: null });
 
-function writeStats(lastUpdated: string): void {
-  fs.writeFileSync(path.join(ws, '.ad-stats.json'), JSON.stringify({
+function writeStats(lastUpdated: string, quota?: unknown): void {
+  seedAdStats(ws, {
     last_updated: lastUpdated,
-    ads: { 101: { current: entry(7), history: { '2026-11-25': entry(5) } } },
-  }));
+    ads: { 101: { current: entry(7), history: { [lastUpdated.slice(0, 10)]: entry(7) } } },
+    ...(quota ? { quota } : {}),
+  });
 }
 
 const get = () => GET(new NextRequest('http://localhost/api/stats'));
@@ -60,36 +62,31 @@ describe('GET /api/stats', () => {
     expect(body).toEqual({
       last_updated: '2026-11-26T11:00:00.000Z',
       ads: { 101: entry(7) },
-      daily: [],
       syncing: true,
       sync_status: 'ok',
     });
   });
 
-  it('returns per-day totals aggregated over all ads, not the per-ad history', async () => {
-    fs.writeFileSync(path.join(ws, '.ad-stats.json'), JSON.stringify({
+  it('never returns the per-ad history', async () => {
+    seedAdStats(ws, {
       last_updated: '2026-11-27T11:00:00.000Z',
       ads: {
         101: { current: entry(9), history: { '2026-11-25': entry(5), '2026-11-26': entry(8), '2026-11-27': entry(9) } },
-        102: { current: entry(3), history: { '2026-11-26': entry(1), '2026-11-27': entry(3) } },
       },
-    }));
+    });
     const body = await (await get()).json();
-    expect(body.daily).toEqual([
-      { date: '2026-11-26', views: 3, watchlist: 2, replies: 0 },
-      { date: '2026-11-27', views: 3, watchlist: 2, replies: 0 },
-    ]);
+    expect(body).not.toHaveProperty('daily');
     expect(body.ads[101]).not.toHaveProperty('history');
   });
 
   it('adds the server-computed one-day views delta, never the per-ad history', async () => {
-    fs.writeFileSync(path.join(ws, '.ad-stats.json'), JSON.stringify({
+    seedAdStats(ws, {
       last_updated: '2026-11-27T11:00:00.000Z',
       ads: {
         101: { current: entry(9), history: { '2026-11-26': entry(8), '2026-11-27': entry(9) } },
         102: { current: entry(3), history: { '2026-11-27': entry(3) } },
       },
-    }));
+    });
     const body = await (await get()).json();
     expect(body.ads[101].views_delta_1d).toBe(1); // 9 - 8
     expect(body.ads[102]).not.toHaveProperty('views_delta_1d'); // single recorded day
@@ -98,14 +95,14 @@ describe('GET /api/stats', () => {
   });
 
   it('adds the server-computed weekly activity flag, false when nothing moved', async () => {
-    fs.writeFileSync(path.join(ws, '.ad-stats.json'), JSON.stringify({
+    seedAdStats(ws, {
       last_updated: '2026-11-27T11:00:00.000Z',
       ads: {
         101: { current: entry(9), history: { '2026-11-20': entry(5), '2026-11-27': entry(9) } }, // views grew
         102: { current: entry(3), history: { '2026-11-20': entry(3), '2026-11-27': entry(3) } }, // nothing moved
         103: { current: entry(3), history: { '2026-11-27': entry(3) } }, // single recorded day: unknown
       },
-    }));
+    });
     const body = await (await get()).json();
     expect(body.ads[101].activity_last_7d).toBe(true);
     expect(body.ads[102].activity_last_7d).toBe(false);
@@ -124,7 +121,7 @@ describe('GET /api/stats', () => {
 
   it('answers an empty workspace and still asks for a first sync', async () => {
     const body = await (await get()).json();
-    expect(body).toEqual({ last_updated: null, ads: {}, daily: [], syncing: false, sync_status: null });
+    expect(body).toEqual({ last_updated: null, ads: {}, syncing: false, sync_status: null });
     expect(syncLiveStatus).toHaveBeenCalledWith(ws);
   });
 
@@ -142,8 +139,7 @@ describe('GET /api/stats', () => {
     writeStats('2026-11-26T10:00:00.000Z');
     expect(await (await get()).json()).not.toHaveProperty('quota');
     const quota = { buckets: [{ bucket: 'CONSUMER_GOODS', newAds: 48, liveAds: 50 }], fetched_at: '2026-11-26T10:00:00.000Z' };
-    const file = path.join(ws, '.ad-stats.json');
-    fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(fs.readFileSync(file, 'utf-8')), quota }));
+    writeStats('2026-11-26T10:00:00.000Z', quota);
     expect((await (await get()).json()).quota).toEqual(quota);
   });
 });

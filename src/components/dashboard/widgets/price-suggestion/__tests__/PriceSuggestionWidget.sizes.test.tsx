@@ -4,7 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { ad } from '@/lib/dashboard/__tests__/fixtures';
 
 const mocks = vi.hoisted(() => ({ stats: undefined as unknown }));
-vi.mock('@/hooks/useAdStats', () => ({ useAdStats: () => ({ data: mocks.stats }) }));
+vi.mock('@/hooks/useData', () => ({ useData: () => ({ data: mocks.stats }) }));
 vi.mock('next/link', () => ({ default: ({ href, title, children }: { href: string; title?: string; children: React.ReactNode }) => <a href={href} title={title}>{children}</a> }));
 
 import { PriceSuggestionWidget } from '../PriceSuggestionWidget';
@@ -14,13 +14,10 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 // Prices 100 + 10·i against a recommendation of 100: gaps 0, 10, 20 … 70 %
 const ads = Array.from({ length: 8 }, (_, i) => ad({ file: `ads/${i}.yaml`, id: i + 1, title: `Anzeige ${i + 1}`, price: 100 + i * 10, price_type: 'FIXED' }));
 const section = (fetched_at: string) => ({ recommended: 100, min: 80, max: 130, offers: 9, for_input: 'k', fetched_at });
-const stats = (fetched: string | null) => ({
-  last_updated: '2026-12-12T10:00:00Z',
-  ads: Object.fromEntries(ads.map((a, i) => [String(a.id), {
-    state: 'active', views: 1, watchlist: 0, replies: 0, expires_at: null, activated_at: null,
-    ...(fetched ? { price_suggestion: section(i === 3 ? '2026-12-01T10:00:00Z' : fetched) } : {}),
-  }])),
-});
+// The stored recommendation per ad id (the `price-suggestions/latest` view); one is older than the rest.
+const suggestions = (fetched: string | null) => (
+  fetched ? Object.fromEntries(ads.map((a, i) => [String(a.id), section(i === 3 ? '2026-12-01T10:00:00Z' : fetched)])) : {}
+);
 
 let root: Root;
 let host: HTMLElement;
@@ -28,7 +25,7 @@ beforeEach(() => {
   host = document.createElement('div');
   document.body.appendChild(host);
   root = createRoot(host);
-  mocks.stats = stats(new Date().toISOString());
+  mocks.stats = suggestions(new Date().toISOString());
 });
 afterEach(async () => {
   await act(async () => root.unmount());
@@ -76,10 +73,7 @@ describe('PriceSuggestionWidget', () => {
 
   it('colours a gap between +5 % and +10 % yellow', async () => {
     const one = [ad({ file: 'ads/y.yaml', id: 99, title: 'Knapp darüber', price: 107, price_type: 'FIXED' })];
-    mocks.stats = {
-      last_updated: '2026-12-12T10:00:00Z',
-      ads: { 99: { state: 'active', views: 1, watchlist: 0, replies: 0, expires_at: null, activated_at: null, price_suggestion: section(new Date().toISOString()) } },
-    };
+    mocks.stats = { 99: section(new Date().toISOString()) };
     await act(async () => { root.render(<PriceSuggestionWidget ads={one} size="m" />); });
     expect(rows()[0].textContent).toContain('+7 % (100 €)');
     expect(rows()[0].querySelector('[class*="fill"]')?.className).toContain('yellow');
@@ -91,9 +85,12 @@ describe('PriceSuggestionWidget', () => {
   });
 
   it('says so without any stored recommendation', async () => {
-    mocks.stats = stats(null);
+    mocks.stats = suggestions(null);
     await render('m');
     expect(host.textContent).toContain('Noch kein Vergleich – kommt mit dem nächsten Abgleich');
-    expect(rows()).toHaveLength(0);
+    // The rows that stand there are the sample: out of reach and hidden from assistive tech
+    expect(host.textContent).toContain('Beispiel');
+    expect(rows().length).toBeGreaterThan(0);
+    expect(rows().every((li) => li.closest('[aria-hidden="true"][inert]'))).toBe(true);
   });
 });

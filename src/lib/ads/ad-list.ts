@@ -6,6 +6,7 @@ import { getFirstImage } from '@/lib/images/resolve';
 import { toNFC } from '@/lib/images/normalize';
 import { computeContentHash } from '@/lib/ads/content-hash';
 import { loadCatAttrsData, translateAttrValues } from '@/lib/ads/normalize-attributes';
+import { completeAdCategory } from './category-completion';
 import { catalogIssues } from '@/lib/ads/catalog-check';
 import { hasUnresolvedShipping, loadShippingReviewIds } from '@/lib/ads/shipping-review';
 import { readKaDrafts } from '@/lib/ads/ka-drafts';
@@ -74,6 +75,16 @@ export function buildAdList(ws: string, options: { migrate: boolean }): { ads: L
     if (options.migrate) {
       const oldAlias = migrateLegacyCategoryAlias(ad, isChanged, userCategories); // LEGACY: category aliases, see legacy/category-aliases.ts
       if (oldAlias) { try { writeAd(filePath, ad); legacyNotes.push(`[Kompatibilität] „${ad.title ?? path.basename(filePath)}“: veraltete Kategorie „${oldAlias}“ → ${ad.category as string}`); } catch { /* unwritable: bot reports the category */ } }
+    }
+
+    // A parent category that still needs its picker value (`161/405` + `typ_s`) gets it appended; an edited ad keeps its stored hash so it stays flagged.
+    const categoryBefore = ad.category as string;
+    if (options.migrate && catalog && completeAdCategory(ad, catalog)) {
+      if (ad.content_hash && !isChanged) ad.content_hash = computeContentHash(ad);
+      try {
+        writeAd(filePath, ad);
+        legacyNotes.push(`[Kompatibilität] „${ad.title ?? path.basename(filePath)}“: Kategorie ergänzt ${categoryBefore} → ${ad.category as string}`);
+      } catch { /* unwritable: the bot reports the category */ }
     }
 
     // One-time backfill: translate downloaded API values to display text for text-search comboboxes

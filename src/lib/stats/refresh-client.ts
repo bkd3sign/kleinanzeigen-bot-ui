@@ -11,6 +11,8 @@ import type { RefreshResponse } from '@/types/stats';
 export async function refreshLiveData(queryClient: QueryClient): Promise<RefreshResponse> {
   const response = await api.post<RefreshResponse>('/api/stats/refresh');
   void queryClient.invalidateQueries({ queryKey: ['ads'] });
+  // The dashboard and the quota views read the same sync: reload them next to the stats.
+  void queryClient.invalidateQueries({ queryKey: ['data'] });
   await queryClient.invalidateQueries({ queryKey: AD_STATS_QUERY_KEY });
   return response;
 }

@@ -90,7 +90,7 @@ function saveSession(withJar = false): void {
 /** Session in place, one idle tick that seeds the unread baseline (0). Everything after is the contention under test. */
 async function seeded(withJar = false): Promise<void> {
   saveSession(withJar);
-  upsertSubscription(workspace, rec('https://fcm.googleapis.com/a'));
+  await upsertSubscription(workspace, rec('https://fcm.googleapis.com/a'));
   fetchSpy.mockImplementation(async () => json(0));
   await ensureSession(workspace);
   await watchOnce(workspace);
@@ -106,7 +106,7 @@ async function recoversWithPush(): Promise<void> {
   expect(pushTypes()).toEqual(['new_message']);
 }
 
-beforeEach(() => {
+beforeEach(async () => {
   workspace = fs.mkdtempSync(path.join(os.tmpdir(), 'watch-contention-'));
   process.env.BOT_DIR = workspace;
   Object.assign(state, { spawned: 0, queueBusy: false, postJobWs: null, vncPort: undefined, kioskActive: false, browserUserId: 42, respUntil: 0 });
@@ -123,7 +123,7 @@ beforeEach(() => {
   vi.spyOn(console, 'warn').mockImplementation(() => {});
 });
 
-afterEach(() => {
+afterEach(async () => {
   stopSession(workspace);
   vi.unstubAllGlobals();
   vi.restoreAllMocks();

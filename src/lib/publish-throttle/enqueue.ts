@@ -11,7 +11,7 @@ import { entryOf, rejectReasonOf, type RejectReason } from './entries';
 import { accountInputs } from './accounts';
 import { captchaHeld, type Release } from './plan';
 import { readPublishLimit } from './settings';
-import { enqueue, readQueue, writeQueue } from './store';
+import { enqueue, readQueue, updateQueue } from './store';
 import { releaseAccounts, returningEntries, startReleasedBatch } from './runtime';
 import { ALL_PUBLISHED_LINE, settlePublished, unpublishedFiles } from './published';
 
@@ -63,7 +63,7 @@ export function rejectedLine(rejected: { reason: RejectReason }[]): string | nul
  * for this account starts (one job per keep-old value). Everything else waits in the queue for the throttle. The job log says what was
  * rejected and what waits.
  */
-export function submitPublish(workspace: string, userId: string, run: Run, opts: SubmitOpts): SubmitResult {
+export async function submitPublish(workspace: string, userId: string, run: Run, opts: SubmitOpts): Promise<SubmitResult> {
   const listed = opts.listed ?? buildAdList(workspace, { migrate: false }).ads;
   const stats = loadStats(workspace);
   const rejected: SubmitResult['rejected'] = [];
@@ -80,17 +80,17 @@ export function submitPublish(workspace: string, userId: string, run: Run, opts:
     entries.push(entryOf(workspace, ad, { enqueuedAt, feesConfirmed: opts.feesConfirmed, source: opts.source, keepOld: opts.keepOld === true }, stats));
   }
 
-  const { existing } = enqueue(workspace, entries);
+  const { existing } = await enqueue(workspace, entries);
   const log = [...(opts.log ?? [])];
   if (protectionOn && isQuotaStale(workspace)) log.push('[Kontingent] Daten älter als 24 h – nicht geprüft');
   const skipped = rejectedLine(rejected);
   if (skipped) log.push(skipped);
-  const released = releaseAccounts({
+  const released = (await releaseAccounts({
     caller: {
       workspace, userId, listed, ignoreHold: opts.source === 'manual',
       options: { log: log.length > 0 ? log : undefined, scheduledBy: opts.scheduledBy, verbose: opts.verbose, ignoreQuota: opts.ignoreQuota, forceVisible: opts.forceVisible },
     },
-  }).get(workspace);
+  })).get(workspace);
   const release = released?.release;
   const jobs = released?.jobs ?? [];
   const started = jobs[0];
@@ -126,13 +126,13 @@ export function submitResponseBody(result: SubmitResult): Record<string, unknown
  * then they go back to the queue (out of reserved) to wait for the stop to end. A job without stored files (from before the queue) is
  * submitted by its selector instead.
  */
-export function restartPublishAfterMfa(
+export async function restartPublishAfterMfa(
   workspace: string,
   userId: string,
   job: { command: string; files?: string[]; ignore_quota?: boolean; started_at?: string; output?: string; run_output_start?: number; reservation_released?: boolean },
-): { started?: Job; requeued: number; allPublished?: true; heldElsewhere?: true; waitReason?: Release['waitReason']; nextStartAt?: string } {
+): Promise<{ started?: Job; requeued: number; allPublished?: true; heldElsewhere?: true; waitReason?: Release['waitReason']; nextStartAt?: string }> {
   if (!job.files?.length) {
-    const result = submitPublish(workspace, userId, { ads: adsSelectorOfCommand(job.command) }, {
+    const result = await submitPublish(workspace, userId, { ads: adsSelectorOfCommand(job.command) }, {
       feesConfirmed: false, source: 'manual', ignoreQuota: job.ignore_quota, keepOld: job.command.includes('--keep-old'), verbose: job.command.includes('--verbose'),
     });
     return { ...(result.started ? { started: result.started } : {}), requeued: result.queued };
@@ -140,7 +140,7 @@ export function restartPublishAfterMfa(
   // Ads the stopped run already published must not be posted again, and they no longer hold a reserved slot.
   let files = unpublishedFiles(workspace, job.files, job.started_at, lastAttemptOutput({ output: job.output ?? '', run_output_start: job.run_output_start })) ?? job.files;
   const left = new Set(files.map(toNFC));
-  settlePublished(workspace, job.files.filter((f) => !left.has(toNFC(f))));
+  await settlePublished(workspace, job.files.filter((f) => !left.has(toNFC(f))));
   if (files.length === 0) {
     if (job.output !== undefined && !job.output.includes(ALL_PUBLISHED_LINE)) job.output += `\n${ALL_PUBLISHED_LINE}\n`;
     return { requeued: 0, allPublished: true };
@@ -153,11 +153,17 @@ export function restartPublishAfterMfa(
     if (files.length === 0) return { requeued: 0, heldElsewhere: true };
     if (readPublishLimit().enabled) {
       // The protection is on again: the freed files queue up and the normal release decides (stops, pause and window apply).
-      const restored = returningEntries(workspace, own, files, job.command.includes('--keep-old'));
-      writeQueue(workspace, { ...own, entries: [...restored, ...own.entries] });
-      const released = releaseAccounts({
+      // Queued under the lock, against the reservations stored at that moment: a file another batch reserved meanwhile stays out.
+      files = await updateQueue(workspace, (cur) => {
+        const reservedNow = new Set(cur.reserved.map(toNFC));
+        const back = files.filter((f) => !reservedNow.has(toNFC(f)));
+        if (back.length === 0) return { result: back };
+        const restored = returningEntries(workspace, cur, back, job.command.includes('--keep-old'));
+        return { state: { ...cur, entries: [...restored, ...cur.entries] }, result: back };
+      });
+      const released = (await releaseAccounts({
         caller: { workspace, userId, ignoreHold: true, options: { ignoreQuota: job.ignore_quota, verbose: job.command.includes('--verbose') } },
-      }).get(workspace);
+      })).get(workspace);
       const jobs = released?.jobs ?? [];
       const waiting = new Set(readQueue(workspace).entries.map((e) => toNFC(e.file)));
       return {
@@ -167,7 +173,7 @@ export function restartPublishAfterMfa(
         ...(!jobs[0] && released?.release.nextStartAt ? { nextStartAt: released.release.nextStartAt } : {}),
       };
     }
-    const [started] = startReleasedBatch(workspace, userId, files, { command: job.command, ignoreQuota: job.ignore_quota });
+    const [started] = await startReleasedBatch(workspace, userId, files, { command: job.command, ignoreQuota: job.ignore_quota });
     return { started, requeued: 0 };
   }
   // A job that gave up waiting for the code freed its files: what is no longer reserved sits in the queue or in a newer batch and must not start twice.
@@ -176,15 +182,16 @@ export function restartPublishAfterMfa(
   files = reservedFiles;
   const held = readPublishLimit().enabled && (own.stop !== undefined || own.adminPaused !== undefined || captchaHeld(own, readPublishLimit().scope === 'shared'));
   if (!held) {
-    const [started] = startReleasedBatch(workspace, userId, files, { command: job.command, ignoreQuota: job.ignore_quota });
+    const [started] = await startReleasedBatch(workspace, userId, files, { command: job.command, ignoreQuota: job.ignore_quota });
     return { started, requeued: 0 };
   }
   const back = new Set(files.map(toNFC));
-  const restored = returningEntries(workspace, own, [...back], job.command.includes('--keep-old'));
-  writeQueue(workspace, {
-    ...own,
-    entries: [...restored, ...own.entries],
-    reserved: own.reserved.filter((f) => !back.has(toNFC(f))),
+  const requeued = await updateQueue(workspace, (cur) => {
+    const restored = returningEntries(workspace, cur, [...back].filter((f) => cur.reserved.some((r) => toNFC(r) === f)), job.command.includes('--keep-old'));
+    return {
+      state: { ...cur, entries: [...restored, ...cur.entries], reserved: cur.reserved.filter((f) => !back.has(toNFC(f))) },
+      result: restored.length,
+    };
   });
-  return { requeued: restored.length };
+  return { requeued };
 }

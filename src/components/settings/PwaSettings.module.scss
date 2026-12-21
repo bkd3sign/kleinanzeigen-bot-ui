@@ -1,3 +1,5 @@
+@use '../../styles/mixins' as *;
+
 // Shared by „Benachrichtigungen“ and „App auf diesem Gerät“.
 
 .fieldRow {
@@ -7,7 +9,7 @@
   gap: var(--space-3);
   flex-wrap: wrap;
   padding: var(--space-2) 0;
-  border-bottom: 1px solid var(--border-color);
+  border-bottom: var(--border-width) solid var(--border-color);
 
   &:last-child {
     border-bottom: none;
@@ -15,14 +17,11 @@
 }
 
 .fieldLabel {
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-medium);
-  color: var(--text-primary);
+  @include text-note(primary, medium);
 }
 
 .fieldValue {
-  font-size: var(--font-size-sm);
-  color: var(--text-secondary);
+  @include text-note(secondary);
   min-width: 0;
   overflow-wrap: anywhere;
 }
@@ -34,9 +33,7 @@
 }
 
 .groupTitle {
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-medium);
-  color: var(--text-primary);
+  @include text-note(primary, medium);
 }
 
 .actions {
@@ -46,7 +43,8 @@
 }
 
 .timeRow {
-  display: flex;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
   gap: var(--space-2);
 }
 
@@ -73,16 +71,14 @@
 }
 
 .deviceName {
+  @include text-note(primary);
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  font-size: var(--font-size-sm);
-  color: var(--text-primary);
 }
 
 .deviceMeta {
-  font-size: var(--font-size-xs);
-  color: var(--text-muted);
+  @include text-caption(muted);
 }
 
 // „Was passiert, wenn …“: one question and its answer per entry.
@@ -100,16 +96,12 @@
 }
 
 .explanationWhen {
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-medium);
-  color: var(--text-primary);
+  @include text-note(primary, medium);
 }
 
 .explanationWhat {
   margin: 0;
-  font-size: var(--font-size-sm);
-  line-height: var(--leading-normal);
-  color: var(--text-secondary);
+  @include text-desc;
 }
 
 // „Funktionen auf diesem Gerät“: one row per app feature with ✓ / ✗ and the reason or way to get it.

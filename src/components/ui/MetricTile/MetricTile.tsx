@@ -1,6 +1,6 @@
 'use client';
 
-import Link from 'next/link';
+import { SampleLink as Link } from '../SamplePreview/SampleLink';
 import type { ReactNode } from 'react';
 import { Badge } from '../Badge/Badge';
 import { usePanelFlush } from '../Panel/Panel';
@@ -13,8 +13,8 @@ export function MetricGrid({ children, label }: { children: ReactNode; label?: s
 
 /**
  * One overview tile: uppercase label at the top, value, optional hint. `small` for dates (value at the bottom, so a
- * row of tiles shares one value line), `large` for headline figures (content from the top: value, hint; the `spark`
- * trend line, only with `large`, lies behind them along the bottom edge). `badge` sits at the right of the label (a
+ * row of tiles shares one value line), `large` for headline figures (content from the top: value, hint). The `spark`
+ * trend line, with `large` or `small`, lies behind the text along the bottom edge. `badge` sits at the right of the label (a
  * change such as +11 %), or on its own line under it with `badgeBelow` (a tile without a badge then keeps that line
  * empty, so a row's values share one height); `href` makes the whole tile a link. `panel`
  * gives the tile the radius and padding of the dashboard cards it sits among.
@@ -35,8 +35,9 @@ type MetricTileProps = {
   compactInColumn?: boolean;
   href?: string;
 } & (
-  | { large: true; /** Trend line: a faint layer behind the text along the bottom edge. */ spark?: ReactNode }
-  | { large?: false; spark?: never }
+  | { large: true; small?: false; /** Trend line: a faint layer behind the text along the bottom edge. */ spark?: ReactNode }
+  | { large?: false; small: true; /** Trend line, as on a large tile. */ spark?: ReactNode }
+  | { large?: false; small?: false; spark?: never }
 );
 
 export function MetricTile({
@@ -59,7 +60,7 @@ export function MetricTile({
   const labelEl = <span className={styles.label}>{label}</span>;
   const valueEl = <span className={`${sizeClass} ${toneClass} ${accent ? styles.valueAccent : ''}`}>{value}</span>;
   const hintEl = hint != null ? <span className={styles.hint}>{hint}</span> : null;
-  const hasSpark = large && spark != null;
+  const hasSpark = (large || small) && spark != null;
   const bottom = large ? (
     <span className={`${styles.bottom} ${styles.bottomStacked}`}>{valueEl}{hintEl}</span>
   ) : (

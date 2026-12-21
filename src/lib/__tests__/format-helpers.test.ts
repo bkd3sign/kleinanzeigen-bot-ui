@@ -2,8 +2,9 @@ import { describe, it, expect } from 'vitest';
 import {
   formatDay, formatDateTime, formatDayMonth, formatDayMonthYear, formatDayMonthTime, formatDayMonthLongTime,
   formatWeekdayDayMonth, formatWeekdayLongDayMonth, formatWeekdayDayMonthTime, formatWeekdayShort, formatTimeDe,
+  weekdayIndex,
 } from '../format-date';
-import { formatEuroExact, formatEuro2, formatPercent1, formatRating, formatEuroCents } from '../format-number';
+import { formatDurationShort, formatEuroExact, formatEuro2, formatPercent1, formatRating, formatEuroCents } from '../format-number';
 import { jobStatusVariant } from '../bot/job-status-variant';
 
 // Local-time constructor: Thursday 3 Dec 2026, 14:05:09 in whatever TZ runs (Europe/Berlin in production).
@@ -83,5 +84,20 @@ describe('jobStatusVariant', () => {
       expect(jobStatusVariant(s)).toBe('warning');
     }
     expect(jobStatusVariant('skipped')).toBe('muted');
+  });
+});
+
+describe('formatDurationShort', () => {
+  it('uses one decimal under 10 s, whole seconds under 90 s, then minutes', () => {
+    expect(formatDurationShort(1234)).toBe('1,2 s');
+    expect(formatDurationShort(45_000)).toBe('45 s');
+    expect(formatDurationShort(180_000)).toBe('3 Min');
+  });
+});
+
+describe('weekdayIndex', () => {
+  it('counts Monday as 0 and Sunday as 6', () => {
+    expect(weekdayIndex('2026-12-07')).toBe(0);
+    expect(weekdayIndex('2026-12-13')).toBe(6);
   });
 });

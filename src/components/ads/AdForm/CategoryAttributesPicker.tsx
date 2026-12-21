@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useFormContext } from 'react-hook-form';
-import { ComboSelect, Toggle, Input, Button, UiIcon } from '@/components/ui';
+import { ComboSelect, Toggle, Input, Button, UiIcon, FieldLabel } from '@/components/ui';
 import { InfoTip } from './InfoTip';
 import type { AdCreateInput } from '@/validation/schemas';
 import { resolveAttributes, groupAttributes, pruneInvalidDependents, visibleAttributes, sanitizeNumberInput, storedNumberText, shortKey, attrBase, setAttrValue, withStoredValue, optionMatches, fieldUnit, INPUT_COMBOBOX_KEYS, type ResolvedAttribute } from '@/lib/ads/category-attributes';
@@ -174,9 +174,9 @@ export function CategoryAttributesPicker({ category, values, onChange, notRecogn
       const yearCurrent = getVal(attr.yearKey!) as string | undefined;
       return (
         <div key={attr.key} className={styles.attrFullRow}>
-          <label className="formLabel">
+          <FieldLabel>
             {attr.label}{attr.required && <span className={styles.attrRequiredStar}>*</span>}
-          </label>
+          </FieldLabel>
           <div className={styles.row}>
             <ComboSelect
               label="Monat"
@@ -234,9 +234,9 @@ export function CategoryAttributesPicker({ category, values, onChange, notRecogn
 
   return (
     <div>
-      <label className="formLabel">
+      <FieldLabel>
         Merkmale <InfoTip text="Kategorie-spezifische Attribute für die Anzeige auf Kleinanzeigen" />
-      </label>
+      </FieldLabel>
       <CatalogNotice lines={notices.gone} />
       {sections.map((section) => {
         const fields = section.attrs.filter((a) => a.type !== 'boolean');
@@ -247,7 +247,7 @@ export function CategoryAttributesPicker({ category, values, onChange, notRecogn
             {fields.length > 0 && <div className={styles.attrGrid}>{fields.map(renderField)}</div>}
             {bools.length > 0 && (
               <div className={styles.attrBoolSection}>
-                {!section.group && <label className="formLabel">Ausstattung</label>}
+                {!section.group && <FieldLabel>Ausstattung</FieldLabel>}
                 <div className={styles.attrBoolGrid}>
                   {bools.map((attr) => (
                     <Toggle
@@ -294,14 +294,14 @@ function KvEditor({ entries, onChange }: KvEditorProps) {
 
   return (
     <div>
-      <label className="formLabel">Merkmale <InfoTip text='Key-Value Paare, z.B. "farbe": "schwarz"' /></label>
+      <FieldLabel>Merkmale <InfoTip text='Key-Value Paare, z.B. "farbe": "schwarz"' /></FieldLabel>
 
       <div className={styles.kvRows}>
         {Object.entries(entries).map(([key, value]) => (
           <div key={key} className={styles.kvRow}>
             <Input flush value={key} disabled placeholder="Attribut" aria-label="Attribut" />
             <Input flush value={String(value)} disabled placeholder="Wert" aria-label={`Wert von ${key}`} />
-            <Button variant="danger" size="icon" onClick={() => handleRemove(key)} aria-label="Entfernen"><UiIcon name="close" size={16} /></Button>
+            <Button variant="danger" size="icon" onClick={() => handleRemove(key)} aria-label="Entfernen"><UiIcon name="close" size="sm" /></Button>
           </div>
         ))}
         <div className={styles.kvRow}>
@@ -321,11 +321,11 @@ function KvEditor({ entries, onChange }: KvEditorProps) {
             onChange={(e) => setNewValue(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); handleAdd(); } }}
           />
-          <Button variant="outline" size="icon" disabled aria-hidden="true" tabIndex={-1}><UiIcon name="close" size={16} /></Button>
+          <Button variant="outline" size="icon" disabled aria-hidden="true" tabIndex={-1}><UiIcon name="close" size="sm" /></Button>
         </div>
       </div>
 
-      <Button type="button" variant="ghost" size="sm" className={styles.kvAddBtn} onClick={handleAdd}>
+      <Button type="button" variant="ghost" size="sm" onClick={handleAdd}>
         + Hinzufügen
       </Button>
     </div>

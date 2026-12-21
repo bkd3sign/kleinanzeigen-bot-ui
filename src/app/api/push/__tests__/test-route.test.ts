@@ -13,14 +13,14 @@ vi.mock('web-push', () => ({
 
 let dir: string;
 
-beforeEach(() => {
+beforeEach(async () => {
   dir = makeTmpBotDir();
   sendNotification.mockReset();
   sendNotification.mockResolvedValue({ statusCode: 201 });
   vi.resetModules();
 });
 
-afterEach(() => {
+afterEach(async () => {
   fs.rmSync(dir, { recursive: true, force: true });
   delete process.env.BOT_DIR;
   delete process.env.PUSH_DISABLED;
@@ -35,9 +35,9 @@ function req(id: string | null, body: unknown) {
 async function setup() {
   writeUsers(dir, ['anna', 'ben']);
   const store = await import('@/lib/push/store');
-  store.upsertSubscription(path.join(dir, 'users', 'anna'), rec('https://fcm.googleapis.com/p/phone'));
-  store.upsertSubscription(path.join(dir, 'users', 'anna'), rec('https://fcm.googleapis.com/p/laptop'));
-  store.upsertSubscription(path.join(dir, 'users', 'ben'), rec('https://fcm.googleapis.com/p/ben'));
+  await store.upsertSubscription(path.join(dir, 'users', 'anna'), rec('https://fcm.googleapis.com/p/phone'));
+  await store.upsertSubscription(path.join(dir, 'users', 'anna'), rec('https://fcm.googleapis.com/p/laptop'));
+  await store.upsertSubscription(path.join(dir, 'users', 'ben'), rec('https://fcm.googleapis.com/p/ben'));
   return (await import('../test/route')).POST;
 }
 
@@ -92,7 +92,7 @@ describe('POST /api/push/test', () => {
 describe('POST /api/push/test — delivery result', () => {
   const phone = path.join('users', 'anna');
 
-  afterEach(() => {
+  afterEach(async () => {
     vi.useRealTimers();
     vi.restoreAllMocks();
   });
@@ -101,7 +101,7 @@ describe('POST /api/push/test — delivery result', () => {
     const POST = await setup();
     const store = await import('@/lib/push/store');
     const ws = path.join(dir, phone);
-    store.upsertSubscription(
+    await store.upsertSubscription(
       ws,
       rec('https://fcm.googleapis.com/p/quiet', {
         prefs: { ...rec('x').prefs, action_required: false },

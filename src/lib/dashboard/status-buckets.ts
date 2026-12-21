@@ -1,7 +1,7 @@
 import { STATUS_ORDER, getStatusLabel, getStatusVariant, statsFor, type AdStatusLabel } from '@/lib/ads/status';
 import type { BadgeVariant } from '@/components/ui';
 import type { AdListItem } from '@/types/ad';
-import type { StatsResponse } from '@/types/stats';
+import type { CurrentStats } from '@/types/stats';
 
 export interface StatusBucket {
   label: AdStatusLabel;
@@ -13,7 +13,7 @@ export interface StatusBucket {
  * Ads by status for the donut. The status labels are mutually exclusive (the first matching rule of `STATUS_ORDER` names
  * an ad), so the counts add up to the number of ads. Empty buckets are left out; the order is the status order.
  */
-export function statusBuckets(ads: readonly AdListItem[], statsData?: StatsResponse): StatusBucket[] {
+export function statusBuckets(ads: readonly AdListItem[], statsData?: CurrentStats): StatusBucket[] {
   const counts = new Map<AdStatusLabel, number>();
   for (const ad of ads) {
     const label = getStatusLabel(ad, statsFor(ad, statsData));

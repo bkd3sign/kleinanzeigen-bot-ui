@@ -41,7 +41,7 @@ const globals = globalThis as unknown as Record<string, unknown>;
 const unread = (n: number) => ({ conversations: [], numUnreadMessages: n });
 const types = () => notify.mock.calls.map((c) => c[1].type as string);
 
-beforeEach(() => {
+beforeEach(async () => {
   dir = makeTmpBotDir();
   Object.assign(gw, { status: 'ready', userId: 1, statusError: null, renewing: false, statusCalls: 0, queueBusy: false, pendingReviews: 0, expired: false, rateLimitedUntil: 0 });
   gw.list.mockReset().mockResolvedValue(unread(0));
@@ -53,7 +53,7 @@ beforeEach(() => {
   vi.doMock('../send', () => ({ notify }));
 });
 
-afterEach(() => {
+afterEach(async () => {
   vi.useRealTimers();
   vi.doUnmock('../send');
   fs.rmSync(dir, { recursive: true, force: true });
@@ -63,7 +63,7 @@ afterEach(() => {
 /** `sub: null` → no subscription yet (the test adds its own). */
 async function setup(sub: Partial<PushSubscriptionRecord> | null = {}) {
   const store = await import('../store');
-  if (sub !== null) store.upsertSubscription(dir, rec('https://fcm.googleapis.com/a', sub));
+  if (sub !== null) await store.upsertSubscription(dir, rec('https://fcm.googleapis.com/a', sub));
   return { watch: await import('../messaging-watch'), store };
 }
 
@@ -138,7 +138,7 @@ describe('watchOnce: unread', () => {
     r.prefs.new_message = false;
     r.badge.messages = false;
     const { watch, store } = await setup(null);
-    store.upsertSubscription(dir, r);
+    await store.upsertSubscription(dir, r);
     await watch.watchOnce(dir);
     expect(gw.list).not.toHaveBeenCalled();
   });
@@ -150,7 +150,7 @@ describe('watchOnce: unread', () => {
     vi.doUnmock('../send');
     vi.resetModules();
     const { watch, store } = await setup(null);
-    store.upsertSubscription(dir, r);
+    await store.upsertSubscription(dir, r);
     const { badgeCount } = await import('../badge');
     watch.startMessagingWatch(); // registers the counters (its timer is unref'd and never fires here)
     await watch.watchOnce(dir);
@@ -166,7 +166,7 @@ describe('watchOnce: unread', () => {
     const r = rec('https://fcm.googleapis.com/a');
     r.badge.messages = false;
     const { watch, store } = await setup(null);
-    store.upsertSubscription(dir, r);
+    await store.upsertSubscription(dir, r);
     await watch.watchOnce(dir);
     gw.list.mockResolvedValue(unread(1));
     await watch.watchOnce(dir);
@@ -421,7 +421,7 @@ describe('watchOnce: deleted workspaces and shared state', () => {
     watch.startMessagingWatch();
     gw.list.mockResolvedValue(unread(2));
     await watch.watchOnce(dir);
-    store.removeAllSubscriptions(dir);
+    await store.removeAllSubscriptions(dir);
     await watch.watchOnce(dir);
     expect(badgeCount(dir, { messages: true, reviews: false, actions: false })).toBe(0);
   });

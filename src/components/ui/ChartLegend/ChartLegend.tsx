@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import { SampleLink as Link } from '../SamplePreview/SampleLink';
 import type { ReactElement, ReactNode } from 'react';
 import styles from './ChartLegend.module.scss';
 

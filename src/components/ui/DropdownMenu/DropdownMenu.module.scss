@@ -16,7 +16,7 @@
   gap: var(--space-0-5);
   width: max-content;
   min-width: var(--menu-min-width);
-  padding: var(--space-1-5);
+  padding: var(--space-2);
   translate: var(--menu-dx) var(--menu-dy);
   @include motion-enter(slide-down);
 }
@@ -37,12 +37,12 @@
   align-items: center;
   gap: var(--space-2);
   width: 100%;
-  padding: var(--space-1-75) var(--space-2-5);
+  padding: var(--space-2) var(--space-2);
   border: none;
   border-radius: var(--radius-lg);
   background: none;
   color: var(--text-primary);
-  font-size: var(--font-size-sm-minus);
+  font-size: var(--font-size-sm);
   font-weight: var(--font-semibold);
   font-family: inherit;
   text-align: left;
@@ -104,17 +104,15 @@
 }
 
 .separator {
-  height: 1px;
+  @include divider-h;
   margin: var(--space-1) var(--space-0-5);
-  background-color: var(--border-color);
 }
 
 /* Non-interactive group label above a block of entries (e.g. the columns menu's Preis/Zeit/Versand groups) */
 .itemHeading {
   padding: var(--space-1) var(--space-2) var(--space-0-5);
-  font-size: var(--font-size-xs);
+  @include text-caption(muted);
   font-weight: var(--font-semibold);
-  color: var(--text-muted);
   cursor: default;
   user-select: none;
 }
@@ -156,8 +154,8 @@
 
 @media (max-width: 767px) {
   .item {
-    min-height: var(--touch-target);
-    padding: var(--space-2-5) var(--space-3);
+    min-height: var(--hit-area);
+    padding: var(--space-2) var(--space-3);
     font-size: var(--font-size-sm);
 
     // Touch: the pressed row is tinted (the hover tint is off on touch screens)

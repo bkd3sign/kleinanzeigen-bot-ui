@@ -67,7 +67,7 @@ export function QuickAiResultModal({
       onClose={onDiscard}
       title="KI-Vorschlag"
       description="Die wichtigsten Felder; alle weiteren im Formular."
-      icon={<UiIcon name="sparkle" size={20} />}
+      icon={<UiIcon name="sparkle" size="lg" />}
       wide
       footer={
         <>
@@ -148,7 +148,7 @@ export function QuickAiResultModal({
         {/* KI refinement: its own block under the fields, set off by a hairline */}
         <div className={styles.refineBlock}>
           <span className={styles.refineLabel}>
-            <UiIcon name="sparkle" size={12} />
+            <UiIcon name="sparkle" size="xs-minus" />
             Mit KI nachbessern
           </span>
           <div className={styles.refineRow}>

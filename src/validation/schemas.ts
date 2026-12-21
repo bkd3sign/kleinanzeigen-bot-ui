@@ -204,6 +204,12 @@ export const deleteOnlineAllSchema = z.object({
   verbose: z.boolean().default(false),
 });
 
+// Clearing history removes the stored history of a workspace; the phrase typed in the dialog is checked here too.
+export const CLEAR_HISTORY_PHRASE = 'VERLAUF LÖSCHEN';
+export const clearHistorySchema = z.object({
+  confirm: z.literal(CLEAR_HISTORY_PHRASE, { message: `Zum Bestätigen „${CLEAR_HISTORY_PHRASE}“ eingeben` }),
+});
+
 // fields --category=<id or name>: reads a category's ad-form fields from Kleinanzeigen.
 export const fieldsOptionsSchema = z.object({
   category: z.string({ message: 'Kategorie angeben, z. B. 210/217/zubehoer' }).trim()
@@ -317,6 +323,7 @@ export const dashboardLayoutSchema = z.object({
     stacked: z.boolean({ error: 'Ungültige Stapel-Angabe' }).optional(),
   }), { error: 'Anordnung fehlt' }).max(50, 'Zu viele Widgets'),
   seen_widgets: z.array(z.string({ error: 'Ungültige Widget-ID' }).min(1, 'Ungültige Widget-ID').max(64, 'Ungültige Widget-ID'), { error: 'Ungültige Liste gesehener Widgets' }).max(200, 'Zu viele Widgets').optional(),
+  expectedRevision: z.number({ error: 'Ungültige Version' }).int('Ungültige Version').nonnegative('Ungültige Version').optional(),
 });
 
 // Inferred types

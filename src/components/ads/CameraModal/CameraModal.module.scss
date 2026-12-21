@@ -1,3 +1,5 @@
+@use '../../../styles/mixins' as *;
+
 .camera {
   display: flex;
   flex-direction: column;
@@ -7,7 +9,7 @@
 .viewfinder {
   position: relative;
   aspect-ratio: 4 / 3;
-  max-height: 60vh;
+  max-height: var(--viewport-fit-sm);
   width: 100%;
   border-radius: var(--radius-lg);
   background: var(--overlay-blackout);
@@ -76,9 +78,7 @@
 
 .fallbackText {
   margin: 0;
-  color: var(--text-secondary);
-  font-size: var(--font-size-sm);
-  line-height: var(--leading-relaxed);
+  @include text-lead;
 }
 
 .hiddenInput {
@@ -87,8 +87,7 @@
 
 .count {
   margin: 0;
-  color: var(--text-muted);
-  font-size: var(--font-size-xs);
+  @include text-caption(muted);
 }
 
 .strip {

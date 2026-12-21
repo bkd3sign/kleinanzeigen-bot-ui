@@ -2,11 +2,9 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '@/lib/api/client';
+import { useSetting } from '@/hooks/useSetting';
 import {
   type GuiUpdateResult,
-  UPDATE_CHECK_DATE_KEY,
-  UPDATE_CHECK_RESULT_KEY,
-  UPDATE_CHECK_DISMISSED_KEY,
   todayStamp,
   shouldCheckToday,
   shouldShowPill,
@@ -23,24 +21,20 @@ interface UseGuiUpdateCheck {
   dismiss: () => void;
 }
 
-// Checks the GUI version against its latest release at most once per day and caches the version in localStorage.
-// Only runs when `enabled` (admin); independent of the bot's own update check (Über dialog).
+// Checks the GUI version against its latest release at most once per day and keeps the answer in the account settings,
+// so every device of the admin shares the day's check and the dismissed version. Only runs when `enabled` (admin);
+// independent of the bot's own update check (Über dialog).
 export function useGuiUpdateCheck(enabled: boolean): UseGuiUpdateCheck {
-  const [latestVersion, setLatestVersion] = useState<string | null>(null);
-  const [dismissed, setDismissed] = useState<string | null>(null);
+  const [checkDate, setCheckDate] = useSetting<string | null>('update.checkDate');
+  const [checkResult, setCheckResult] = useSetting<string | null>('update.checkResult');
+  const [dismissed, setDismissed] = useSetting<string | null>('update.dismissed');
+  const [fetched, setFetched] = useState<string | null>(null);
+  const loaded = checkDate !== undefined;
 
   useEffect(() => {
-    if (!enabled || typeof window === 'undefined') return;
-
-    setDismissed(localStorage.getItem(UPDATE_CHECK_DISMISSED_KEY));
-
+    if (!enabled || !loaded) return;
     const today = todayStamp(new Date());
-    const lastCheck = localStorage.getItem(UPDATE_CHECK_DATE_KEY);
-
-    if (!shouldCheckToday(lastCheck, today)) {
-      setLatestVersion(parseStoredVersion(localStorage.getItem(UPDATE_CHECK_RESULT_KEY)));
-      return;
-    }
+    if (!shouldCheckToday(checkDate, today)) return;
 
     let cancelled = false;
     api.get<GuiUpdateResult>('/api/system/gui-version-check')
@@ -48,29 +42,26 @@ export function useGuiUpdateCheck(enabled: boolean): UseGuiUpdateCheck {
         if (cancelled) return;
         // Mark the day as checked only on success, so a failed fetch retries
         // on the next load instead of being suppressed until tomorrow.
-        localStorage.setItem(UPDATE_CHECK_DATE_KEY, today);
-        localStorage.setItem(UPDATE_CHECK_RESULT_KEY, result.latestVersion);
-        setLatestVersion(result.latestVersion);
+        void setCheckDate(today);
+        void setCheckResult(result.latestVersion);
+        setFetched(result.latestVersion);
       })
       .catch(() => {
-        // Release host unreachable or 403 (non-admin) — stay silent, use cache.
-        if (!cancelled) {
-          setLatestVersion(parseStoredVersion(localStorage.getItem(UPDATE_CHECK_RESULT_KEY)));
-        }
+        // Release host unreachable or 403 (non-admin) — stay silent, use the stored answer.
       });
 
     return () => { cancelled = true; };
-  }, [enabled]);
+  }, [enabled, loaded, checkDate, setCheckDate, setCheckResult]);
+
+  const latestVersion = enabled ? fetched ?? parseStoredVersion(checkResult ?? null) : null;
 
   const dismiss = useCallback(() => {
-    if (!latestVersion) return;
-    localStorage.setItem(UPDATE_CHECK_DISMISSED_KEY, latestVersion);
-    setDismissed(latestVersion);
-  }, [latestVersion]);
+    if (latestVersion) void setDismissed(latestVersion);
+  }, [latestVersion, setDismissed]);
 
   return {
     latestVersion,
-    visible: shouldShowPill(latestVersion, dismissed, currentVersion),
+    visible: shouldShowPill(latestVersion, dismissed ?? null, currentVersion),
     dismiss,
   };
 }

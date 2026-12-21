@@ -78,6 +78,7 @@ A new design built for the phone, and the GUI installs from the browser as a web
 - **Reserved ads** — Ads paused on kleinanzeigen.de show as "Reserviert" and stay in place ([details](guide/features.md#ad-management))
 - **Drafts to take over** — Drafts from the Kleinanzeigen app and offline drafts appear above the ad list ([details](guide/features.md#ad-management))
 - **Legacy category names** — Removed category aliases (e.g. `Handy_Apple`) are rewritten to IDs automatically
+- **Complete category paths** — A category that needs a sub-value (e.g. smartwatches) gets it added automatically when an ad is saved, downloaded or listed
 - **Drafts on Kleinanzeigen** — Save a new ad as a draft on kleinanzeigen.de without publishing; the list marks it "KA-Entwurf" ([details](guide/features.md#ad-management))
 - **Category fields from Kleinanzeigen** — For a category missing from the catalog, read its fields live and fill the choice fields ([details](guide/features.md#ad-management))
 - **Old copy reminder** — After a republish that kept the old ad online, a reminder to delete it once the new one is active ([details](guide/features.md#ad-management))
@@ -99,6 +100,9 @@ A new design built for the phone, and the GUI installs from the browser as a web
 - **MFA** — Enter SMS or e-mail codes in the GUI, the job resumes ([details](guide/features.md#mfa--two-factor-authentication))
 - **Order form stop** — A run that reaches Kleinanzeigen's payment form ends at once; with the live view it waits for you instead ([details](guide/features.md#ad-quota-free-listings))
 - **Schedules** — Recurring bot jobs from hourly to monthly or by cron, aware of the free-listing quota ([details](guide/features.md#scheduling--automation))
+- **Max. ads per run** — A publish schedule can cap how many ads one run takes, in the bot's order; the rest waits for the next run
+- **Duplicate & delete schedules** — Copy a schedule in one tap (the copy starts switched off); deleting asks first
+- **Stalled job stop** — A job without output stops after a limit that follows the timeout factor and names the last bot message
 - **Auto price reduction** — Percentage or fixed amount per repost, with a minimum price and a delay ([details](guide/features.md#auto-price-reduction))
 - **Bot updates** — Update the bot from the GUI (admin); a new build is test-run first, crash hints explain failed starts
 - **Browser extensions** — JavaScript fixes injected into the bot's Chrome ([details](guide/features.md#browser-extensions-cdp-injection))
@@ -111,7 +115,10 @@ A new design built for the phone, and the GUI installs from the browser as a web
 - **Work list & week plan** — "Heute bearbeiten" and "Nächste 7 Tage" with republications, price drops and end dates
 - **Price projection** — Projected sales value with auto price reduction; a day opens the ads reduced on it
 - **Charts & table** — Category treemap, views per weekday, conversion, job durations, top ads, status donut, per-ad table, daily totals, age vs. interest (ads gone cold), price against views, price vs. KA suggestion ([details](guide/features.md#dashboard--analytics))
+- **Repost rounds** — A reposted ad's rounds with figures per round and in total; deleted ads stay listed as „Gelöscht“
 - **Account & buyer times** — Your Kleinanzeigen reputation, badges and stats, plus a heatmap of when buyers write
+- **Reputation over time** — Reviews and followers of your account per day, as curve, figures or weekly bars
+- **Sample previews** — An empty widget shows a grey example of what it will show once data arrives
 
 ### Messaging
 
@@ -129,6 +136,8 @@ A new design built for the phone, and the GUI installs from the browser as a web
 - **Templates** — Save an ad as a template and start new ads from it ([details](guide/features.md#templates))
 - **Profile** — Login, contact and ad defaults, price reduction, AI messaging, notifications, a danger zone to delete every online ad ([details](guide/features.md#account-profile))
 - **Settings (admin)** — Bot defaults, browser mode, timeout factor, AI key ([details](guide/features.md#settings-global-admin-only))
+- **Data storage** — How long the history stays, what each user occupies, „Verlauf löschen“ ([details](guide/features.md#settings-global-admin-only))
+- **Account switch** — When another Kleinanzeigen account is seen, a dialog asks whether the history continues or starts over ([details](guide/features.md#account-profile))
 
 ---
 

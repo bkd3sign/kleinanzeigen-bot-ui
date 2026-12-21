@@ -2,6 +2,8 @@
 
 import { Badge, Panel } from '@/components/ui';
 import { formatInt, formatRating, useKaProfile } from '../sdk';
+import { useSampleOf } from '../sample/ads';
+import { SAMPLE } from './sample';
 import styles from './KaProfile.module.scss';
 
 /** The badge names Kleinanzeigen awards, shown as quiet star rows (no maximum in the API). */
@@ -16,16 +18,12 @@ const spaced = (value: string): string => value.replace(/(\d)(%|h)\b/, '$1\u00a0
 
 /** The account as Kleinanzeigen shows it: rating as the crest, counters, answer behaviour and badges. */
 export function KaProfile() {
-  const { data, isLoading } = useKaProfile();
+  const { data: stored, isLoading, isError } = useKaProfile();
 
   const head = { title: 'Dein Konto bei Kleinanzeigen', desc: 'Anzeigen, Antwortverhalten und Bewertung deines Kontos' } as const;
 
-  if (isLoading) {
-    return <Panel {...head}><div className={styles.placeholder} aria-busy="true">Lädt …</div></Panel>;
-  }
-  if (!data) {
-    return <Panel {...head}><div className={styles.placeholder}>Konto-Daten gerade nicht abrufbar</div></Panel>;
-  }
+  const { data: sample, panel } = useSampleOf(SAMPLE, stored, [{ isLoading, isError }]);
+  const data = sample ?? stored!;
 
   // The star bar fills with the rating (0-5); a rating counts only with at least one review.
   // The reputation service answers 0/0 for an account without reviews, which is "no rating", not zero stars.
@@ -44,7 +42,8 @@ export function KaProfile() {
   return (
     <Panel
       {...head}
-      aside={data.ratingBadge && <Badge variant="success" dot>{data.ratingBadge}-Zufriedenheit</Badge>}
+      aside={sample ? undefined : data.ratingBadge && <Badge variant="success" dot>{data.ratingBadge}-Zufriedenheit</Badge>}
+      sample={panel}
       footer={(
         <>
           <span>Mitglied seit {data.memberSince ?? '–'}</span>

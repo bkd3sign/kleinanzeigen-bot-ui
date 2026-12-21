@@ -24,7 +24,7 @@
   display: inline-block;
   margin-left: var(--space-1);
   color: var(--accent);
-  font-size: var(--font-size-xs-plus);
+  font-size: var(--font-size-xs);
 }
 
 /* Stagger entrance animation for table rows.
@@ -42,17 +42,6 @@
   padding: var(--space-2) var(--space-4);
   color: var(--text-muted);
   font-size: var(--font-size-xs);
-}
-
-/* Global form label class — used by components that don't go through Input/Select CSS modules */
-.formLabel {
-  font-size: var(--font-size-xs-plus);
-  font-weight: var(--font-bold);
-  letter-spacing: var(--tracking-normal);
-  text-transform: uppercase;
-  color: var(--text-muted);
-  display: block;
-  margin-bottom: var(--space-2);
 }
 
 /* Horizontal scroll row — switch a flex row from wrapping to scrolling once it overflows.
@@ -100,13 +89,13 @@
 .tooltipBubble {
   padding: var(--space-2) var(--space-3);
   background: var(--dock-dark-bg);
-  border: 1px solid var(--dock-dark-border);
+  border: var(--border-width) solid var(--dock-dark-border);
   border-radius: var(--radius-lg);
   box-shadow: var(--dock-dark-shadow);
   color: var(--dock-dark-text);
   font-size: var(--font-size-xs);
   font-weight: var(--font-medium);
-  line-height: var(--leading-relaxed);
+  line-height: var(--leading-loose);
   backdrop-filter: blur(var(--blur-lg));
   -webkit-backdrop-filter: blur(var(--blur-lg));
   z-index: var(--z-tooltip);
@@ -136,35 +125,9 @@
 /* Mobile: all tables become horizontally scrollable with compact cells */
 @media (max-width: 767px) {
   .thSortable {
-    min-height: var(--touch-target);
-    padding-top: var(--space-2-5);
-    padding-bottom: var(--space-2-5);
+    min-height: var(--hit-area);
+    padding-top: var(--space-2);
+    padding-bottom: var(--space-2);
   }
 }
 
-/* ============================================================
-   Shipping icon with embedded size letter
-   Use: wrap SVG in .shippingIconWrap, add .shippingIconSize
-   for the overlaid letter badge (no color, just muted)
-   ============================================================ */
-.shippingIconWrap {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-.shippingIconSize {
-  position: absolute;
-  bottom: calc(-1 * var(--space-0-5));
-  right: calc(-1 * var(--space-0-75));
-  width: var(--size-9);
-  text-align: center;
-  font-size: var(--font-size-5xs);
-  font-weight: var(--font-bold);
-  line-height: var(--leading-none);
-  color: var(--text-muted);
-  letter-spacing: 0;
-  background: var(--bg-primary);
-  border-radius: var(--space-0-5);
-}

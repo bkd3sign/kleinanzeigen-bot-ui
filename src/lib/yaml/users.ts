@@ -5,6 +5,7 @@ import yaml from 'js-yaml';
 import type { UsersData } from '@/types/auth';
 import { sanitizeUserId } from '@/lib/security/validation';
 import { writePrivateFileSync } from '@/lib/security/private-file';
+import { moveUserData } from '@/lib/store/move';
 
 const BOT_DIR = process.env.BOT_DIR || process.cwd();
 const USERS_FILE = path.join(BOT_DIR, 'users.yaml');
@@ -166,14 +167,13 @@ export function migrateOwnerToMultiUser(ownerId: string): void {
     fs.rmSync(rootDownloaded, { recursive: true, force: true });
   }
 
-  // Move push state, offline drafts and the dashboard arrangement (only if the owner workspace has none yet)
-  for (const name of ['.push-subscriptions.json', '.push-state.json', '.push-deferred.json', '.push-quota-warn.json', '.offline-drafts', '.dashboard-layout.json']) {
-    const src = path.join(BOT_DIR, name);
-    const dest = path.join(ownerWs, name);
-    if (fs.existsSync(src) && !fs.existsSync(dest)) {
-      fs.renameSync(src, dest);
-    }
-  }
+  // Offline drafts are not store data; the owner's settings, datasets and legacy files (push state, arrangement,
+  // seen list, publish queue, ad stats …) follow through the registry.
+  const src = path.join(BOT_DIR, '.offline-drafts');
+  const dest = path.join(ownerWs, '.offline-drafts');
+  if (fs.existsSync(src) && !fs.existsSync(dest)) fs.renameSync(src, dest);
+
+  moveUserData(BOT_DIR, ownerWs);
 }
 
 /**

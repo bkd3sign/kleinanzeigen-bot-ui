@@ -1,0 +1,33 @@
+@use '../../../styles/mixins' as *;
+
+// Composer box for a reply draft that waits for confirmation: accent-tinted surface like a notice box,
+// with an editable field and an action row.
+.composer {
+  padding: var(--space-3) var(--space-4);
+  border: var(--border-width) solid var(--accent);
+  border-radius: var(--radius-2xl);
+  background: var(--accent-muted);
+}
+
+.header {
+  @include text-caption(null, semibold);
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--accent);
+  margin-bottom: var(--space-2);
+}
+
+/* The editable draft: a plain Textarea without label, full width, fixed three rows */
+.field {
+  width: 100%;
+  resize: none;
+  padding: var(--space-2) var(--space-3);
+  margin-bottom: var(--space-2);
+  @include field-control;
+}
+
+.actions {
+  display: flex;
+  gap: var(--space-2);
+}

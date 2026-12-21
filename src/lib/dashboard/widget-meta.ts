@@ -13,12 +13,13 @@ import { looks as quota } from '@/components/dashboard/widgets/quota/meta';
 import { looks as statsTable } from '@/components/dashboard/widgets/stats-table/meta';
 import { looks as buyerActivity } from '@/components/dashboard/widgets/buyer-activity/meta';
 import { looks as kaProfile } from '@/components/dashboard/widgets/ka-profile/meta';
+import { looks as reputation } from '@/components/dashboard/widgets/reputation/meta';
 import { looks as weekdayActivity } from '@/components/dashboard/widgets/weekday-activity/meta';
 import { looks as weekPlan } from '@/components/dashboard/widgets/week-plan/meta';
 import { looks as topAds } from '@/components/dashboard/widgets/top-ads/meta';
 import { looks as status } from '@/components/dashboard/widgets/status/meta';
 import { looks as workList } from '@/components/dashboard/widgets/work-list/meta';
-import type { DataSource, Layout, WidgetCategory, WidgetMeta } from './widget-types';
+import type { DataRef, DataSource, Layout, LiveData, WidgetCategory, WidgetMeta } from './widget-types';
 
 export const WIDGET_CATEGORY_LABELS: Record<WidgetCategory, string> = {
   overview: 'Übersicht',
@@ -47,6 +48,36 @@ export const DATA_SOURCE_REFRESH: Record<DataSource, string> = {
   schedules: 'bei jeder Änderung eines Zeitplans',
 };
 
+const VIEW_SOURCE: Record<string, DataSource> = {
+  'ad-stats': 'stats',
+  'price-suggestions': 'stats',
+  jobs: 'jobs',
+  quota: 'quota',
+  'messages-counts': 'messages',
+  reputation: 'messages',
+};
+
+const LIVE_SOURCE: Record<LiveData, DataSource> = {
+  jobs: 'jobs',
+  schedules: 'schedules',
+  responder: 'messages',
+  'buyer-activity': 'messages',
+  'ka-profile': 'messages',
+  'ad-history': 'stats',
+};
+
+/** The preview's source of one input. */
+export function sourceOf(ref: DataRef): DataSource {
+  if (ref === 'ads') return 'ads';
+  if (ref.startsWith('live:')) return LIVE_SOURCE[ref.slice('live:'.length) as LiveData];
+  const source = VIEW_SOURCE[ref.slice(0, ref.indexOf('/'))];
+  if (!source) throw new Error(`No data source for "${ref}"`);
+  return source;
+}
+
+/** The sources of a widget's inputs, each once, in the order of its inputs. */
+export const sourcesOf = (widget: Pick<WidgetMeta, 'data'>): DataSource[] => [...new Set(widget.data.map(sourceOf))];
+
 /** Every widget in board order, one family per line (its `meta.ts`); the looks of a family stand next to each other, its first look leads. */
 export const WIDGET_META: readonly WidgetMeta[] = [
   ...hero,
@@ -69,6 +100,7 @@ export const WIDGET_META: readonly WidgetMeta[] = [
   ...status,
   ...statsTable,
   ...kaProfile,
+  ...reputation,
 ];
 
 /** The standard arrangement "Zurücksetzen" restores: the reviewed dashboard, explicitly listed so it does not silently change with catalog edits. */

@@ -32,45 +32,15 @@
 .formSelect {
   width: 100%;
   height: var(--control-height);
-  padding: var(--space-1) var(--space-3-5);
-  padding-right: var(--space-9);
-  background-color: var(--bg-field);
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-xl);
-  color: var(--text-primary);
-  font-size: var(--control-font-size);
+  padding: var(--space-1) var(--space-3);
+  padding-right: var(--space-8);
   line-height: var(--leading-input);
-  font-family: inherit;
   cursor: pointer;
   appearance: none;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2371717a' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
-  background-position: right var(--space-3-5) center;
-  box-shadow: none;
-  transition: all var(--transition-fast);
-
-  /* No sticky hover tint after a tap on touch screens */
-  @media (hover: hover) {
-    &:hover {
-      border-color: var(--border-color-hover);
-    }
-  }
-
-  @include field-focus;
-
-  /* Same fill as an enabled field, dimmed (like Input) */
-  &:disabled {
-    background-color: var(--bg-field);
-    color: var(--text-muted);
-    cursor: not-allowed;
-    opacity: var(--opacity-medium);
-
-    @media (hover: hover) {
-      &:hover {
-        border-color: var(--border-color);
-      }
-    }
-  }
+  background-position: right var(--space-3) center;
+  @include field-control;
 
   /* Phones: one spacing step less */
   @media (max-width: 560px) {
@@ -80,12 +50,12 @@
 }
 
 .formSelectCompact {
-  height: var(--space-9);
-  padding-left: var(--space-2-5);
+  height: var(--space-8);
+  padding-left: var(--space-2);
   padding-right: var(--space-8);
   border-radius: var(--radius-lg-plus);
   background-position: right var(--space-3) center;
-  font-size: var(--font-size-sm-minus);
+  font-size: var(--font-size-sm);
 
   @media (pointer: coarse) {
     height: var(--control-height);
@@ -94,20 +64,17 @@
 }
 
 .formSelectError {
-  border-color: var(--red);
-  box-shadow: var(--ring-error);
+  @include field-invalid;
 }
 
 .formError {
-  font-size: var(--font-size-xs);
-  color: var(--text-danger);
+  @include field-error;
 }
 
 .formWarning {
-  font-size: var(--font-size-xs);
-  color: var(--text-warning);
+  @include field-warning;
 }
 
 .formHint {
-  @include text-desc;
+  @include text-hint;
 }

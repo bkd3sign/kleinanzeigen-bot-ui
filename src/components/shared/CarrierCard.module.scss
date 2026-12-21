@@ -1,3 +1,5 @@
+@use '../../styles/mixins' as *;
+
 /* Selectable shipping-carrier card — shared by ShippingPicker + settings exclusion picker.
    Check, text block and price centred on the card's height. */
 .carrierCard {
@@ -5,8 +7,8 @@
   align-items: center;
   gap: var(--space-3);
   padding: var(--space-4);
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-lg);
+  border: var(--border-width) solid var(--border-color);
+  border-radius: var(--radius-xl);
   cursor: pointer;
   transition: all var(--transition-fast);
 
@@ -22,10 +24,7 @@
 }
 
 .carrierCheckbox {
-  position: absolute;
-  opacity: 0;
-  width: 0;
-  height: 0;
+  @include visually-hidden;
 }
 
 .carrierCheck {
@@ -41,11 +40,10 @@
 }
 
 .carrierCheckActive {
+  @include text-caption(null, bold);
   background-color: var(--accent);
   border-color: var(--accent);
   color: var(--accent-text);
-  font-size: var(--font-size-xs-plus);
-  font-weight: var(--font-bold);
 }
 
 .carrierInfo {
@@ -54,27 +52,21 @@
 }
 
 .carrierName {
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-semibold);
-  color: var(--text-primary);
+  @include text-title-sm;
   margin-bottom: var(--space-1);
 }
 
 .carrierDetail {
-  font-size: var(--font-size-xs);
-  color: var(--text-secondary);
+  @include text-caption(secondary);
   margin-bottom: var(--space-1);
 }
 
 .carrierTracking {
-  font-size: var(--font-size-xs);
-  color: var(--text-secondary);
+  @include text-caption(secondary);
 }
 
 .carrierPrice {
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-semibold);
-  color: var(--text-primary);
+  @include text-title-sm;
   white-space: nowrap;
   flex-shrink: 0;
 }

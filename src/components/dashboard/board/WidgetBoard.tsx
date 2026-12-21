@@ -5,6 +5,7 @@ import { EmptyState, PageLoader, UiIcon } from '@/components/ui';
 import { useDashboardData } from '@/hooks/useDashboardData';
 import type { DashboardEditor } from '@/hooks/useDashboardEditor';
 import { useIsWide } from '@/hooks/useIsWide';
+import { BOARD_COLUMNS_MIN_WIDTH } from '@/lib/dashboard/breakpoints';
 import { useWidgetDrag, type DragHandlers } from '@/hooks/useWidgetDrag';
 import { canTakeStack, familyIndex, familyOf, groupStacks, insertWidget, moveWidget, releaseStack, removeWidget, resizeWidget, rowSpans, stackOnto, stackSize, stepTarget, switchLook, type StackPosition } from '@/lib/dashboard/layout';
 import type { LayoutItem, WidgetSize } from '@/lib/dashboard/widget-types';
@@ -16,9 +17,6 @@ import { WidgetErrorBoundary } from './WidgetErrorBoundary';
 import { WidgetLibrary } from './WidgetLibrary';
 import { WidgetPreviewModal } from './WidgetPreviewModal';
 import styles from './WidgetBoard.module.scss';
-
-/** From this window width the board shows columns (WidgetBoard.module.scss); below it, edit mode works like on phones. */
-const BOARD_COLUMNS_MIN_WIDTH = 680;
 
 /** Grid columns of a cell on desktops, wide tablets and tablets, from `rowSpans` */
 interface CellSpan {

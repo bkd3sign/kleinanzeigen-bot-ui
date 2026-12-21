@@ -55,7 +55,7 @@ export function ConversationList({ conversations, selectedId, pendingConversatio
                   <span className={styles.convName}>{contactName}</span>
                   {pendingConversationIds?.has(conv.id) && (
                     <span className={styles.convAi} title="KI-Vorschlag wartet auf Freigabe" aria-label="KI-Vorschlag wartet auf Freigabe" role="img">
-                      <UiIcon name="sparkle" size={14} />
+                      <UiIcon name="sparkle" size="xs" />
                     </span>
                   )}
                 </span>

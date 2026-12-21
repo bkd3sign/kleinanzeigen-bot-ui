@@ -13,7 +13,7 @@ const PRICE_VIEWS = firstLook({
     m: 'Das Diagramm mit kurzer Legende.',
     l: 'Breites Diagramm, daneben die roten Anzeigen mit Preis und Aufrufen pro Tag.',
   },
-  needs: ['ads', 'stats'],
+  data: ['ads', 'ad-stats/current'],
 });
 
 /** The looks of this family in board order; a family of one since age against interest became its own family. */

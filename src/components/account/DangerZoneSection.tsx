@@ -62,7 +62,7 @@ export function DangerZoneSection({ open, onToggle }: { open: boolean; onToggle:
         title="Alle Online-Anzeigen löschen"
         actions={(
           <Button variant="dangerSolid" size="sm" loading={starting} disabled={count === 0} onClick={handleDelete}>
-            Alle Online-Anzeigen löschen …
+            {'Alle Online-Anzeigen löschen'}
           </Button>
         )}
       >

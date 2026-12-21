@@ -1,9 +1,8 @@
 'use client';
 
 import { useEffect, useRef, useState, useCallback } from 'react';
-import { createPortal } from 'react-dom';
 import { Button } from '@/components/ui/Button/Button';
-import { CloseButton } from '@/components/ui/CloseButton/CloseButton';
+import { Modal } from '@/components/ui/Modal/Modal';
 import { Input } from '@/components/ui/Input/Input';
 import { Spinner } from '@/components/ui/Spinner/Spinner';
 import { useToast } from '@/components/ui/Toast/ToastProvider';
@@ -11,9 +10,7 @@ import { api } from '@/lib/api/client';
 import { useVncLoginLoop } from '@/hooks/useVncLogin';
 import { useWakeLock } from '@/hooks/useWakeLock';
 import { useKleinanzeigenLoginReset } from '@/hooks/useKleinanzeigenLoginReset';
-import { useBodyScrollLock } from '@/hooks/useBodyScrollLock';
 import { VncLoopNotice } from './VncLoopNotice';
-import { IconTile } from '@/components/ui/IconTile/IconTile';
 import { UiIcon } from '@/components/ui/UiIcon/UiIcon';
 import styles from './VncLoginModal.module.scss';
 
@@ -68,7 +65,7 @@ function hideNoVncControls(doc: Document | null | undefined): void {
 
 const GLOBE_ICON = <UiIcon name="globeAlt" size={null} />;
 
-const EXPAND_ICON = <UiIcon name="maximizeCorners" size={14} />;
+const EXPAND_ICON = <UiIcon name="maximizeCorners" size="xs" />;
 
 export function VncLoginModal({ open, onClose, token, scaleToFit = false }: VncLoginModalProps) {
   useWakeLock(open);
@@ -107,31 +104,27 @@ export function VncLoginModal({ open, onClose, token, scaleToFit = false }: VncL
     }
   }, [pasting, toast]);
 
+  // Escape (also from inside the embedded browser) leaves fullscreen first, a second one closes the window.
+  const dismiss = useCallback(() => {
+    if (fullscreen) setFullscreen(false);
+    else onClose();
+  }, [fullscreen, onClose]);
+  const dismissRef = useRef(dismiss);
+  dismissRef.current = dismiss;
   // Stable refs so the key-handling effect never needs to re-run on each change.
-  const onCloseRef = useRef(onClose);
-  onCloseRef.current = onClose;
   const sendPasteRef = useRef(sendPaste);
   sendPasteRef.current = sendPaste;
   const toastRef = useRef(toast);
   toastRef.current = toast;
-  const fullscreenRef = useRef(fullscreen);
-  fullscreenRef.current = fullscreen;
 
-  useBodyScrollLock(open);
-
-  // Key handling: Escape exits fullscreen first (else closes). Cmd/Ctrl+V reads the OS clipboard and types it into the
-  // remote field via CDP, intercepted before noVNC forwards Meta+V. Listeners: iframe (focus in the embedded browser)
-  // and document (focus in the modal).
+  // Key handling inside the embedded browser (its keydown events never reach the page): Escape goes the way of the
+  // Modal's own Escape; Cmd/Ctrl+V reads the OS clipboard and types it into the remote field via CDP, intercepted
+  // before noVNC forwards Meta+V.
   useEffect(() => {
     if (!open) return;
 
-    function escape(): void {
-      if (fullscreenRef.current) setFullscreen(false);
-      else onCloseRef.current();
-    }
-
     function onIframeKey(e: KeyboardEvent): void {
-      if (e.key === 'Escape') { escape(); return; }
+      if (e.key === 'Escape') { dismissRef.current(); return; }
       if ((e.key === 'v' || e.key === 'V') && (e.metaKey || e.ctrlKey)) {
         e.preventDefault();
         e.stopPropagation();
@@ -139,10 +132,6 @@ export function VncLoginModal({ open, onClose, token, scaleToFit = false }: VncL
           .then(text => sendPasteRef.current(text))
           .catch(() => toastRef.current('error', 'Zwischenablage nicht lesbar — nutze das Einfügen-Feld unten.'));
       }
-    }
-
-    function onDocKey(e: KeyboardEvent): void {
-      if (e.key === 'Escape') { e.preventDefault(); escape(); }
     }
 
     const iframe = iframeRef.current;
@@ -154,47 +143,39 @@ export function VncLoginModal({ open, onClose, token, scaleToFit = false }: VncL
     }
     iframe?.addEventListener('load', attach);
     attach();
-    document.addEventListener('keydown', onDocKey, true);
 
     return () => {
       iframe?.removeEventListener('load', attach);
       try { iframe?.contentWindow?.removeEventListener('keydown', onIframeKey, true); } catch { /* ignore */ }
-      document.removeEventListener('keydown', onDocKey, true);
     };
     // token is a dep so the listeners re-attach when the iframe mounts after the
     // optimistic connecting state (the iframe only renders once token is set).
   }, [open, token]);
 
-  if (!open || typeof document === 'undefined') return null;
+  const actions = fullscreen ? (
+    <Button type="button" variant="danger" size="sm" onClick={() => { setFullscreen(false); onClose(); }}>
+      <UiIcon name="close" size="xs" /> Schließen
+    </Button>
+  ) : (
+    <Button type="button" variant="outline" size="iconSm" onClick={() => setFullscreen(true)} title="Vollbild" aria-label="Vollbild">
+      {EXPAND_ICON}
+    </Button>
+  );
 
-  return createPortal(
-    <div className={styles.overlay} onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className={`${styles.window} ${fullscreen ? styles.windowFullscreen : ''}`} role="dialog" aria-modal="true" aria-label="Bei Kleinanzeigen anmelden">
-        <div className={styles.header}>
-          <IconTile>{GLOBE_ICON}</IconTile>
-          <div className={styles.headerText}>
-            <h2 className={styles.title}>Bei Kleinanzeigen anmelden</h2>
-            <p className={styles.description}>Einmal manuell anmelden. Wird’s geblockt: kurz warten oder neu laden.</p>
-          </div>
-          <div className={styles.headerBtns}>
-            {fullscreen ? (
-              <Button type="button" variant="danger" size="sm" onClick={() => { setFullscreen(false); onClose(); }}>
-                <UiIcon name="close" size={14} /> Schließen
-              </Button>
-            ) : (
-              <>
-                <Button type="button" variant="outline" size="iconSm" onClick={() => setFullscreen(true)} title="Vollbild" aria-label="Vollbild">
-                  {EXPAND_ICON}
-                </Button>
-                <CloseButton onClick={onClose} />
-              </>
-            )}
-          </div>
-        </div>
-
+  return (
+    <Modal
+      open={open}
+      onClose={dismiss}
+      title="Bei Kleinanzeigen anmelden"
+      description="Einmal manuell anmelden. Wird’s geblockt: kurz warten oder neu laden."
+      icon={GLOBE_ICON}
+      size={fullscreen ? 'fullscreen' : 'window'}
+      actions={actions}
+      hideClose={fullscreen}
+      autoFocus={false}
+    >
         {loop && <VncLoopNotice state={loop} busy={loginReset.pending} onReset={() => { void loginReset.reset({ restart: true }); }} />}
 
-        <div className={styles.body}>
           <div className={styles.panel}>
             {token ? (
               <>
@@ -238,9 +219,6 @@ export function VncLoginModal({ open, onClose, token, scaleToFit = false }: VncL
               </div>
             )}
           </div>
-        </div>
-      </div>
-    </div>,
-    document.body,
+    </Modal>
   );
 }

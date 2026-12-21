@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { Button, FieldHint, Section, useToast } from '@/components/ui';
+import { Button, FieldHint, Notice, Section, useToast } from '@/components/ui';
 import { InstallHelpModal } from '@/components/pwa/InstallHelpModal';
 import { useAuth } from '@/hooks/useAuth';
 import { uploadDraftsNow } from '@/lib/pwa/draft-store';
@@ -179,9 +179,9 @@ export function DeviceAppSection({ open: openProp, onToggle }: { open?: boolean;
           <span className={styles.fieldValue}>{storageValue(storage)}</span>
         </div>
         {!device.secure && (
-          <div className={formStyles.infoBox}>
-          Benachrichtigungen und die Installation als App brauchen HTTPS. Öffne Kleinanzeigen Bot UI über eine https://-Adresse, zum Beispiel hinter einem Reverse-Proxy mit Zertifikat.
-          </div>
+          <Notice silent bordered compact tone="info" className={formStyles.noticeGap}>
+            Benachrichtigungen und die Installation als App brauchen HTTPS. Öffne Kleinanzeigen Bot UI über eine https://-Adresse, zum Beispiel hinter einem Reverse-Proxy mit Zertifikat.
+          </Notice>
         )}
         {device.method !== null && (
           <InstallHelpModal method={device.method} open={helpOpen} onClose={() => setHelpOpen(false)} />

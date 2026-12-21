@@ -15,6 +15,6 @@ export const looks: readonly WidgetMeta[] = [
       m: 'Die 5 Anzeigen mit den meisten Aufrufen; Merkliste und Anfragen beim Überfahren.',
       l: 'Die 10 Anzeigen in zwei Spalten; Merkliste und Anfragen beim Überfahren.',
     },
-    needs: ['ads', 'stats'],
+    data: ['ads', 'ad-stats/current', 'ad-stats/chains'],
   }),
 ];

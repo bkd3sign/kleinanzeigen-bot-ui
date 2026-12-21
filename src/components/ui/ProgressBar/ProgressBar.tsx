@@ -1,7 +1,7 @@
 import type { CSSProperties, ReactElement } from 'react';
 import styles from './ProgressBar.module.scss';
 
-export type ProgressTone = 'accent' | 'green' | 'blue' | 'purple' | 'red' | 'yellow' | 'orange';
+export type ProgressTone = 'accent' | 'green' | 'blue' | 'purple' | 'red' | 'yellow' | 'orange' | 'muted';
 /** md: 8 px list bar (dashboard rankings) · sm: 6 px meter on a tertiary track (quota). */
 export type ProgressSize = 'sm' | 'md';
 

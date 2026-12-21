@@ -1,3 +1,5 @@
+@use '../../../styles/mixins' as *;
+
 /* Category Picker: the field and the „Kategorie wählen“ dialog */
 
 .wrapper {
@@ -33,7 +35,7 @@
   flex-wrap: wrap;
   gap: var(--space-4);
   padding: var(--space-5) var(--space-8);
-  border-bottom: 1px solid var(--border-color);
+  border-bottom: var(--border-width) solid var(--border-color);
   flex-shrink: 0;
 }
 
@@ -43,16 +45,13 @@
 
 .headerTitle {
   margin: 0;
-  font-size: var(--font-size-base);
-  font-weight: var(--font-semibold);
+  @include text-title;
   letter-spacing: var(--tracking-display);
-  color: var(--text-primary);
 }
 
 .headerSubtitle {
+  @include text-desc;
   margin: var(--space-0-5) 0 0;
-  font-size: var(--font-size-xs);
-  color: var(--text-muted);
 }
 
 .headerActions {
@@ -62,7 +61,7 @@
 }
 
 .search {
-  width: 18rem;
+  width: var(--size-288);
 }
 
 /* Body of the shared Modal (sheet): suggestion row, then the columns (or the search results). */
@@ -79,9 +78,9 @@
   justify-content: space-between;
   gap: var(--space-3);
   flex-shrink: 0;
-  padding: var(--space-2-5) var(--space-8);
+  padding: var(--space-2) var(--space-8);
   background: var(--bg-tertiary);
-  border-bottom: 1px solid var(--border-color);
+  border-bottom: var(--border-width) solid var(--border-color);
   font-size: var(--font-size-xs);
 }
 
@@ -136,7 +135,7 @@
   gap: var(--space-1);
   flex-shrink: 0;
   padding: var(--space-2) var(--space-3);
-  border-bottom: 1px solid var(--border-color);
+  border-bottom: var(--border-width) solid var(--border-color);
   overflow-x: auto;
   color: var(--text-muted);
 }
@@ -155,14 +154,13 @@
 
 .crumb,
 .crumbCurrent {
+  @include text-note(null, semibold);
   display: inline-flex;
   align-items: center;
-  min-height: var(--space-9);
-  padding: 0 var(--space-2-5);
+  min-height: var(--btn-height-sm);
+  padding: 0 var(--space-3);
   border-radius: var(--radius-full);
   font-family: inherit;
-  font-size: var(--font-size-sm-minus);
-  font-weight: var(--font-semibold);
   white-space: nowrap;
 }
 
@@ -187,8 +185,8 @@
 .columns {
   display: flex;
   gap: var(--space-px);
-  height: 30rem;
-  max-height: 60vh;
+  height: var(--size-480);
+  max-height: var(--viewport-fit-sm);
   background: var(--border-color);
   overflow: hidden;
 }
@@ -200,7 +198,7 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
-  padding: var(--space-3) var(--space-4-5);
+  padding: var(--space-3) var(--space-4);
   background: var(--bg-elevated);
 
   &:nth-child(1) {
@@ -214,11 +212,9 @@
 }
 
 .columnTitle {
+  @include text-caption(muted, medium);
   margin-bottom: var(--space-1);
-  padding: var(--space-1-5) var(--space-3-5);
-  color: var(--text-muted);
-  font-size: var(--font-size-xs-plus);
-  font-weight: var(--font-medium);
+  padding: var(--space-2) var(--space-3);
   letter-spacing: var(--tracking-normal);
   text-transform: uppercase;
 }
@@ -241,14 +237,13 @@
   width: 100%;
   /* Roomier hover area (12px × 14px padding, 40px minimum height) */
   min-height: var(--space-10);
-  padding: var(--space-3) var(--space-3-5);
+  padding: var(--space-3) var(--space-3);
   text-align: left;
   background: transparent;
-  border: 1px solid transparent;
+  border: var(--border-width) solid transparent;
   border-radius: var(--radius-lg);
-  color: var(--text-secondary);
+  @include text-caption(secondary);
   font-family: inherit;
-  font-size: var(--font-size-xs);
   cursor: pointer;
   transition: background var(--transition-fast), color var(--transition-fast);
 
@@ -318,22 +313,16 @@
 .optionMeta {
   display: flex;
   align-items: center;
-  gap: var(--space-1-5);
+  gap: var(--space-2);
   flex-shrink: 0;
 }
 
 .optionCount {
-  padding: var(--space-0-5) var(--space-2);
-  border-radius: var(--radius-full);
-  background: var(--bg-active);
-  color: var(--text-muted);
-  font-size: var(--font-size-xs-plus);
-  font-weight: var(--font-medium);
+  @include count-pill;
 }
 
 .optionActive .optionCount {
-  background: var(--accent-muted);
-  color: var(--accent);
+  @include count-pill(accent);
 }
 
 .optionChevron {
@@ -381,9 +370,8 @@
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  padding: var(--space-2) var(--space-3-5) var(--space-1);
-  color: var(--text-secondary);
-  font-size: var(--font-size-xs);
+  padding: var(--space-2) var(--space-3) var(--space-1);
+  @include text-caption(secondary);
   font-weight: var(--font-semibold);
 }
 
@@ -401,9 +389,7 @@
 }
 
 .hitName {
-  color: var(--text-primary);
-  font-size: var(--font-size-sm-minus);
-  font-weight: var(--font-semibold);
+  @include text-note(primary, semibold);
 }
 
 .optionLeafActive .hitName {
@@ -411,9 +397,7 @@
 }
 
 .hitPath {
-  color: var(--text-muted);
-  font-size: var(--font-size-xs-plus);
-  font-weight: var(--font-normal);
+  @include text-caption(muted, normal);
 }
 
 /* The query's occurrences inside names and paths */
@@ -435,27 +419,23 @@
 }
 
 .footerHint {
+  @include text-hint;
   margin-right: auto;
-  color: var(--text-muted);
-  font-size: var(--font-size-xs-plus);
 }
 
-/* Hints inside a column or the result list: left-aligned with the rows' text */
+/* Message inside a column or the result list */
 .empty {
-  padding: var(--space-3) var(--space-3-5);
-  color: var(--text-muted);
-  font-size: var(--font-size-xs);
+  @include text-empty;
 }
 
 .notice {
   padding: var(--space-4);
   text-align: center;
-  color: var(--text-muted);
-  font-size: var(--font-size-sm);
+  @include text-note(muted);
 }
 
-/* Tablet and phone (≤960px): two panes instead of four columns, the level you are in (left) and its children (right). */
-@media (max-width: 960px) {
+/* Tablet and phone (≤1023px): two panes instead of four columns, the level you are in (left) and its children (right). */
+@media (max-width: 1023px) {
   .crumbBar {
     display: flex;
   }
@@ -507,7 +487,7 @@
   }
 
   .suggestion {
-    padding: var(--space-2-5) var(--space-4);
+    padding: var(--space-2) var(--space-4);
   }
 
   .columns {
@@ -523,7 +503,7 @@
   }
 
   .option {
-    min-height: var(--space-11);
+    min-height: var(--hit-area);
   }
 }
 

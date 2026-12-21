@@ -6,6 +6,7 @@ import { findAdFiles, readAd, writeAd } from '@/lib/yaml/ads';
 import { readConfig } from '@/lib/yaml/config';
 import { loadCatAttrsData, translateAttrValues } from '@/lib/ads/normalize-attributes';
 import { computeContentHash } from '@/lib/ads/content-hash';
+import { completeAdCategory } from '@/lib/ads/category-completion';
 import {
   archiveAdFolder,
   resolveArchiveDir,
@@ -16,7 +17,9 @@ import {
   ARCHIVE_SUBDIR_DOWNLOADS,
   type ArchiveOrigin,
 } from './archive';
-import { kaSyncMessage, loadReservedIds, loadStats, removeStatsEntries, setStatsStates } from '@/lib/stats/stats-fetcher';
+import { kaSyncMessage, loadReservedIds, loadStats, setStatsStates } from '@/lib/stats/stats-fetcher';
+import { markStatsDeleted, recordRepost } from '@/lib/store/ad-stats';
+import { renamedPairs } from '@/lib/publish-throttle/published';
 import { syncKaState } from '@/lib/stats/sync-flight';
 import { formatLogTimestamp } from './log-time';
 import type { KaManageAd } from '@/lib/ka/management-api';
@@ -32,13 +35,14 @@ import { categoryOfFieldsCommand, parseFieldsOutput, writeCategoryFields } from 
 import { addPendingReplacements, parseRetainedOldAds } from '@/lib/bot/retained-old-ads';
 import { PAYMENT_FORM_LINE } from '@/lib/bot/diagnostics';
 import { removeFromQueue } from '@/lib/publish-throttle/store';
+import { getSetting, setSetting } from '@/lib/store/settings';
 
-const DOWNLOAD_ALL_JSON = '.last_download_all.json';
+const LAST_ALL_KEY = 'download.lastAll';
 
 // Translate internal API values (e.g. "jack_jones") → display text ("Jack & Jones")
 // in ad.special_attributes so the bot can re-publish without manual intervention.
 // Mutates ad in-place; caller is responsible for writing the file.
-function normalizeDownloadedAd(ad: Record<string, unknown>): boolean {
+export function normalizeDownloadedAd(ad: Record<string, unknown>): boolean {
   const catData = loadCatAttrsData();
   const category = String(ad.category ?? '');
   if (!catData || !category || !ad.special_attributes) return false;
@@ -46,9 +50,11 @@ function normalizeDownloadedAd(ad: Record<string, unknown>): boolean {
   const original = ad.special_attributes as Record<string, string>;
   const translated = translateAttrValues(original, category, catData);
   const changed = Object.keys(translated).some(k => translated[k] !== original[k]);
-  if (!changed) return false;
-
   ad.special_attributes = translated;
+  // The download writes a parent category plus its picker attribute; the installed bot publishes only the full path.
+  const completed = completeAdCategory(ad, catData);
+  if (!changed && !completed) return false;
+
   // Keep hash in sync so the ad doesn't appear "changed" after normalization
   if (ad.content_hash) ad.content_hash = computeContentHash(ad);
   return true;
@@ -79,7 +85,7 @@ export function resolveAdsDir(workspace: string): string {
  * and archive with no id; a download is an ad file inside the config-defined downloaded-ads/ dir (download.dir) with a
  * numeric id. Scoped to the workspace; returns the count of merged pairs (fast no-op without drafts).
  */
-export function mergeDraftPairs(workspace: string): number {
+export async function mergeDraftPairs(workspace: string): Promise<number> {
   const downloadedDir = resolveDownloadDir(workspace);
   const archiveDir = resolveArchiveDir(workspace);
   const dlDirPrefix = downloadedDir + path.sep;
@@ -150,7 +156,7 @@ export function mergeDraftPairs(workspace: string): number {
     try {
       dl.ad.content_hash = computeContentHash(dl.ad);
       writeAd(dl.filePath, dl.ad);
-      removeAdFile(draft.filePath, workspace);
+      await removeAdFile(draft.filePath, workspace);
       merged++;
     } catch { /* skip pair on I/O error */ }
   }
@@ -200,17 +206,16 @@ function log(job: Job, message: string): void {
 }
 
 export function readLastDownloadAll(workspace: string): DownloadAllResult | null {
-  const filePath = path.join(workspace, DOWNLOAD_ALL_JSON);
-  try {
-    const content = fs.readFileSync(filePath, 'utf-8');
-    return JSON.parse(content) as DownloadAllResult;
-  } catch {
-    return null;
-  }
+  return getSetting<DownloadAllResult | null>(workspace, LAST_ALL_KEY);
+}
+
+/** Replace the list of online ads, stamped with the time of this write. */
+function storeLastDownloadAll(workspace: string, ids: number[]): Promise<unknown> {
+  return setSetting(workspace, LAST_ALL_KEY, { timestamp: new Date().toISOString(), ids });
 }
 
 /**
- * Ad IDs the KA management API listed as online during this job (.ad-stats.json, refreshed by
+ * Ad IDs the KA management API listed as online during this job (the stored ad stats, refreshed by
  * the runner right after login), or null when that snapshot predates the job or is missing.
  */
 function kaOnlineIdsSince(workspace: string, startedAt: string | null | undefined): Set<number> | null {
@@ -231,10 +236,10 @@ function deactivateAd(filePath: string, ad: Record<string, unknown>): void {
 }
 
 /** Delete ad YAML and remove the parent folder if no other YAML/JSON files remain. */
-export function removeAdFile(filePath: string, workspace: string): void {
+export async function removeAdFile(filePath: string, workspace: string): Promise<void> {
   try {
     fs.unlinkSync(filePath);
-    removeFromQueue(workspace, [toNFC(path.relative(workspace, filePath))]);
+    await removeFromQueue(workspace, [toNFC(path.relative(workspace, filePath))]);
     const dir = path.dirname(filePath);
     // If no other YAML files remain, clean up the entire directory (images etc.)
     const remaining = fs.readdirSync(dir);
@@ -287,10 +292,10 @@ export function onJobStarting(jobId: string, command: string, workspace: string)
 
 /**
  * Refresh the online ID list by scanning all ad YAML files for IDs (after publish/delete/extend, since publish deletes+recreates ads → new IDs;
- * keeps .last_download_all.json in sync). Returns the ids THIS run wrote: new in the list and in a file touched since the job started;
+ * keeps the online list in sync). Returns the ids THIS run wrote: new in the list and in a file touched since the job started;
  * an ad orphaned long before (id in its YAML, not listed by Kleinanzeigen) is not among them and stays „Verwaist“.
  */
-function refreshOnlineIds(workspace: string, job: Job): number[] {
+async function refreshOnlineIds(workspace: string, job: Job): Promise<number[]> {
   const existing = readLastDownloadAll(workspace);
   const existingIds = existing ? new Set(existing.ids) : new Set<number>();
   const currentIds = new Set<number>();
@@ -318,14 +323,7 @@ function refreshOnlineIds(workspace: string, job: Job): number[] {
   }
 
   if (changed) {
-    const result: DownloadAllResult = {
-      timestamp: new Date().toISOString(),
-      ids: [...existingIds],
-    };
-    const targetPath = path.join(workspace, DOWNLOAD_ALL_JSON);
-    const tempPath = `${targetPath}.tmp`;
-    fs.writeFileSync(tempPath, JSON.stringify(result, null, 2), 'utf-8');
-    fs.renameSync(tempPath, targetPath);
+    await storeLastDownloadAll(workspace, [...existingIds]);
     log(job, `Online-IDs aktualisiert (${currentIds.size} aus YAMLs, gesamt: ${existingIds.size})`);
   }
   return added;
@@ -335,33 +333,30 @@ function refreshOnlineIds(workspace: string, job: Job): number[] {
  * Take the ads a delete run confirmed out of the online list and the stats right away: when the run deleted everything, Kleinanzeigen's
  * list is empty, and the following sync keeps the old state for an empty answer.
  */
-function forgetDeletedAds(workspace: string, job: Job, ids: number[]): void {
+async function forgetDeletedAds(workspace: string, job: Job, ids: number[]): Promise<void> {
   if (ids.length === 0) return;
-  removeStatsEntries(workspace, ids);
+  await markStatsDeleted(workspace, ids);
   const existing = readLastDownloadAll(workspace);
   if (existing) {
     const gone = new Set(ids);
-    const result: DownloadAllResult = { timestamp: new Date().toISOString(), ids: existing.ids.filter((id) => !gone.has(id)) };
-    const targetPath = path.join(workspace, DOWNLOAD_ALL_JSON);
-    fs.writeFileSync(`${targetPath}.tmp`, JSON.stringify(result, null, 2), 'utf-8');
-    fs.renameSync(`${targetPath}.tmp`, targetPath);
+    await storeLastDownloadAll(workspace, existing.ids.filter((id) => !gone.has(id)));
   }
   log(job, `${ids.length} gelöschte ${ids.length === 1 ? 'Anzeige' : 'Anzeigen'} aus dem Online-Stand entfernt`);
 }
 
 /** Remember the old ads a republish kept online (replacement not active yet) for the job dialog and the later reminder. */
-function recordRetainedOldAds(workspace: string, job: Job, output: string): void {
+async function recordRetainedOldAds(workspace: string, job: Job, output: string): Promise<void> {
   const kept = parseRetainedOldAds(output);
   if (kept.length === 0) return;
   job.retained_old_ads = kept;
-  addPendingReplacements(workspace, kept);
+  await addPendingReplacements(workspace, kept);
 }
 
 /**
  * Move locally inactive ads into archive/. Reserved ads (KA state "paused") stay put:
  * they are still online — `active: false` only tells the bot to leave them alone.
  */
-export function archiveInactiveAdFolders(workspace: string): void {
+export async function archiveInactiveAdFolders(workspace: string): Promise<void> {
   const downloadedDir = resolveDownloadDir(workspace);
   const adsDir = resolveAdsDir(workspace);
   const archiveDir = resolveArchiveDir(workspace);
@@ -377,7 +372,7 @@ export function archiveInactiveAdFolders(workspace: string): void {
       if (typeof ad.id === 'number' && reservedIds.has(ad.id)) continue;
       const folderPath = path.dirname(filePath);
       if (folderPath.startsWith(scanDir + path.sep)) {
-        archiveAdFolder(folderPath, workspace, origin);
+        await archiveAdFolder(folderPath, workspace, origin);
       }
     }
   }
@@ -409,17 +404,10 @@ function cleanOrphanedImageDirs(downloadedDir: string, job: Job): void {
  * Called with the result of fetchAdStats so no extra API call is needed.
  * No-op if the ads list is empty (login failed or API unreachable).
  */
-export function syncOnlineIdsFromApi(workspace: string, ads: KaManageAd[], alsoOnline: number[] = []): void {
+export async function syncOnlineIdsFromApi(workspace: string, ads: KaManageAd[], alsoOnline: number[] = []): Promise<void> {
   if (ads.length === 0) return;
 
-  const result: DownloadAllResult = {
-    timestamp: new Date().toISOString(),
-    ids: [...new Set([...ads.map(a => a.id), ...alsoOnline])],
-  };
-  const targetPath = path.join(workspace, DOWNLOAD_ALL_JSON);
-  const tempPath = `${targetPath}.tmp`;
-  fs.writeFileSync(tempPath, JSON.stringify(result, null, 2), 'utf-8');
-  fs.renameSync(tempPath, targetPath);
+  await storeLastDownloadAll(workspace, [...new Set([...ads.map(a => a.id), ...alsoOnline])]);
 
   applyKaStates(workspace, new Map(ads.map(a => [a.id, a.state === 'paused' ? 'paused' : 'active'] as const)));
 }
@@ -459,8 +447,8 @@ function applyKaStates(workspace: string, states: Map<number, 'paused' | 'active
 }
 
 /** Apply the per-ad states a reserve/activate run confirmed — stats file and ad files. */
-export function applyConfirmedReservations(workspace: string, states: Map<number, 'paused' | 'active'>): void {
-  setStatsStates(workspace, states);
+export async function applyConfirmedReservations(workspace: string, states: Map<number, 'paused' | 'active'>): Promise<void> {
+  await setStatsStates(workspace, states);
   applyKaStates(workspace, states);
 }
 
@@ -473,7 +461,7 @@ function runOutput(job: Job): string {
  * Note the ads a finished `draft` run saved (or may have saved) on Kleinanzeigen. Each outcome line is paired with the file of the
  * "Verarbeite" line before it; without one the bot's title is matched against the run's files (or every new ad when the run had none).
  */
-function recordDraftRun(workspace: string, job: Job): void {
+async function recordDraftRun(workspace: string, job: Job): Promise<void> {
   const candidates = job.files?.length
     ? job.files.map((file) => resolveExistingPath(path.join(workspace, file)) ?? path.join(workspace, file))
     : findAdFiles(workspace, { excludeDirs: [resolveArchiveDir(workspace), path.join(workspace, 'users')] });
@@ -503,14 +491,14 @@ function recordDraftRun(workspace: string, job: Job): void {
     const paired = current?.title === outcome.title && known.has(current.file) ? [current.file] : byTitle.get(title) ?? [];
     for (const file of paired) marks[file] = { saved_at: savedAt, title, ...(outcome.kind === 'uncertain' ? { uncertain: true } : {}) };
   }
-  markKaDrafts(workspace, marks);
+  await markKaDrafts(workspace, marks);
 }
 
 /**
  * After a publish: an ad that lay as a draft on Kleinanzeigen and now has an id is online. The bot cannot delete drafts, so the job log asks
  * the user to do it, and the note is dropped (also for files that no longer exist).
  */
-function releaseDraftMarks(workspace: string, job: Job): void {
+async function releaseDraftMarks(workspace: string, job: Job): Promise<void> {
   const done: string[] = [];
   for (const [file, mark] of Object.entries(readKaDrafts(workspace))) {
     const abs = path.resolve(workspace, file);
@@ -526,11 +514,11 @@ function releaseDraftMarks(workspace: string, job: Job): void {
       : `Entwurf bei Kleinanzeigen bitte selbst löschen: '${mark.title}'`);
     done.push(file);
   }
-  clearKaDrafts(workspace, done);
+  await clearKaDrafts(workspace, done);
 }
 
 /** Store the fields a `fields` run printed and mark the job; a cut, missing or broken JSON block is logged instead. */
-function recordFieldsRun(workspace: string, job: Job): void {
+async function recordFieldsRun(workspace: string, job: Job): Promise<void> {
   const category = categoryOfFieldsCommand(job.command);
   const fields = job.exit_code === 0 && category ? parseFieldsOutput(runOutput(job)) : null;
   if (!category || !fields) {
@@ -539,7 +527,7 @@ function recordFieldsRun(workspace: string, job: Job): void {
     return;
   }
   try {
-    writeCategoryFields(workspace, category, fields);
+    await writeCategoryFields(workspace, category, fields);
   } catch (err) {
     job.fields_saved = false;
     log(job, `WARNUNG: Merkmale gelesen, aber nicht gespeichert – ${err instanceof Error ? err.message : String(err)}`);
@@ -553,7 +541,7 @@ function recordFieldsRun(workspace: string, job: Job): void {
  * Flag ads the bot saved without a predefined shipping option, so the list shows "Versand prüfen". Runs after the snapshot
  * restore: ads whose local shipping options came back are fine; only ads still without options and without direct purchase need review.
  */
-function flagUnresolvedShipping(workspace: string, job: Job): void {
+async function flagUnresolvedShipping(workspace: string, job: Job): Promise<void> {
   const pending = new Set(unresolvedShippingAdIds(runOutput(job)));
   if (pending.size === 0) return;
   const flags = new Map<number, boolean>();
@@ -566,7 +554,7 @@ function flagUnresolvedShipping(workspace: string, job: Job): void {
       log(job, `VERSAND: ${adLabel(ad.title as string, ad.id)} — keine Paketgröße erkannt, „Direkt kaufen“ ist aus – bitte Versand prüfen`);
     }
   }
-  updateShippingReview(workspace, flags);
+  await updateShippingReview(workspace, flags);
 }
 
 /**
@@ -580,42 +568,48 @@ function syncKaStatus(workspace: string, job: Job, alsoOnline: number[] = []): P
     .catch(err => log(job, `WARNUNG: Status-Abgleich fehlgeschlagen — ${err}`));
 }
 
+/** What a finished job leaves behind after its local hooks ran: the fresh KA sync it started, if any. */
+export interface CompletionResult {
+  sync?: Promise<void>;
+}
+
 /**
  * Post-completion hook for download commands. `download --ads=all`: full sync (snapshot restore, orphan detection, complete online ID
  * list replacement). Other modes (new, specific IDs): merge the newly downloaded IDs into the existing list so they don't appear orphaned.
+ * Resolves once every file and settings write is done; the KA sync it started keeps running and comes back as `sync` (never rejects).
  */
-export function onJobCompleted(jobId: string, command: string, workspace: string): Promise<void> | undefined {
+export async function runCompletionHooks(jobId: string, command: string, workspace: string): Promise<CompletionResult> {
   // The fresh KA sync this completion started, if any: the queue holds the next job until it settled.
   let sync: Promise<void> | undefined;
   try {
     const job = jobs.get(jobId);
-    if (!job) return;
+    if (!job) return {};
     const exitedCleanly = job.exit_code === 0 || job.exit_code === null;
 
     // reserve/activate change the KA state. Apply the states the bot confirmed right away
     // (badge + YAML flip as soon as the job ends), then refresh everything from the API.
     if (/^\s*(reserve|activate)\b/.test(command)) {
-      applyConfirmedReservations(workspace, confirmedReservationStates(runOutput(job)));
-      return syncKaStatus(workspace, job);
+      await applyConfirmedReservations(workspace, confirmedReservationStates(runOutput(job)));
+      return { sync: syncKaStatus(workspace, job) };
     }
 
     // verify/status work on the local files only and never log in, so nothing else refreshes the
     // KA state for them: sync it here (HTTP with the saved session), e.g. after a manual extension.
     // sync-status writes the online state into the ad files, so the own KA sync is refreshed the same way.
     if (/^\s*(verify|status|sync-status)\b/.test(command)) {
-      return syncKaStatus(workspace, job);
+      return { sync: syncKaStatus(workspace, job) };
     }
 
     // draft saves ads on Kleinanzeigen without publishing: nothing to refresh, only the note which ads lie there as drafts.
     if (/^\s*draft\b/.test(command)) {
-      recordDraftRun(workspace, job);
-      return;
+      await recordDraftRun(workspace, job);
+      return {};
     }
 
     // fields reads a category's form fields: store them per workspace for the ad form, or say why not.
     if (/^\s*fields\b/.test(command)) {
-      recordFieldsRun(workspace, job);
-      return;
+      await recordFieldsRun(workspace, job);
+      return {};
     }
 
     // After publish/delete/extend: refresh the online ID list from the YAML files (publish deletes+recreates ads → new IDs, also after a
@@ -625,26 +619,27 @@ export function onJobCompleted(jobId: string, command: string, workspace: string
       // A partly failed batch exits 1: the ads it did change (a success line, or a failure count in the summary) still need the refresh.
       // A run that hit the order form changed nothing, but its quota count is what the GUI got wrong: refresh it too.
       const out = runOutput(job);
-      if (!exitedCleanly && reportedBatchFailures(out) === 0 && perAdOutcomes(out).succeeded === 0 && !PAYMENT_FORM_LINE.test(out)) return;
+      if (!exitedCleanly && reportedBatchFailures(out) === 0 && perAdOutcomes(out).succeeded === 0 && !PAYMENT_FORM_LINE.test(out)) return {};
       if (command.includes('publish')) {
-        releaseDraftMarks(workspace, job);
-        recordRetainedOldAds(workspace, job, out);
+        await releaseDraftMarks(workspace, job);
+        await recordRetainedOldAds(workspace, job, out);
+        for (const { from, to } of renamedPairs(out)) await recordRepost(workspace, from, to);
       }
-      const added = refreshOnlineIds(workspace, job);
-      if (/^\s*delete\b/.test(command)) forgetDeletedAds(workspace, job, confirmedDeletedIds(out));
+      const added = await refreshOnlineIds(workspace, job);
+      if (/^\s*delete\b/.test(command)) await forgetDeletedAds(workspace, job, confirmedDeletedIds(out));
       // Only a publish creates ids KA may not list yet; delete/extend take KA's list as it is (a deleted ad must go).
       sync = syncKaStatus(workspace, job, command.includes('publish') ? added : []);
     }
 
-    if (!command.includes('download')) return sync;
-    if (!exitedCleanly) return sync;
+    if (!command.includes('download')) return { sync };
+    if (!exitedCleanly) return { sync };
 
     const isDownloadAll = command.includes('--ads=all');
     // Individual ad failures don't change the exit code: their IDs are missing from this run, so they must not be treated as gone from KA.
     const incomplete = isBatchIncomplete(runOutput(job));
     const downloadedDir = resolveDownloadDir(workspace);
     const archiveDir = resolveArchiveDir(workspace);
-    if (!fs.existsSync(downloadedDir)) return;
+    if (!fs.existsSync(downloadedDir)) return {};
 
     // For partial downloads (new, specific IDs): merge new IDs into existing list
     if (!isDownloadAll) {
@@ -662,21 +657,14 @@ export function onJobCompleted(jobId: string, command: string, workspace: string
           added++;
         }
       }
-      flagUnresolvedShipping(workspace, job);
+      await flagUnresolvedShipping(workspace, job);
 
       if (added > 0) {
-        const result: DownloadAllResult = {
-          timestamp: new Date().toISOString(),
-          ids: [...existingIds],
-        };
-        const targetPath = path.join(workspace, DOWNLOAD_ALL_JSON);
-        const tempPath = `${targetPath}.tmp`;
-        fs.writeFileSync(tempPath, JSON.stringify(result, null, 2), 'utf-8');
-        fs.renameSync(tempPath, targetPath);
+        await storeLastDownloadAll(workspace, [...existingIds]);
         log(job, `${added} neue ID(s) zur Online-Liste hinzugefügt (gesamt: ${existingIds.size})`);
       }
 
-      return;
+      return {};
     }
 
     // --- Full download --ads=all: snapshot restore + orphan detection ---
@@ -715,6 +703,8 @@ export function onJobCompleted(jobId: string, command: string, workspace: string
       if (typeof ad.id !== 'number') continue;
 
       onlineIds.add(ad.id);
+      // Normalize text-based attribute values (brand_s: jack_jones → "Jack & Jones") and complete the category path first: the snapshot holds the normalized category
+      const attrNormalized = normalizeDownloadedAd(ad);
       const title = ((ad.title as string) || '').trim().toLowerCase();
       const category = (ad.category as string) || '';
       const titleKey = title && category ? `${title}::${category}` : null;
@@ -724,9 +714,6 @@ export function onJobCompleted(jobId: string, command: string, workspace: string
       if (!snap && titleKey) {
         snap = snapByTitle.get(titleKey);
       }
-
-      // Normalize text-based attribute values (brand_s: jack_jones → "Jack & Jones")
-      const attrNormalized = normalizeDownloadedAd(ad);
 
       if (snap) {
         // Restore local-only fields from snapshot
@@ -762,7 +749,7 @@ export function onJobCompleted(jobId: string, command: string, workspace: string
         // Guard: same ID but different path = pre-existing duplicate (handled by stale cleanup below).
         if (snap.filePath !== filePath && fs.existsSync(snap.filePath) && (idChanged || snap.inAds)) {
           deletedAdsPaths.add(snap.filePath);
-          removeAdFile(snap.filePath, workspace);
+          await removeAdFile(snap.filePath, workspace);
           if (snap.inAds) {
             log(job, `LIVE: ads/-Entwurf gelöscht → ${path.basename(snap.filePath)}`);
           } else {
@@ -797,7 +784,7 @@ export function onJobCompleted(jobId: string, command: string, workspace: string
         const adFolder = path.dirname(entry.filePath);
         if (!adFolder.startsWith(archiveDir + path.sep)) {
           const origin: ArchiveOrigin = entry.inAds ? ARCHIVE_SUBDIR_ADS : ARCHIVE_SUBDIR_DOWNLOADS;
-          archiveAdFolder(adFolder, workspace, origin);
+          await archiveAdFolder(adFolder, workspace, origin);
         }
         log(job, `VERWAIST: ${adLabel(entry.title, entry.id)} — nicht mehr online, deaktiviert + archiviert`);
       }
@@ -832,16 +819,9 @@ export function onJobCompleted(jobId: string, command: string, workspace: string
       for (const id of readLastDownloadAll(workspace)?.ids ?? []) onlineIds.add(id);
     }
     for (const id of kaOnlineIds ?? []) onlineIds.add(id);
-    const result: DownloadAllResult = {
-      timestamp: new Date().toISOString(),
-      ids: [...onlineIds],
-    };
-    const targetPath = path.join(workspace, DOWNLOAD_ALL_JSON);
-    const tempPath = `${targetPath}.tmp`;
-    fs.writeFileSync(tempPath, JSON.stringify(result, null, 2), 'utf-8');
-    fs.renameSync(tempPath, targetPath);
+    await storeLastDownloadAll(workspace, [...onlineIds]);
 
-    archiveInactiveAdFolders(workspace);
+    await archiveInactiveAdFolders(workspace);
     cleanOrphanedImageDirs(downloadedDir, job);
 
     // Remove stale folders: folder name doesn't match YAML id while a correctly-named
@@ -863,17 +843,23 @@ export function onJobCompleted(jobId: string, command: string, workspace: string
       if (!canonical) continue;
       for (const fp of paths) {
         if (fp === canonical) continue;
-        removeAdFile(fp, workspace);
+        await removeAdFile(fp, workspace);
         staleCount++;
         log(job, `CLEANUP: Verwaister Ordner entfernt → ${path.basename(path.dirname(fp))} (Duplikat von id: ${staleId})`);
       }
     }
-    flagUnresolvedShipping(workspace, job);
+    await flagUnresolvedShipping(workspace, job);
     log(job, `--- Ad-Sync abgeschlossen: ${downloadedFiles.length} online, ${mergedCount} gemergt, ${newCount} neu${staleCount > 0 ? `, ${staleCount} Duplikate bereinigt` : ''} ---`);
   } catch (err) {
     console.warn('[hooks] Failed to process download-all result:', err);
     const job = jobs.get(jobId);
     if (job) log(job, `FEHLER: Ad-Sync fehlgeschlagen — ${err}`);
   }
-  return sync;
+  return { sync };
+}
+
+/** The hooks and then the KA sync they started, in one wait (for callers that need the finished state). */
+export async function onJobCompleted(jobId: string, command: string, workspace: string): Promise<void> {
+  const { sync } = await runCompletionHooks(jobId, command, workspace);
+  await sync;
 }

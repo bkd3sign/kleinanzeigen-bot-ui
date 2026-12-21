@@ -27,11 +27,11 @@ const on = (endpoint: string, percent: QuotaWarnPercent, extra: Partial<PushSubs
 
 async function setup(records: PushSubscriptionRecord[]) {
   const store = await import('../store');
-  for (const r of records) store.upsertSubscription(dir, r);
+  for (const r of records) await store.upsertSubscription(dir, r);
   return { store, warning: await import('../quota-warning'), deferred: await import('../deferred') };
 }
 
-beforeEach(() => {
+beforeEach(async () => {
   dir = makeTmpBotDir();
   sendNotification.mockReset();
   sendNotification.mockResolvedValue({ statusCode: 201 });
@@ -41,7 +41,7 @@ beforeEach(() => {
   vi.setSystemTime(new Date('2026-12-14T12:00:00Z'));
 });
 
-afterEach(() => {
+afterEach(async () => {
   vi.useRealTimers();
   fs.rmSync(dir, { recursive: true, force: true });
   delete process.env.BOT_DIR;
@@ -92,7 +92,7 @@ describe('quota warning', () => {
     used(96);
     await warning.checkQuotaWarning(dir);
     expect(sendNotification).toHaveBeenCalledTimes(1);
-    store.updateSubscription(dir, EP, { quota_warn: { enabled: true, percent: 95 } });
+    await store.updateSubscription(dir, EP, { quota_warn: { enabled: true, percent: 95 } });
     await warning.checkQuotaWarning(dir);
     expect(sendNotification).toHaveBeenCalledTimes(2);
   });
@@ -137,7 +137,7 @@ describe('quota warning', () => {
     used(85);
     await warning.checkQuotaWarning(dir);
     expect(deferred.readDeferred(dir)).toHaveLength(1);
-    store.updateSubscription(dir, EP, { quota_warn: { enabled: false, percent: 80 } });
+    await store.updateSubscription(dir, EP, { quota_warn: { enabled: false, percent: 80 } });
     await deferred.flushDeferredPushes(() => true, new Date('2026-12-14T23:59:30Z'));
     expect(sendNotification).not.toHaveBeenCalled();
     expect(deferred.readDeferred(dir)).toEqual([]);
@@ -214,7 +214,7 @@ describe('deferred pushes', () => {
   it('survives a restart between deferral and delivery', async () => {
     const { deferred } = await setup([rec(EP, { quiet: QUIET_ALWAYS })]);
     await (await import('../send')).sendPush(dir, resume);
-    expect(fs.existsSync(path.join(dir, '.push-deferred.json'))).toBe(true);
+    expect(fs.existsSync(path.join(dir, '.data', 'push-deferred.json'))).toBe(true);
     vi.resetModules();
     const after = await import('../deferred');
     await after.flushDeferredPushes(holdsNothing, AFTER);
@@ -225,7 +225,7 @@ describe('deferred pushes', () => {
   it('sends nothing to a device that was deleted meanwhile, and forgets its entry', async () => {
     const { store, deferred } = await setup([rec(EP, { quiet: QUIET_ALWAYS })]);
     await (await import('../send')).sendPush(dir, resume);
-    store.removeSubscription(dir, EP);
+    await store.removeSubscription(dir, EP);
     await deferred.flushDeferredPushes(holdsNothing, AFTER);
     expect(sendNotification).not.toHaveBeenCalled();
     expect(deferred.readDeferred(dir)).toEqual([]);

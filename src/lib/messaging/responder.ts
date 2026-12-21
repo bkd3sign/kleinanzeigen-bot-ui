@@ -1,5 +1,5 @@
-import fs from 'fs';
-import path from 'path';
+import { dataset } from '@/lib/store/dataset';
+import { emptyAiStats } from '@/lib/store/function-datasets';
 import { listConversations, getConversation, sendMessage } from './gateway';
 import { sleep } from '@/lib/browser/cdp';
 import { buildSystemPrompt, buildChatMessages, loadMessagingRules } from './prompts';
@@ -11,14 +11,14 @@ import { ApiError } from '@/lib/security/validation';
 import { notify } from '@/lib/push/send';
 import {
   classifyMessagingError, loadProtection, readProtectionState, sendLimitDecision,
-  saveProtection, updateProtectionState, type SendLimitDecision,
+  saveProtection, updateProtectionState, type ProtectionState, type SendLimitDecision,
 } from './protection';
 import { consecutiveAutoReplies } from './auto-sent';
 
-const STATS_FILE = '.ai-stats.json';
+// Counters and send log of the responder live in the dataset `ai-stats`.
 const MAX_AI_SENT_LOG = 500;
 
-interface AiSentEntry {
+export interface AiSentEntry {
   conversationId: string;
   text: string;
   sentAt: number;
@@ -28,7 +28,7 @@ interface AiSentEntry {
 
 const isResponderSent = (e: AiSentEntry): boolean => e.kind === undefined || e.kind === 'ai';
 
-interface StatsData {
+export interface StatsData {
   aiSentCount: number;
   aiSentMessages: AiSentEntry[];
   adGenerations: number;
@@ -39,18 +39,10 @@ interface StatsData {
   oooActivatedAt: number;
 }
 
+/** The responder statistics of a workspace as a fresh copy (callers may change it); zeros when nothing is stored. */
 export function readAiStats(workspace: string): StatsData {
-  try {
-    const data = JSON.parse(fs.readFileSync(path.join(workspace, STATS_FILE), 'utf-8'));
-    return {
-      aiSentCount: data.aiSentCount ?? data.sentCount ?? 0,
-      aiSentMessages: data.aiSentMessages ?? [],
-      adGenerations: data.adGenerations ?? 0,
-      adImageAnalyses: data.adImageAnalyses ?? data.imageAnalyses ?? 0,
-      oooSentCount: data.oooSentCount ?? 0,
-      oooActivatedAt: data.oooActivatedAt ?? 0,
-    };
-  } catch { return { aiSentCount: 0, aiSentMessages: [], adGenerations: 0, adImageAnalyses: 0, oooSentCount: 0, oooActivatedAt: 0 }; }
+  const stored = dataset<StatsData>('ai-stats', workspace).read();
+  return stored ? { ...stored, aiSentMessages: [...stored.aiSentMessages] } : emptyAiStats();
 }
 
 /**
@@ -67,29 +59,32 @@ export function repliedConversationsSince(entries: AiSentEntry[], since: number)
  * switches into out-of-office mode. Persisted so the period — and the per-conversation dedup
  * anchored to it — survives a server restart, while a brand-new period re-notifies returning buyers.
  */
-export function markOooActivated(workspace: string): void {
-  const stats = readAiStats(workspace);
-  stats.oooActivatedAt = Date.now();
-  persistStats(workspace, stats);
+export function markOooActivated(workspace: string): Promise<void> {
+  return updateStats(workspace, (stats) => { stats.oooActivatedAt = Date.now(); });
 }
 
 function readSentCount(workspace: string): number {
   return readAiStats(workspace).aiSentCount;
 }
 
-function persistStats(workspace: string, stats: StatsData): void {
+/** Change the statistics under the file lock and keep the last MAX_AI_SENT_LOG sends. Never rejects: the statistics are non-critical. */
+async function updateStats(workspace: string, change: (stats: StatsData) => void): Promise<void> {
   try {
-    const trimmed = { ...stats, aiSentMessages: stats.aiSentMessages.slice(-MAX_AI_SENT_LOG) };
-    fs.writeFileSync(path.join(workspace, STATS_FILE), JSON.stringify(trimmed), 'utf-8');
+    await dataset<StatsData>('ai-stats', workspace).update((cur) => {
+      const stats = cur ? { ...cur, aiSentMessages: [...cur.aiSentMessages] } : emptyAiStats();
+      change(stats);
+      return { ...stats, aiSentMessages: stats.aiSentMessages.slice(-MAX_AI_SENT_LOG) };
+    });
   } catch { /* non-critical */ }
 }
 
-function trackAiSentMessage(workspace: string, state: ResponderState, conversationId: string, text: string, kind: 'ai' | 'approved' = 'ai'): void {
+function trackAiSentMessage(workspace: string, state: ResponderState, conversationId: string, text: string, kind: 'ai' | 'approved' = 'ai'): Promise<void> {
   state.sentCount++;
-  const stats = readAiStats(workspace);
-  stats.aiSentCount = state.sentCount;
-  stats.aiSentMessages.push({ conversationId, text, sentAt: Date.now(), kind });
-  persistStats(workspace, stats);
+  const sentCount = state.sentCount;
+  return updateStats(workspace, (stats) => {
+    stats.aiSentCount = sentCount;
+    stats.aiSentMessages.push({ conversationId, text, sentAt: Date.now(), kind });
+  });
 }
 
 /**
@@ -97,12 +92,13 @@ function trackAiSentMessage(workspace: string, state: ResponderState, conversati
  * but logged into the shared automated-message list so the chat renders it with
  * the same "automated" bubble as KI replies.
  */
-function trackOooSentMessage(workspace: string, state: ResponderState, conversationId: string, text: string): void {
+function trackOooSentMessage(workspace: string, state: ResponderState, conversationId: string, text: string): Promise<void> {
   state.oooSentCount++;
-  const stats = readAiStats(workspace);
-  stats.oooSentCount = state.oooSentCount;
-  stats.aiSentMessages.push({ conversationId, text, sentAt: Date.now(), kind: 'ooo' });
-  persistStats(workspace, stats);
+  const oooSentCount = state.oooSentCount;
+  return updateStats(workspace, (stats) => {
+    stats.oooSentCount = oooSentCount;
+    stats.aiSentMessages.push({ conversationId, text, sentAt: Date.now(), kind: 'ooo' });
+  });
 }
 
 /**
@@ -117,11 +113,11 @@ export function getAiSentMessages(workspace: string, conversationId?: string): A
 /**
  * Track an AI ad generation call.
  */
-export function trackAdGeneration(workspace: string, imageCount: number): void {
-  const stats = readAiStats(workspace);
-  stats.adGenerations++;
-  stats.adImageAnalyses += imageCount;
-  persistStats(workspace, stats);
+export function trackAdGeneration(workspace: string, imageCount: number): Promise<void> {
+  return updateStats(workspace, (stats) => {
+    stats.adGenerations++;
+    stats.adImageAnalyses += imageCount;
+  });
 }
 
 // Auto mode: slow polling + send delay for anti-bot detection
@@ -347,7 +343,7 @@ async function pollAndRespond(workspace: string): Promise<void> {
         }
         try {
           await sendMessage(workspace, conv.id, oooMessage);
-          trackOooSentMessage(workspace, state, conv.id, oooMessage);
+          await trackOooSentMessage(workspace, state, conv.id, oooMessage);
         } catch (err) {
           // Send failed → un-mark so the next poll retries instead of silently dropping the buyer
           state.oooRepliedConversations.delete(conv.id);
@@ -450,7 +446,7 @@ async function pollAndRespond(workspace: string): Promise<void> {
         try {
           await sendMessage(workspace, conv.id, reply);
           state.handledMessages.add(lastMsg.messageId);
-          trackAiSentMessage(workspace, state, conv.id, reply);
+          await trackAiSentMessage(workspace, state, conv.id, reply);
         } catch (err) {
           console.warn(`[responder] Send failed: ${(err as Error).message}`);
           addPendingReply(workspace, state, {
@@ -550,7 +546,7 @@ export function startResponder(workspace: string, mode: 'auto' | 'review' | 'out
   // now keeps the period start stable across later restarts instead of drifting to "now" each boot.
   if (isOoo && !stats.oooActivatedAt) {
     stats.oooActivatedAt = Date.now();
-    persistStats(workspace, stats);
+    void updateStats(workspace, (current) => { current.oooActivatedAt = stats.oooActivatedAt; });
   }
 
   // Out-of-office runs in "periods": a period starts when the user switches OOO on (the config route stamps oooActivatedAt) and only messages
@@ -659,8 +655,8 @@ export function resumeResponderNow(workspace: string): void {
 }
 
 /** Lift (or restore) the per-conversation send limit; persisted so it survives restarts. */
-export function setConversationUnlimited(workspace: string, conversationId: string, unlimited: boolean): void {
-  updateProtectionState(workspace, (s) => {
+export function setConversationUnlimited(workspace: string, conversationId: string, unlimited: boolean): Promise<ProtectionState> {
+  return updateProtectionState(workspace, (s) => {
     const rest = s.unlimitedConversations.filter((c) => c !== conversationId);
     return { ...s, unlimitedConversations: unlimited ? [...rest, conversationId] : rest };
   });
@@ -695,7 +691,7 @@ export async function approvePendingReply(
   try {
     await sendMessage(workspace, conversationId, message);
     pending.status = 'sent';
-    trackAiSentMessage(workspace, state, conversationId, message, 'approved');
+    await trackAiSentMessage(workspace, state, conversationId, message, 'approved');
     state.pendingReplies.delete(conversationId);
   } catch (err) {
     pending.status = 'error';

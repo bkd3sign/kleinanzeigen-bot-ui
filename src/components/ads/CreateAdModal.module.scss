@@ -1,3 +1,5 @@
+@use '../../styles/mixins' as *;
+
 /* Duplicate picker: search + scrolling list of ChoiceItems (photo and price via the shared ChoiceThumb / ChoicePrice) */
 
 .dupPicker {
@@ -7,8 +9,5 @@
 }
 
 .dupEmpty {
-  padding: var(--space-6);
-  text-align: center;
-  font-size: var(--font-size-sm);
-  color: var(--text-muted);
+  @include text-empty;
 }

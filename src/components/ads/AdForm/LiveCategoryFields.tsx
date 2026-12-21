@@ -1,7 +1,7 @@
 'use client';
 
 import type { ReactNode } from 'react';
-import { Badge, Button, Input, LinkButton, Notice, Select } from '@/components/ui';
+import { Badge, Button, FieldHint, FieldLabel, Input, LinkButton, Notice, Select } from '@/components/ui';
 import { Spinner } from '@/components/ui/Spinner/Spinner';
 import { useCategoryFields } from '@/hooks/useCategoryFields';
 import { isEditableField } from '@/lib/bot/category-fields-client';
@@ -65,10 +65,10 @@ export function LiveCategoryFields({ category, values, onChange, renderEditor }:
   };
 
   const status = busy && (
-    <div className={styles.liveHint} role="status">
+    <FieldHint status>
       <Spinner size="sm" />
       {STATUS_TEXT[phase as keyof typeof STATUS_TEXT]}
-    </div>
+    </FieldHint>
   );
   const failure = phase === 'error' && (
     <Notice
@@ -111,9 +111,9 @@ export function LiveCategoryFields({ category, values, onChange, renderEditor }:
   return (
     <div className={styles.liveFields}>
       <div>
-        <label className="formLabel">Merkmale von Kleinanzeigen</label>
+        <FieldLabel>Merkmale von Kleinanzeigen</FieldLabel>
         {entry.fields.length === 0
-          ? <p className={styles.liveHint}>Kleinanzeigen nennt für diese Kategorie keine Merkmale.</p>
+          ? <FieldHint>Kleinanzeigen nennt für diese Kategorie keine Merkmale.</FieldHint>
           : (
             <div className={styles.attrGrid}>
               {entry.fields.map((field) => (
@@ -121,9 +121,9 @@ export function LiveCategoryFields({ category, values, onChange, renderEditor }:
               ))}
             </div>
           )}
-        <p className={styles.liveHint}>
+        <FieldHint>
           Geladen am {formatDayMonth(entry.fetched_at)} · <LinkButton onClick={load} disabled={busy}>Neu laden</LinkButton>
-        </p>
+        </FieldHint>
       </div>
       {status}
       {failure}

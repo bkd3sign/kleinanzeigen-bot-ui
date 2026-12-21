@@ -145,13 +145,6 @@
   --gray-overlay: rgba(100, 100, 100, 0.85);
   --purple-overlay: rgba(109, 40, 217, 0.85);
 
-  /* MfaBanner — Material amber (theme-independent on purpose, draws attention) */
-  --warning-bg: rgba(255, 193, 7, 0.08);
-  --warning-border: rgba(255, 193, 7, 0.25);
-  --warning-icon: #ffc107;
-  /* Border of a red (danger) banner or bar: the theme's red at 30 % */
-  --red-border: color-mix(in srgb, var(--red) 30%, transparent);
-
   /* Purple — theme-independent (reserved badge, AI gradient, status marker) */
   --purple: #8b5cf6;
   --purple-muted: rgba(139, 92, 246, 0.15);

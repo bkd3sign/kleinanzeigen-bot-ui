@@ -122,7 +122,7 @@ export function AiDraftCard({
                 </Button>
               ))}
               <Button variant="bare" className={styles.addPhoto} onClick={onAddPhotos}>
-                <UiIcon name="plus" size={18} />
+                <UiIcon name="plus" size="md" />
                 Foto
               </Button>
             </div>
@@ -194,7 +194,7 @@ export function AiDraftCard({
 
       <div className={styles.suggestions}>
         <span className={styles.suggestionsLabel}>
-          <UiIcon name="sparkle" size={12} />
+          <UiIcon name="sparkle" size="xs-minus" />
           Verbessern:
         </span>
         <ChipRow>

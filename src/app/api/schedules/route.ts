@@ -14,6 +14,8 @@ import { validateBotCommand } from '@/lib/security/validation';
 import { getUserLabelMap } from '@/lib/yaml/users';
 import type { Schedule } from '@/types/bot';
 import { readJsonBody } from '@/lib/api/request-body';
+import { isPublishCommand, scheduleBodySchema } from '@/lib/bot/schedule-max-ads';
+import { isSystemSchedule } from '@/lib/bot/schedule-system';
 
 /**
  * Attach a display-ready `created_by_label` (current email) to each schedule,
@@ -25,12 +27,8 @@ function withCreatorLabels(list: Schedule[]): Schedule[] {
   return list.map((s) => ({
     ...s,
     created_by_label: s.created_by ? (labels[s.created_by] ?? s.created_by) : undefined,
+    system: isSystemSchedule(s),
   }));
-}
-
-// System schedules (non-custom) can only be managed by admins
-function isSystemSchedule(id: string): boolean {
-  return !id.startsWith('custom-');
 }
 
 /**
@@ -51,7 +49,7 @@ export async function GET(request: NextRequest) {
     // ?view=active — active custom schedules for the "Anstehend" tab: own ones, admins see all
     if (view === 'active') {
       const active = schedules.filter(
-        (s) => s.enabled && !isSystemSchedule(s.id) && (user.role === 'admin' || s.created_by === user.id),
+        (s) => s.enabled && !isSystemSchedule(s) && (user.role === 'admin' || s.created_by === user.id),
       );
       return NextResponse.json({ schedules: withCreatorLabels(active) });
     }
@@ -60,7 +58,7 @@ export async function GET(request: NextRequest) {
     const mySchedules = schedules.filter((s) => s.created_by === user.id);
     const myForkedIds = new Set(mySchedules.map((s) => s.forked_from).filter(Boolean));
     const visible = [
-      ...schedules.filter((s) => isSystemSchedule(s.id) && !myForkedIds.has(s.id)),
+      ...schedules.filter((s) => isSystemSchedule(s) && !myForkedIds.has(s.id)),
       ...mySchedules,
     ];
     return NextResponse.json({ schedules: withCreatorLabels(visible) });
@@ -70,8 +68,9 @@ export async function GET(request: NextRequest) {
 }
 
 /**
- * PUT /api/schedules — update a schedule. Body: { id, enabled?, cron?, name?, command? }
- * Editing a system schedule creates a personal copy; custom schedules are editable by their creator or an admin.
+ * PUT /api/schedules — update a schedule. Body: { id, enabled?, cron?, name?, command?, max_ads? }
+ * `max_ads` (whole number >= 1, null/'' clears) is kept for publish commands only.
+ * Editing a system schedule creates a personal copy; every other schedule is edited in place by its creator or an admin.
  */
 export async function PUT(request: NextRequest) {
   try {
@@ -89,6 +88,16 @@ export async function PUT(request: NextRequest) {
       return NextResponse.json({ detail: 'Zeitplan-ID erforderlich' }, { status: 400 });
     }
 
+    const parsed = scheduleBodySchema.safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json({ detail: parsed.error.issues[0]?.message ?? 'Ungültige Eingabe' }, { status: 400 });
+    }
+    // pickScheduleUpdates keeps only a valid cap or null; the parsed value is the one to apply
+    if (parsed.data.max_ads === undefined) delete updates.max_ads;
+    else updates.max_ads = parsed.data.max_ads;
+    // A command that is not publish takes no cap (updateSchedule also clears a stored one when only the command changes)
+    if (updates.command !== undefined && !isPublishCommand(updates.command)) delete updates.max_ads;
+
     if (updates.cron && !validateCron(updates.cron)) {
       return NextResponse.json({ detail: 'Ungültiger Cron-Ausdruck' }, { status: 400 });
     }
@@ -103,32 +112,31 @@ export async function PUT(request: NextRequest) {
     }
 
     // System schedule → always copy into a personal schedule (admin and user alike)
-    if (isSystemSchedule(id)) {
-      const schedules = loadSchedules();
-      const original = schedules.find((s) => s.id === id);
+    const existing = loadSchedules().find((s) => s.id === id);
+    if (isSystemSchedule(existing ?? { id })) {
+      const original = existing;
       if (!original) {
         return NextResponse.json({ detail: 'Zeitplan nicht gefunden' }, { status: 404 });
       }
 
+      const forkedCommand = updates.command || original.command;
+      const forkedMax = isPublishCommand(forkedCommand) ? ('max_ads' in updates ? updates.max_ads : original.max_ads) : undefined;
       const forked = addSchedule({
         name: updates.name || original.name,
-        command: updates.command || original.command,
+        command: forkedCommand,
         cron: updates.cron || original.cron,
         enabled: updates.enabled ?? original.enabled,
         created_by: user.id,
         forked_from: original.id,
+        ...(forkedMax ? { max_ads: forkedMax } : {}),
       });
 
       return NextResponse.json(forked, { status: 201 });
     }
 
-    // Custom schedule → must be owner or admin
-    if (user.role !== 'admin') {
-      const schedules = loadSchedules();
-      const schedule = schedules.find((s) => s.id === id);
-      if (!schedule || schedule.created_by !== user.id) {
-        return NextResponse.json({ detail: 'Keine Berechtigung für diesen Zeitplan' }, { status: 403 });
-      }
+    // Own schedule → must be owner or admin
+    if (user.role !== 'admin' && existing?.created_by !== user.id) {
+      return NextResponse.json({ detail: 'Keine Berechtigung für diesen Zeitplan' }, { status: 403 });
     }
 
     const result = updateSchedule(id, updates);
@@ -145,7 +153,7 @@ export async function PUT(request: NextRequest) {
 /**
  * POST /api/schedules — Create a new schedule or trigger an existing one
  * Body: { action: 'trigger', id } — trigger immediately
- * Body: { name, command, cron, enabled } — create new schedule
+ * Body: { name, command, cron, enabled, max_ads? } — create new schedule
  */
 export async function POST(request: NextRequest) {
   try {
@@ -159,16 +167,13 @@ export async function POST(request: NextRequest) {
     // Trigger existing schedule
     if (body.action === 'trigger' && body.id) {
       // System schedules run in the caller's own workspace, so every user may start them;
-      // custom schedules only by their creator (or an admin).
-      if (user.role !== 'admin' && !isSystemSchedule(body.id)) {
-        const schedules = loadSchedules();
-        const schedule = schedules.find((s) => s.id === body.id);
-        if (!schedule || schedule.created_by !== user.id) {
-          return NextResponse.json({ detail: 'Keine Berechtigung' }, { status: 403 });
-        }
+      // every other schedule only by its creator (or an admin).
+      const target = loadSchedules().find((s) => s.id === body.id);
+      if (user.role !== 'admin' && !isSystemSchedule(target ?? { id: body.id }) && target?.created_by !== user.id) {
+        return NextResponse.json({ detail: 'Keine Berechtigung' }, { status: 403 });
       }
 
-      const jobId = triggerSchedule(body.id, user.id);
+      const jobId = await triggerSchedule(body.id, user.id);
       if (!jobId) {
         return NextResponse.json({ detail: 'Zeitplan nicht gefunden oder sein Workspace existiert nicht mehr' }, { status: 404 });
       }
@@ -193,12 +198,18 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ detail: 'Ungültiger Bot-Befehl' }, { status: 400 });
     }
 
+    const parsed = scheduleBodySchema.safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json({ detail: parsed.error.issues[0]?.message ?? 'Ungültige Eingabe' }, { status: 400 });
+    }
+    const maxAds = parsed.data.max_ads;
     const schedule = addSchedule({
       name: body.name,
       command: body.command,
       cron: body.cron,
       enabled: body.enabled ?? false,
       created_by: user.id,
+      ...(maxAds && isPublishCommand(body.command) ? { max_ads: maxAds } : {}),
     });
 
     return NextResponse.json(schedule, { status: 201 });
@@ -208,7 +219,7 @@ export async function POST(request: NextRequest) {
 }
 
 /**
- * DELETE /api/schedules — Remove a custom schedule
+ * DELETE /api/schedules — Remove a schedule that is not a system schedule
  * Body: { id }
  */
 export async function DELETE(request: NextRequest) {

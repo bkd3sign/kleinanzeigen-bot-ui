@@ -41,6 +41,11 @@ sync_bot() {
   echo "$IMAGE_BOT_SHA" > "$SYNC_MARKER" 2>/dev/null || true
   rm -f "$REJECTED_MARKER"
 }
+# The app records the channel it installed last in the settings file (older versions: .temp/bot-channel.json).
+bot_channel_recorded() {
+  grep -Eq '"bot\.channel"[[:space:]]*:[[:space:]]*"' "${WORKSPACE}/.data/settings.json" 2>/dev/null \
+    || [ -f "${WORKSPACE}/.temp/bot-channel.json" ]
+}
 if [ ! -f "$VOLUME_BOT" ]; then
   sync_bot
 elif [ "${BOT_AUTO_SYNC:-true}" != "false" ]; then
@@ -49,7 +54,7 @@ elif [ "${BOT_AUTO_SYNC:-true}" != "false" ]; then
   if [ "$VOLUME_BOT_SHA" = "$IMAGE_BOT_SHA" ]; then
     echo "$IMAGE_BOT_SHA" > "$SYNC_MARKER" 2>/dev/null || true
   elif [ "$VOLUME_BOT_SHA" = "$SYNCED_BOT_SHA" ] \
-       || { [ -z "$SYNCED_BOT_SHA" ] && [ ! -f "${WORKSPACE}/.temp/bot-channel.json" ]; }; then
+       || { [ -z "$SYNCED_BOT_SHA" ] && ! bot_channel_recorded; }; then
     echo "Updating the bot in ${VOLUME_BOT} to the version shipped with this image."
     sync_bot
   else

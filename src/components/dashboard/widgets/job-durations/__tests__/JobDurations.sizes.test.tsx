@@ -2,11 +2,18 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { job } from '@/lib/dashboard/__tests__/fixtures';
+import { jobRunOf } from '@/lib/store/history';
+import { jobsView } from '@/lib/store/views/jobs';
 import type { Job } from '@/types/bot';
 import type { WidgetSize } from '@/lib/dashboard/widget-types';
 
-const mocks = vi.hoisted(() => ({ jobs: [] as unknown[] }));
-vi.mock('@/hooks/useJobs', () => ({ JOBS_MAX: 100, useJobs: () => ({ data: { jobs: mocks.jobs } }) }));
+const mocks = vi.hoisted(() => ({ view: undefined as unknown }));
+vi.mock('@/hooks/useData', () => ({ useData: () => ({ data: mocks.view }) }));
+
+/** The jobs view for the finished runs of these jobs, as it stood on 16 Dec 2026. */
+const setJobs = (jobs: Job[]) => {
+  mocks.view = jobsView(jobs.map((j) => { const { at, run } = jobRunOf(j); return { at, value: run }; }), 30, new Date('2026-12-16T10:00:00Z'));
+};
 
 import { JobDurations } from '../JobDurations';
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -25,7 +32,7 @@ beforeEach(() => {
   const jobs: Job[] = commands.flatMap((command, i) =>
     Array.from({ length: commands.length - i }, (_, n) => job({ job_id: `${command}${n}`, command })));
   jobs.push(job({ job_id: 'slow', command: 'publish', status: 'failed', started_at: '2026-12-05T10:00:00.000Z', finished_at: '2026-12-05T10:00:10.000Z' }));
-  mocks.jobs = jobs;
+  setJobs(jobs);
 });
 afterEach(async () => {
   await act(async () => { root.unmount(); });
@@ -76,7 +83,7 @@ describe('JobDurations bars (default look)', () => {
   });
 
   it('bars l folds a long list behind a fold control', async () => {
-    mocks.jobs = [...commands, 'login', 'diagnose', 'version'].map((command, i) => job({ job_id: `x${i}`, command }));
+    setJobs([...commands, 'login', 'diagnose', 'version'].map((command, i) => job({ job_id: `x${i}`, command })));
     await render('l');
     expect(bars().length).toBeLessThan(10);
     expect(host.querySelector('button')?.getAttribute('aria-expanded')).toBe('false');
@@ -127,7 +134,7 @@ describe('JobDurations table look', () => {
 
 describe('JobDurations empty state', () => {
   it('shows the hint without finished jobs in every size and look', async () => {
-    mocks.jobs = [];
+    setJobs([]);
     for (const look of ['bars', 'table'] as const) {
       for (const size of ['s', 'm', 'l'] as const) {
         await render(size, look);

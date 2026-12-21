@@ -15,6 +15,6 @@ export const looks: readonly WidgetMeta[] = [
       m: 'Der Wert mit Text, darunter die vier Zahlen.',
       l: 'Wert, Text, Listenpreis und Ø Preis je Anzeige links, die vier Zahlen groß rechts in einer Reihe.',
     },
-    needs: ['ads', 'stats', 'messages'],
+    data: ['ads', 'ad-stats/current', 'messages-counts/current'],
   }),
 ];

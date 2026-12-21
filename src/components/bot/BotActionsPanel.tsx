@@ -6,7 +6,7 @@ import { confirmAllAdsBotCommand, confirmExtendFees, confirmOutdatedRun } from '
 import { BOT_COMMAND_GROUPS, VERBOSE_OPTION, type BotCommand, type BotCommandGroup, type BotCommandOption } from '@/lib/bot/commands';
 import { useUnsupportedCommandGuard } from '@/lib/bot/outdated-guard';
 import { usePublishWithQuota, reportPublishOutcome } from '@/hooks/usePublishWithQuota';
-import { Button, Badge, Chip, ChipRow, Input, Select, UiIcon, useToast, type UiIconName } from '@/components/ui';
+import { Button, Badge, Checkbox, Chip, ChipRow, Input, Select, UiIcon, useToast, type UiIconName } from '@/components/ui';
 import styles from './BotActionsPanel.module.scss';
 
 // The panel offers verbose as an explicit checkbox (the modal always sends it).
@@ -184,16 +184,14 @@ function CommandDetail({
           {panelOptions(command).map((opt) => {
             if (opt.type === 'checkbox') {
               return (
-                <label key={opt.name} className={styles.checkRow}>
-                  <input
-                    type="checkbox"
-                    checked={!!options[opt.name]}
-                    onChange={(e) =>
-                      setOptions((prev) => ({ ...prev, [opt.name]: e.target.checked }))
-                    }
-                  />
-                  <span>{opt.label}</span>
-                </label>
+                <Checkbox
+                  key={opt.name}
+                  label={opt.label}
+                  checked={!!options[opt.name]}
+                  onChange={(e) =>
+                    setOptions((prev) => ({ ...prev, [opt.name]: e.target.checked }))
+                  }
+                />
               );
             }
             if (opt.type === 'select_or_custom') {

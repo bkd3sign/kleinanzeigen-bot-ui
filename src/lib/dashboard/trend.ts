@@ -1,6 +1,12 @@
+import { addDays } from '@/lib/format-date';
 import type { DailyTotal } from '@/types/stats';
 
 export type DailyKey = 'views' | 'watchlist' | 'replies';
+
+/** True when at least two days have a stored value: a single day is no trend, whatever the figures of that day are. */
+export function hasTrend(series: { recorded: readonly boolean[] }): boolean {
+  return series.recorded.filter(Boolean).length >= 2;
+}
 
 const DAY_MS = 86_400_000;
 
@@ -52,17 +58,37 @@ export interface WeekdayActivity {
   average: number | null;
 }
 
-/** Views per weekday (Monday first) as the average over the recorded days of that weekday; `basisDays` = days the figures rest on. */
+const dayNumber = (day: string): number => {
+  const [y, m, d] = day.split('-').map(Number);
+  return Date.UTC(y, m - 1, d) / DAY_MS;
+};
+
+/**
+ * The first missed day whose growth `row` carries, null when the previous recorded day is the day before or the
+ * row has no growth. The one rule for "merged" days, shared by the daily series and the weekday analysis.
+ */
+export function mergedFrom(prev: DailyTotal | undefined, row: DailyTotal): string | null {
+  if (!prev || dayNumber(row.date) - dayNumber(prev.date) <= 1 || (row.views <= 0 && row.replies <= 0)) return null;
+  return addDays(prev.date, 1);
+}
+
+/**
+ * Views per weekday (Monday first) as the average over the recorded days of that weekday; `basisDays` = days the figures rest on.
+ * Days that carry the growth of missed days are skipped for views and replies (their gain belongs to several days).
+ */
 export function weekdayActivity(daily: readonly DailyTotal[], key: DailyKey = 'views'): { days: WeekdayActivity[]; basisDays: number } {
   const sums = new Array<number>(7).fill(0);
   const counts = new Array<number>(7).fill(0);
-  for (const day of daily) {
+  let basisDays = 0;
+  daily.forEach((day, i) => {
+    if (key !== 'watchlist' && mergedFrom(daily[i - 1], day) !== null) return;
     const weekday = (localDay(day.date).getDay() + 6) % 7;
     sums[weekday] += day[key];
     counts[weekday] += 1;
-  }
+    basisDays += 1;
+  });
   return {
     days: sums.map((sum, weekday) => ({ weekday, average: counts[weekday] > 0 ? sum / counts[weekday] : null })),
-    basisDays: daily.length,
+    basisDays,
   };
 }

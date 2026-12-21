@@ -20,42 +20,21 @@
    not the single-line fields' fixed 20px line */
 .formTextarea {
   width: 100%;
-  padding: var(--space-3-5) var(--space-4);
-  background-color: var(--bg-field);
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-xl);
-  color: var(--text-primary);
-  font-size: var(--control-font-size);
-  font-family: inherit;
-  line-height: var(--leading-relaxed);
+  padding: var(--space-3) var(--space-4);
+  line-height: var(--leading-loose);
   resize: vertical;
-  min-height: 60px;
-  box-shadow: none;
-  transition: all var(--transition-fast);
-
-  @media (hover: hover) {
-    &:hover {
-      border-color: var(--border-color-hover);
-    }
-  }
-
-  @include field-focus;
-
-  &::placeholder {
-    color: var(--text-muted);
-  }
+  min-height: var(--size-60);
+  @include field-control;
 }
 
 .formTextareaError {
-  border-color: var(--red);
-  box-shadow: var(--ring-error);
+  @include field-invalid;
 }
 
 .formError {
-  font-size: var(--font-size-xs);
-  color: var(--text-danger);
+  @include field-error;
 }
 
 .formHint {
-  @include text-desc;
+  @include text-hint;
 }

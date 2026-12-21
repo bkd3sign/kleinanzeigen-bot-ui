@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Button, EmptyState, UiIcon } from '@/components/ui';
+import { Button, EmptyState, Notice, UiIcon } from '@/components/ui';
 import { describeBlocked, type BlockedInfo } from '@/lib/messaging/blocked';
 import styles from './Messages.module.scss';
 
@@ -26,33 +26,31 @@ export function MessagesBlockedNotice({ blocked, detail, onRetry, retrying, onCl
     setClosing(true);
     try { await onCloseLoginWindow(); } finally { setClosing(false); }
   };
-  const actions = (
-    <div className={`${styles.blockedActions} ${variant === 'inline' ? styles.blockedActionsStart : ''}`}>
-      <Button size="sm" variant="primary" className={styles.blockedButton} loading={retrying} onClick={onRetry}>Jetzt erneut versuchen</Button>
+  const buttons = (
+    <>
+      <Button size="sm" variant="primary" loading={retrying} onClick={onRetry}>Jetzt erneut versuchen</Button>
       {blocked.reason === 'profile-busy' && blocked.owner === 'login-window' && (
-        <Button size="sm" variant="outline" className={styles.blockedButton} loading={closing} onClick={closeLoginWindow}>Login-Fenster schließen</Button>
+        <Button size="sm" variant="secondary" loading={closing} onClick={closeLoginWindow}>Login-Fenster schließen</Button>
       )}
-    </div>
+    </>
   );
 
   if (variant === 'page') {
     return (
       <div className={styles.blockedPage}>
         <EmptyState
-          icon={<UiIcon name="clockHand" size={48} strokeWidth={1.5} />}
+          icon={<UiIcon name="clockHand" size="4xl" strokeWidth={1.5} />}
           title="Nachrichten gerade nicht abrufbar"
           message={message}
-          action={actions}
+          action={<div className={styles.blockedActions}>{buttons}</div>}
         />
       </div>
     );
   }
 
   return (
-    <div className={styles.blockedNotice} role="status">
-      <strong className={styles.blockedTitle}>Nachrichten gerade nicht abrufbar</strong>
-      <span>{message}</span>
-      {actions}
-    </div>
+    <Notice tone="info" compact className={styles.blockedNotice} title="Nachrichten gerade nicht abrufbar" actions={buttons}>
+      {message}
+    </Notice>
   );
 }

@@ -1,18 +1,20 @@
+@use '../../../styles/mixins' as *;
+
 /* Ad card: price and struck-through original side by side on one baseline */
 .inline {
   display: inline-flex;
   align-items: baseline;
-  gap: var(--space-1-5);
+  gap: var(--space-2);
 }
 
 .inlineWas {
   color: var(--text-muted);
-  font-size: var(--font-size-sm-minus);
+  font-size: var(--font-size-sm);
   font-weight: var(--font-medium);
   text-decoration: line-through;
 
   @media (max-width: 767px) {
-    font-size: var(--font-size-3xs);
+    font-size: var(--font-size-2xs);
   }
 }
 
@@ -26,8 +28,7 @@
 
 .stackedWas {
   text-decoration: line-through;
-  color: var(--text-muted);
-  font-size: var(--font-size-xs);
+  @include text-caption(muted);
 }
 
 /* Choice rows (trailing): right-aligned column, original under the price */
@@ -38,17 +39,14 @@
   align-items: flex-end;
   gap: var(--space-px);
   min-width: var(--space-16);
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-semibold);
+  @include text-title-sm;
   line-height: var(--leading-tight);
-  color: var(--text-primary);
   white-space: nowrap;
 }
 
 .columnWas {
-  font-size: var(--font-size-xs);
+  @include text-caption(muted);
   font-weight: var(--font-normal);
-  color: var(--text-muted);
   text-decoration: line-through;
 }
 

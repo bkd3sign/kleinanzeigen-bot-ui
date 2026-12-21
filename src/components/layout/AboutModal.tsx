@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '@/lib/api/client';
 import { formatDay } from '@/lib/format-date';
-import { Modal, ModalStack, Button, Select, TextLink, UiIcon, useToast } from '@/components/ui';
+import { Modal, ModalStack, Button, Select, Notice, type NoticeItem, TextLink, UiIcon, FieldHint, useToast } from '@/components/ui';
 import { JobOutputModal } from '@/components/bot/JobOutputModal';
 import type { Job } from '@/types/bot';
 import type { CompatibilityResult } from '@/lib/bot/compatibility';
@@ -12,6 +12,9 @@ import type { BotChannel, ChannelUpdateState } from '@/lib/bot/bot-channel';
 import type { GuiUpdateResult } from '@/lib/update-check/pill-state';
 import { DEVICE_APP_SECTION_ID } from '@/lib/pwa/device-features';
 import { useDeviceInstall } from '@/lib/pwa/install-prompt';
+import { formatBytes } from '@/lib/pwa/storage';
+import { lowDiskHint, storeHints } from '@/lib/store/health-hints';
+import type { StoreHealth } from '@/types/storage';
 import styles from './AboutModal.module.scss';
 
 const CHANNEL_LABEL: Record<BotChannel, string> = { latest: 'Stabil', preview: 'Vorschau' };
@@ -59,6 +62,10 @@ export function AboutModal({ open, onClose }: Props) {
   const [checkingCompat, setCheckingCompat] = useState(false);
   const [updatingBot, setUpdatingBot] = useState(false);
   const [updateDone, setUpdateDone] = useState<string | null>(null);
+  // Free bytes while the disk is nearly full (admins only); null otherwise.
+  const [lowDisk, setLowDisk] = useState<number | null>(null);
+  // Warning rows of the data store (failed migration, unreadable file, failed write, unreliable locks).
+  const [storeWarnings, setStoreWarnings] = useState<string[]>([]);
 
   useEffect(() => {
     if (!open) return;
@@ -77,6 +84,12 @@ export function AboutModal({ open, onClose }: Props) {
         setInstalledChannel((prev) => prev ?? r.installedChannel ?? null);
       })
       .catch(() => setBotVersion('Nicht verfügbar'));
+    api.get<{ low: boolean; freeBytes: number | null }>('/api/system/disk-warning')
+      .then((r) => setLowDisk(r.low && r.freeBytes !== null ? r.freeBytes : null))
+      .catch(() => setLowDisk(null));
+    api.get<StoreHealth>('/api/system/store-health')
+      .then((r) => setStoreWarnings(storeHints(r)))
+      .catch(() => setStoreWarnings([]));
   }, [open]);
 
   const checkBotUpdate = useCallback(async () => {
@@ -197,17 +210,36 @@ export function AboutModal({ open, onClose }: Props) {
   const device = useDeviceInstall();
   const appMode = device.installed ? 'Installiert' : !device.secure ? 'HTTPS fehlt' : 'Browser';
 
-  const compatTitleClass = compatResult?.overallStatus === 'ok'
-    ? styles.compatTitleOk
-    : compatResult?.overallStatus === 'warning'
-    ? styles.compatTitleWarning
-    : styles.compatTitleError;
-
-  const compatBlockClass = compatResult?.overallStatus === 'ok'
-    ? styles.compatOk
-    : compatResult?.overallStatus === 'warning'
-    ? styles.compatWarning
-    : styles.compatError;
+  const compatTone = compatResult?.overallStatus === 'ok' ? 'success' : compatResult?.overallStatus === 'warning' ? 'warning' : 'danger';
+  const compatNoUpdate = compatResult?.overallStatus === 'error' &&
+    (compatResult.commands.length > 0 || compatResult.flags.length > 0 || (compatResult.schemas?.length ?? 0) > 0);
+  // One entry per command, flag or schema field that is not ok, in the tone of its own status
+  const pointTone = (status: string) => (status === 'warning' ? 'warning' : 'danger') as 'warning' | 'danger';
+  const compatItems: NoticeItem[] = compatResult === null ? [] : [
+    ...compatResult.commands.filter((c) => c.status !== 'ok').map((c) => ({
+      tone: pointTone(c.status),
+      text: <span key={c.command}><strong>{c.command}</strong> — {c.message}</span>,
+    })),
+    ...compatResult.flags.filter((f) => f.status !== 'ok').map((f) => ({
+      tone: pointTone(f.status),
+      text: <span key={`${f.command}-${f.flag}`}><strong>{f.command} {f.flag}</strong> — {f.message}</span>,
+    })),
+    ...(compatResult.schemas ?? []).filter((s) => s.status !== 'ok').map((s) => ({
+      tone: pointTone(s.status),
+      text: (
+        <span key={`${s.schema}-${s.field}`}>
+          <strong>{s.schema}.schema: {s.field}</strong> — {s.message}
+          {s.detail && (
+            <span className={styles.compatItemDetail}>
+              {s.detail.type && <span>Typ: <code>{s.detail.type}</code></span>}
+              {s.detail.enum && <span> | Werte: <code>{s.detail.enum.join(', ')}</code></span>}
+              {s.detail.default !== undefined && <span> | Default: <code>{JSON.stringify(s.detail.default)}</code></span>}
+            </span>
+          )}
+        </span>
+      ),
+    })),
+  ];
 
   return (
     <>
@@ -223,16 +255,25 @@ export function AboutModal({ open, onClose }: Props) {
         <ModalStack>
 
           {/* Version block */}
-          <div className={styles.versionBlock}>
-            <div className={styles.versionTop}>
-              <div className={styles.versionText}>
-                <span>Bot: {botVersion ?? 'Wird geladen…'}{installedChannel && ` · ${CHANNEL_LABEL[installedChannel]}`}</span>
-                <span>GUI: v{process.env.NEXT_PUBLIC_APP_VERSION}</span>
-                {legacyInactiveIds && (
-                  <span>Kompatibilitätsmodus: Bot älter als d211ca4 – inaktive Anzeigen werden für Aktionen per ID kurz aktiviert. Bot aktualisieren beendet ihn.</span>
-                )}
+          <Notice
+            tone="info"
+            silent
+            bordered
+            compact
+            extra={showChoice && (
+              <div className={styles.channelChoice}>
+                <Select
+                  label="Bot-Version"
+                  value={channel}
+                  onChange={(e) => handleChannelChange(e.target.value as BotChannel)}
+                  options={CHANNEL_OPTIONS}
+                  disabled={updatingBot}
+                />
+                <FieldHint className={styles.channelHint}>ⓘ Vorschau enthält Fixes früher, kann aber instabil sein. Zurück auf Stabil geht jederzeit.</FieldHint>
               </div>
-              <div>
+            )}
+            actions={
+              <>
                 {isBotUpdate && !updateDone && compatResult === null ? (
                   <Button
                     variant="outline"
@@ -264,124 +305,82 @@ export function AboutModal({ open, onClose }: Props) {
                     Prüfen
                   </Button>
                 )}
-              </div>
+              </>
+            }
+          >
+            <div className={styles.versionText}>
+              <span>Bot: <strong>{botVersion ?? 'Wird geladen…'}</strong>{installedChannel && ` · ${CHANNEL_LABEL[installedChannel]}`}</span>
+              <span>GUI: <strong>v{process.env.NEXT_PUBLIC_APP_VERSION}</strong></span>
+              {legacyInactiveIds && (
+                <span>Kompatibilitätsmodus: Bot älter als d211ca4 – inaktive Anzeigen werden für Aktionen per ID kurz aktiviert. Bot aktualisieren beendet ihn.</span>
+              )}
             </div>
-            {showChoice && (
-              <div>
-                <Select
-                  label="Bot-Version"
-                  value={channel}
-                  onChange={(e) => handleChannelChange(e.target.value as BotChannel)}
-                  options={CHANNEL_OPTIONS}
-                  disabled={updatingBot}
-                />
-                <span className={styles.channelHint}>ⓘ Vorschau enthält Fixes früher, kann aber instabil sein. Zurück auf Stabil geht jederzeit.</span>
-              </div>
-            )}
-          </div>
+          </Notice>
 
           {/* App mode of this device; the link opens the feature list on the „Profil“ page */}
-          <div className={`${styles.resultRow} ${styles.resultNeutral}`}>
-            <span>App-Modus: <strong>{appMode}</strong></span>
-            <TextLink href={`/account#${DEVICE_APP_SECTION_ID}`} onClick={onClose}>Funktionen auf diesem Gerät</TextLink>
-          </div>
+          <Notice tone="info" silent bordered compact actions={<TextLink href={`/account#${DEVICE_APP_SECTION_ID}`} onClick={onClose}>Funktionen auf diesem Gerät</TextLink>}>
+            App-Modus: <strong>{appMode}</strong>
+          </Notice>
+
+          {lowDisk !== null && (
+            <Notice tone="warning" compact>{lowDiskHint(formatBytes(lowDisk))}</Notice>
+          )}
+
+          {storeWarnings.map((text) => (
+            <Notice key={text} tone="warning" compact>{text}</Notice>
+          ))}
 
           {/* Bot channel result */}
           {channelStatus === 'error' && (
-            <div className={`${styles.resultRow} ${styles.resultNeutral}`}>
+            <Notice tone="info" silent bordered compact>
               Bot-Prüfung fehlgeschlagen – {channelError ?? 'GitHub nicht erreichbar.'}
-            </div>
+            </Notice>
           )}
           {status && !showChoice && !updateDone && (
-            <div className={`${styles.resultRow} ${styles.resultNeutral}`}>
+            <Notice tone="info" silent bordered compact>
               ✓ Bot aktuell – weder Stabil noch Vorschau haben einen anderen Build.
-            </div>
+            </Notice>
           )}
           {showChoice && selected?.state === 'current' && !updateDone && (
-            <div className={`${styles.resultRow} ${styles.resultNeutral}`}>
+            <Notice tone="info" silent bordered compact>
               ✓ Der installierte Bot entspricht dem {CHANNEL_LABEL[channel]}-Build {buildLabel}.
-            </div>
+            </Notice>
           )}
           {showChoice && selected?.state === 'update' && !updateDone && (
-            <div className={`${styles.resultRow} ${styles.resultUpdate}`}>
-              Neuer {CHANNEL_LABEL[channel]}-Build verfügbar: {buildLabel}
-            </div>
+            <Notice tone="info" compact>Neuer {CHANNEL_LABEL[channel]}-Build verfügbar: {buildLabel}</Notice>
           )}
           {showChoice && selected?.state === 'switch' && !updateDone && status?.installedChannel && (
-            <div className={`${styles.resultRow} ${styles.resultWarning}`}>
+            <Notice tone="warning" compact>
               Wechsel von {CHANNEL_LABEL[status.installedChannel]} auf {CHANNEL_LABEL[channel]}: Build {buildLabel}. Das kann ein älterer Stand sein als der installierte.
-            </div>
+            </Notice>
           )}
           {showChoice && selected?.state === 'install' && !updateDone && (
-            <div className={`${styles.resultRow} ${styles.resultUpdate}`}>
+            <Notice tone="info" compact>
               {botVersion === 'Nicht verfügbar'
                 ? 'Es ist kein Bot installiert.'
                 : 'Der installierte Build gehört zu keinem aktuellen Kanal (älterer Stand).'}{' '}{CHANNEL_LABEL[channel]}-Build {buildLabel} ist verfügbar.
-            </div>
+            </Notice>
           )}
           {updateDone && (
-            <div className={`${styles.resultRow} ${styles.resultSuccess}`}>
-              Bot erfolgreich aktualisiert auf {updateDone}
-            </div>
+            <Notice tone="success" compact>Bot erfolgreich aktualisiert auf {updateDone}</Notice>
           )}
 
           {/* Compat result */}
           {compatResult && !updateDone && (
-            <div className={`${styles.compatBlock} ${compatBlockClass}`}>
-              <div className={`${styles.compatTitle} ${compatTitleClass} ${compatHasIssues ? styles.compatTitleWithItems : ''}`}>
-                {compatResult.summary}
-              </div>
-              {compatHasIssues && (
-                <div>
-                  {compatResult.commands.filter((c) => c.status !== 'ok').map((c) => (
-                    <div key={c.command} className={styles.compatItem}>
-                      {c.status === 'warning' ? '⚠️' : '❌'} <strong>{c.command}</strong> — {c.message}
-                    </div>
-                  ))}
-                  {compatResult.flags.filter((f) => f.status !== 'ok').map((f) => (
-                    <div key={`${f.command}-${f.flag}`} className={styles.compatItem}>
-                      {f.status === 'warning' ? '⚠️' : '❌'} <strong>{f.command} {f.flag}</strong> — {f.message}
-                    </div>
-                  ))}
-                  {compatResult.schemas?.filter((s) => s.status !== 'ok').map((s) => (
-                    <div key={`${s.schema}-${s.field}`}>
-                      <div className={styles.compatItem}>
-                        {s.status === 'warning' ? '⚠️' : '❌'} <strong>{s.schema}.schema: {s.field}</strong> — {s.message}
-                      </div>
-                      {s.detail && (
-                        <div className={styles.compatItemDetail}>
-                          {s.detail.type && <span>Typ: <code>{s.detail.type}</code></span>}
-                          {s.detail.enum && <span> | Werte: <code>{s.detail.enum.join(', ')}</code></span>}
-                          {s.detail.default !== undefined && <span> | Default: <code>{JSON.stringify(s.detail.default)}</code></span>}
-                        </div>
-                      )}
-                    </div>
-                  ))}
-                  {compatResult.overallStatus === 'error' &&
-                    (compatResult.commands.length > 0 || compatResult.flags.length > 0 || (compatResult.schemas?.length ?? 0) > 0) && (
-                    <div className={styles.compatNoUpdate}>
-                      Update nicht empfohlen — GUI muss zuerst angepasst werden.
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
+            <Notice tone={compatTone} compact title={compatResult.summary} items={compatHasIssues ? compatItems : undefined}>
+              {compatNoUpdate && compatHasIssues && 'Update nicht empfohlen — GUI muss zuerst angepasst werden.'}
+            </Notice>
           )}
 
           {/* GUI update result */}
           {guiUpdateResult !== null && (
             guiUpdateResult.upToDate ? (
-              <div className={`${styles.resultRow} ${styles.resultNeutral}`}>
-                GUI bereits aktuell
-              </div>
+              <Notice tone="info" silent bordered compact>GUI bereits aktuell</Notice>
             ) : (
-              <div className={`${styles.resultRow} ${styles.resultUpdate}`}>
-                <span>
-                  GUI-Update:{' '}
-                  <TextLink href={guiUpdateResult.releaseUrl} external>v{guiUpdateResult.latestVersion}</TextLink>
-                </span>
-                <TextLink href={guiUpdateResult.releaseUrl} external>Details</TextLink>
-              </div>
+              <Notice tone="info" compact actions={<TextLink href={guiUpdateResult.releaseUrl} external>Details</TextLink>}>
+                GUI-Update:{' '}
+                <TextLink href={guiUpdateResult.releaseUrl} external>v{guiUpdateResult.latestVersion}</TextLink>
+              </Notice>
             )
           )}
 

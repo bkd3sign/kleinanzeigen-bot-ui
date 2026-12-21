@@ -18,7 +18,7 @@ export const Checkbox = forwardRef<HTMLInputElement, CheckboxProps>(function Che
     <label className={classes}>
       <input ref={ref} type="checkbox" className={styles.input} {...rest} />
       <span className={styles.box} aria-hidden="true">
-        <UiIcon name="tick" size={10} strokeWidth={3.5} />
+        <UiIcon name="tick" size="2xs" strokeWidth={3.5} />
       </span>
       <span>{label}</span>
     </label>

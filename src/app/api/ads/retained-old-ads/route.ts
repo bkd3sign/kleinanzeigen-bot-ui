@@ -20,7 +20,7 @@ export async function GET(request: NextRequest) {
       ads: Object.fromEntries(Object.entries(stats.ads ?? {}).map(([id, record]) => [id, { state: record.current?.state ?? '', url: record.current?.url }])),
     };
     const kept = prunePendingReplacements(pending, known);
-    savePrunedReplacements(user.workspace, pending, kept);
+    await savePrunedReplacements(user.workspace, pending, kept);
     return NextResponse.json({ reminders: dueReminders(kept, known) });
   } catch (error) {
     return handleApiError(error);

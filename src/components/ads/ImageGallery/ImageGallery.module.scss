@@ -18,15 +18,13 @@
 .item {
   position: relative;
   aspect-ratio: 1;
-  border-radius: var(--radius-xl);
-  border: 1px solid var(--border-color);
+  @include box-surface(var(--radius-xl), var(--bg-tertiary));
   overflow: hidden;
   cursor: grab;
   /* Long-press starts the touch reorder, not the system image menu or text selection. */
   -webkit-touch-callout: none;
   user-select: none;
   transition: box-shadow var(--transition-fast), border-color var(--transition-fast);
-  background: var(--bg-tertiary);
   @include motion-enter(scale);
 
   &:hover {
@@ -45,15 +43,14 @@
 }
 
 .badgeMain {
+  @include text-micro(null, bold);
   position: absolute;
-  top: var(--space-1-5);
-  left: var(--space-1-5);
+  top: var(--space-2);
+  left: var(--space-2);
   padding: var(--space-0-5) var(--space-2);
   border-radius: var(--radius-full);
   background: var(--accent);
   color: var(--accent-text);
-  font-size: var(--font-size-2xs);
-  font-weight: var(--font-bold);
   letter-spacing: var(--tracking-wide);
   box-shadow: var(--shadow-sm);
   pointer-events: none;
@@ -89,20 +86,18 @@
   align-items: center;
   justify-content: center;
   padding: var(--space-2);
-  font-size: var(--font-size-xs);
-  color: var(--text-muted);
+  @include text-caption(muted);
   text-align: center;
   word-break: break-all;
 }
 
 .badge {
+  @include text-micro(null, semibold);
   position: absolute;
   top: var(--space-1);
   left: var(--space-1);
   background: var(--overlay-heavy);
   color: var(--on-overlay);
-  font-size: var(--font-size-2xs);
-  font-weight: var(--font-semibold);
   width: var(--icon-lg);
   height: var(--icon-lg);
   border-radius: var(--radius-full);
@@ -204,6 +199,6 @@
   }
 
   .grid {
-    grid-template-columns: repeat(auto-fill, minmax(90px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(var(--grid-thumb-min), 1fr));
   }
 }

@@ -1,12 +1,13 @@
 'use client';
 
 import { memo, useMemo } from 'react';
-import Link from 'next/link';
-import { Badge, PriceTag, TextLink, usePanelFlush } from '@/components/ui';
+import { Badge, PriceTag, SampleLink as Link, SampleMessage, SampleScope, TextLink, usePanelFlush } from '@/components/ui';
 import {
-  adValue, formatEuro, formatInt, InfoTip, onlineTile, priceDropStats, statsFor, uncountedNote, useAdStats, useCountUp, useNow, useUnreadCount, workItems,
-  type AdListItem, type CountedAds, type WidgetSize,
+  adValue, formatEuro, formatInt, InfoTip, onlineTile, priceDropStats, statsSums, uncountedNote, useCountUp, useData, useNow, workItems,
+  type AdListItem, type CountedAds, type CurrentStats, type MessageCountsCurrent, type WidgetSize,
 } from '../sdk';
+import { useSampleOf } from '../sample/ads';
+import { SAMPLE, SAMPLE_UNREAD } from './sample';
 import styles from './HeroSummary.module.scss';
 
 interface HeroSummaryProps {
@@ -40,30 +41,31 @@ const PART_CLASS: Record<'value' | 'top' | 'main' | 'metrics' | 'metric' | 'metr
 };
 
 /** Sales value card: value of the counted ads, how many need attention, and the live counts (online, watchlist, messages, price reductions). */
-export const HeroSummary = memo(function HeroSummary({ ads, counted, size }: HeroSummaryProps) {
-  const { data: statsData } = useAdStats();
-  const { data: messaging } = useUnreadCount();
+export const HeroSummary = memo(function HeroSummary({ ads: storedAds, counted: storedCounted, size }: HeroSummaryProps) {
+  const { data: storedStats } = useData<CurrentStats>('ad-stats', 'current');
+  const { data: messageCounts } = useData<MessageCountsCurrent | null>('messages-counts', 'current');
   const now = useNow();
   const flush = usePanelFlush();
+  // Without any ad (and no unread message) the figures below the title are drawn from the sample account. The card builds its
+  // own body instead of using SamplePreview: its parts sit in the hero's own grid, so only their look (mixin) and the
+  // accessibility attributes are shared.
+  const { data: sample, panel } = useSampleOf(SAMPLE, { ads: storedAds, unread: messageCounts?.unread }, []);
+  const ads = sample?.ads ?? storedAds;
+  const counted = sample?.counted ?? storedCounted;
+  const statsData = sample?.stats ?? storedStats;
+  const faint = sample ? { 'aria-hidden': true, inert: true } : undefined;
 
   const figures = useMemo(() => {
     const totalValue = counted.counted.reduce((sum, ad) => sum + adValue(ad), 0);
     // The listed prices before any automatic reduction: struck through beside the value, like a reduced ad's price
     const listedValue = counted.counted.reduce((sum, ad) => sum + (ad.price ?? 0), 0);
-    let watchlist = 0;
-    let synced = 0;
-    for (const ad of counted.counted) {
-      const st = statsFor(ad, statsData);
-      if (!st) continue;
-      synced += 1;
-      watchlist += st.watchlist;
-    }
+    const { watchlist, synced } = statsSums(counted.counted, statsData);
     return { totalValue, listedValue, watchlist, synced, hints: workItems(ads, statsData).length, reductions: priceDropStats(counted.counted).active, note: uncountedNote(counted.uncounted) };
   }, [ads, counted, statsData]);
   const tile = useMemo(() => onlineTile(ads, statsData, now), [ads, statsData, now]);
 
   const value = useCountUp(figures.totalValue);
-  const unread = messaging?.numUnreadMessages;
+  const unread = sample ? SAMPLE_UNREAD : messageCounts?.unread;
 
   const metrics: HeroMetric[] = [
     tile.count === null
@@ -86,16 +88,19 @@ export const HeroSummary = memo(function HeroSummary({ ads, counted, size }: Her
     </h3>
   );
   return (
-    <div className={[styles.hero, SIZE_CLASS[size], flush && styles.flush].filter(Boolean).join(' ')} data-size={size}>
+    <SampleScope active={!!sample}>
+    <div className={[styles.hero, SIZE_CLASS[size], flush && styles.flush].filter(Boolean).join(' ')} data-size={size} data-sample={sample ? '' : undefined}>
       {!flush && (
         <div className={part('top', styles.top)}>
           <span className={styles.eyebrow}>Verkaufswert</span>
-          {figures.hints > 0
-            ? <Badge variant="warning" dot>{figures.hints === 1 ? '1 Hinweis' : `${figures.hints} Hinweise`}</Badge>
-            : <Badge variant="success" dot>Alles in Ordnung</Badge>}
+          {sample
+            ? null
+            : figures.hints > 0
+              ? <Badge variant="warning" dot>{figures.hints === 1 ? '1 Hinweis' : `${figures.hints} Hinweise`}</Badge>
+              : <Badge variant="success" dot>Alles in Ordnung</Badge>}
         </div>
       )}
-      <div className={part('main', styles.main)}>
+      <div className={part('main', styles.main)} {...faint}>
         {size === 's' ? (
           <>
             <div className={styles.valueLine}>
@@ -117,7 +122,7 @@ export const HeroSummary = memo(function HeroSummary({ ads, counted, size }: Her
           </div>
         )}
       </div>
-      <div className={part('metrics', styles.metrics)}>
+      <div className={part('metrics', styles.metrics)} {...faint}>
         {shownMetrics.map((m) => {
           // Value at the top, label at the bottom: the four cells share one value line and one label line
           const body = (
@@ -141,7 +146,7 @@ export const HeroSummary = memo(function HeroSummary({ ads, counted, size }: Her
         })}
       </div>
       {(tile.kaOnlyNote || tile.duplicates) && (
-        <div className={part('notes', styles.notes)}>
+        <div className={part('notes', styles.notes)} {...faint}>
           {tile.kaOnlyNote && <div>{tile.kaOnlyNote}</div>}
           {tile.duplicates?.map((d) => (
             <div key={`${d.url ?? ''}${d.title}`}>
@@ -151,6 +156,8 @@ export const HeroSummary = memo(function HeroSummary({ ads, counted, size }: Her
           ))}
         </div>
       )}
+      {panel && <SampleMessage title={panel.title} message={panel.message} />}
     </div>
+    </SampleScope>
   );
 });

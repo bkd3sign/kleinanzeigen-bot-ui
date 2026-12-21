@@ -37,4 +37,10 @@ describe('applyThemeColor', () => {
     expect(values).toContain(THEME_COLORS.dark);
     expect(values).toContain(THEME_COLORS.light);
   });
+
+  it('matches the static offline page, which cannot read the tokens', () => {
+    const offline = readFileSync('public/offline.html', 'utf8').toLowerCase();
+    expect(offline).toContain(`--bg-primary: ${THEME_COLORS.dark}`);
+    expect(offline).toContain(`--bg-primary: ${THEME_COLORS.light}`);
+  });
 });

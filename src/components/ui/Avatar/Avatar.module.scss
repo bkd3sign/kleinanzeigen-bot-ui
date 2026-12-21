@@ -1,0 +1,24 @@
+@use '../../../styles/mixins' as *;
+
+/* Initials on a dark gradient circle */
+.avatar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  border-radius: var(--radius-circle);
+  background: linear-gradient(135deg, var(--text-primary), var(--text-secondary));
+  letter-spacing: var(--tracking-tight-display);
+}
+
+.sm {
+  @include text-micro(inverse, bold);
+  width: var(--space-6);
+  height: var(--space-6);
+}
+
+.lg {
+  @include text-note(inverse, bold);
+  width: var(--space-11);
+  height: var(--space-11);
+}

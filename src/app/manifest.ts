@@ -32,7 +32,7 @@ export default function manifest(): MetadataRoute.Manifest {
       { name: 'Nachrichten', url: '/messages' },
       { name: 'Jobs', url: '/jobs' },
     ],
-    // Text, links and photos shared to the app (handled by the service worker, Task 6).
+    // Text, links and photos shared to the app (handled by the service worker).
     share_target: {
       action: '/share-target',
       method: 'POST',

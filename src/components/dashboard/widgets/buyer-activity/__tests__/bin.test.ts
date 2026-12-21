@@ -1,17 +1,18 @@
 import { describe, it, expect } from 'vitest';
 
-// bin() is pure: weekday/slot assignment runs in the browser's local time.
+// bin() is pure: weekday/slot assignment runs in the app time zone (Europe/Berlin).
+import { localToIso } from '@/lib/format-date';
 import { bin } from '../BuyerActivity';
 
-/** Local ISO string for a date-time in the runner's own zone. */
+/** ISO instant of a Berlin wall-clock time. */
 const at = (y: number, m: number, d: number, h: number, min = 0) =>
-  new Date(y, m - 1, d, h, min, 0, 0).toISOString();
+  localToIso(`${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`, `${String(h).padStart(2, '0')}:${String(min).padStart(2, '0')}:00`);
 
 const slot = (binned: ReturnType<typeof bin>, weekday: number, s: number) =>
   binned.counts[weekday][s];
 
 describe('bin()', () => {
-  it('counts each conversation into the weekday and three-hour slot of its local time', () => {
+  it('counts each conversation into the weekday and three-hour slot of its time in the app time zone', () => {
     // 2026-12-07 is a Monday; 19:30 falls into the 18–21 slot.
     const binned = bin([at(2026, 12, 7, 19, 30), at(2026, 12, 7, 9, 0)]);
     expect(slot(binned, 0, 6)).toBe(1); // Monday 18–21
@@ -32,7 +33,7 @@ describe('bin()', () => {
     expect(slot(binned, 6, 7)).toBe(1);
   });
 
-  it('rolls a message after midnight into its own local weekday', () => {
+  it('rolls a message after midnight into its own weekday in the app time zone', () => {
     // 2026-12-08 is a Tuesday; 00:10 belongs to the 0–3 slot.
     const binned = bin([at(2026, 12, 8, 0, 10)]);
     expect(slot(binned, 1, 0)).toBe(1);

@@ -1,13 +1,13 @@
 import { isExpired, statsFor } from '@/lib/ads/status';
 import { formatInt } from '@/lib/format-number';
 import type { AdListItem } from '@/types/ad';
-import type { StatsResponse } from '@/types/stats';
+import type { CurrentStats } from '@/types/stats';
 
 /** Why an ad stays out of the dashboard figures: not published, gone from Kleinanzeigen, switched off or past its end date. */
 export type UncountedReason = 'draft' | 'orphaned' | 'inactive' | 'expired';
 
 /** Reason an ad does not count, null when it does (active, reserved, expiring soon, changed). Same order as the status badge. */
-export function uncountedReason(ad: AdListItem, statsData?: StatsResponse): UncountedReason | null {
+export function uncountedReason(ad: AdListItem, statsData?: CurrentStats): UncountedReason | null {
   if (!ad.id && !ad.is_archived) return 'draft';
   if (ad.is_orphaned) return 'orphaned';
   if (ad.active === false || ad.is_archived) return 'inactive';
@@ -23,7 +23,7 @@ export interface CountedAds {
 }
 
 /** Splits the ads into the counted ones and the left-out ones, so drafts and dead copies never inflate the figures. */
-export function countedAds(ads: readonly AdListItem[], statsData?: StatsResponse): CountedAds {
+export function countedAds(ads: readonly AdListItem[], statsData?: CurrentStats): CountedAds {
   const counted: AdListItem[] = [];
   const uncounted: Partial<Record<UncountedReason, number>> = {};
   for (const ad of ads) {

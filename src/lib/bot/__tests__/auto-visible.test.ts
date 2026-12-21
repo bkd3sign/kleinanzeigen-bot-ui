@@ -17,28 +17,28 @@ describe('learned auto-visible preference', () => {
     expect(autoVisibleUntil(ws, now)).toBeNull();
   });
 
-  it(`a headless rejection makes Auto start visible for ${AUTO_VISIBLE_DAYS} days`, () => {
-    const until = recordHeadlessRejection(ws, now);
+  it(`a headless rejection makes Auto start visible for ${AUTO_VISIBLE_DAYS} days`, async () => {
+    const until = await recordHeadlessRejection(ws, now);
     expect(until.getTime() - now.getTime()).toBe(AUTO_VISIBLE_DAYS * DAY);
     expect(autoVisibleUntil(ws, new Date(now.getTime() + DAY))?.toISOString()).toBe(until.toISOString());
   });
 
   // After the window Auto tries invisible again (less RAM/CPU); a new rejection renews it.
-  it('expires, then a new rejection renews it', () => {
-    recordHeadlessRejection(ws, now);
+  it('expires, then a new rejection renews it', async () => {
+    await recordHeadlessRejection(ws, now);
     const later = new Date(now.getTime() + AUTO_VISIBLE_DAYS * DAY + 1);
     expect(autoVisibleUntil(ws, later)).toBeNull();
-    const renewed = recordHeadlessRejection(ws, later);
+    const renewed = await recordHeadlessRejection(ws, later);
     expect(autoVisibleUntil(ws, later)?.toISOString()).toBe(renewed.toISOString());
   });
 
-  it('can be cleared, and ignores a corrupt state file', () => {
-    recordHeadlessRejection(ws, now);
-    clearAutoVisible(ws);
+  it('can be cleared, and ignores a malformed stored value', async () => {
+    await recordHeadlessRejection(ws, now);
+    await clearAutoVisible(ws);
     expect(autoVisibleUntil(ws, now)).toBeNull();
-    clearAutoVisible(ws); // no file: no throw
-    fs.mkdirSync(path.join(ws, '.temp'), { recursive: true });
-    fs.writeFileSync(path.join(ws, '.temp', 'browser-auto.json'), '{not json');
+    await clearAutoVisible(ws); // nothing stored: no throw
+    fs.mkdirSync(path.join(ws, '.data'), { recursive: true });
+    fs.writeFileSync(path.join(ws, '.data', 'settings.json'), JSON.stringify({ version: 1, values: { 'browser.autoVisibleUntil': 42 }, revisions: {} }));
     expect(autoVisibleUntil(ws, now)).toBeNull();
   });
 });

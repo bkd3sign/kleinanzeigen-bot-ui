@@ -1,4 +1,6 @@
 import { protectionOn } from '@/lib/publish-throttle/__tests__/protection';
+import { readQueue } from '@/lib/publish-throttle/store';
+import { setSetting } from '@/lib/store/settings';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { NextRequest } from 'next/server';
 import fs from 'fs';
@@ -25,6 +27,7 @@ vi.mock('@/lib/ads/ad-list', async (importOriginal) => {
 });
 import { POST } from '../route';
 import { carLeaf, goodsLeaf, requiredAttributesOf } from '@/lib/publish-throttle/__tests__/leaf-categories';
+import { seedAdStats } from '@/lib/store/__tests__/seed';
 
 const CAR = carLeaf();
 const GOODS = goodsLeaf().category;
@@ -41,14 +44,11 @@ const writeAd = (name: string, fields: Record<string, unknown> = {}): string => 
 };
 
 /** The publish queue of the test workspace. */
-const queueState = (): { entries: { file: string; feesConfirmed: boolean }[]; reserved: string[] } => {
-  const file = path.join(ws, '.temp', 'publish-queue.json');
-  return fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : { entries: [], reserved: [] };
-};
+const queueState = (): { entries: { file: string; feesConfirmed: boolean }[]; reserved: string[] } => readQueue(ws);
 
 const setQuota = (newAds: number): void => {
   const quota = { buckets: [{ bucket: 'CONSUMER_GOODS', newAds, liveAds: newAds }], fetched_at: new Date().toISOString() };
-  fs.writeFileSync(path.join(ws, '.ad-stats.json'), JSON.stringify({ last_updated: quota.fetched_at, ads: {}, quota }));
+  seedAdStats(ws, { last_updated: quota.fetched_at, ads: {}, quota });
 };
 
 const publish = (body: unknown) => POST(new NextRequest('http://localhost/api/bot/publish', {
@@ -409,7 +409,7 @@ describe('POST /api/bot/publish: the publish queue', () => {
     const outdated = writeAd('old', { category: '161/173', special_attributes: {} });
     const incomplete = writeAd('half', { category: CAR.category, special_attributes: {} });
     const orphaned = writeAd('gone', { id: 9 });
-    fs.writeFileSync(path.join(ws, '.last_download_all.json'), JSON.stringify({ ids: [1] }));
+    await setSetting(ws, 'download.lastAll', { timestamp: '', ids: [1] });
     const res = await publish({ ads: 'all' });
     expect(res.status).toBe(200);
     const body = await res.json();

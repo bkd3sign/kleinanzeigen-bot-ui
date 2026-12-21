@@ -18,7 +18,7 @@ vi.mock('@/hooks/useIsWide', () => ({ useIsWide: () => true }));
 vi.mock('@/components/dashboard/widgets/registry', () => {
   const hero = {
     title: 'Verkaufswert', category: 'overview', family: 'hero', defaultSize: 'm',
-    description: 'Summe der Preise.', helps: 'Den Gesamtwert sehen.', needs: ['ads', 'stats'],
+    description: 'Summe der Preise.', helps: 'Den Gesamtwert sehen.', data: ['ads', 'ad-stats/current'],
   };
   const widgets = [
     {
@@ -33,7 +33,7 @@ vi.mock('@/components/dashboard/widgets/registry', () => {
     },
     {
       id: 'quota', family: 'quota', look: 'default', lookLabel: 'Standard', title: 'Kontingent', category: 'account', sizes: ['s', 'm'], defaultSize: 's',
-      description: 'Verbrauchte Anzeigen.', helps: 'Das Limit im Blick behalten.', needs: ['quota'],
+      description: 'Verbrauchte Anzeigen.', helps: 'Das Limit im Blick behalten.', data: ['quota/current'],
       sizeNotes: { s: 'Eine Zahl und ein Balken.', m: 'Eimer als Zeilen.' },
       Component: ({ size }: { size: string }) => <p>{`Karte in ${size}`}</p>,
     },

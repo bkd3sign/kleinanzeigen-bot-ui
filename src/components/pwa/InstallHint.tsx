@@ -1,12 +1,12 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Button, CloseButton } from '@/components/ui';
+import { Button, PopoverHint } from '@/components/ui';
 import { dismissInstallHint, recordVisit, shouldShowInstallHint, snoozeInstallHint } from '@/lib/pwa/install-hint';
 import { promptInstall, useDeviceInstall } from '@/lib/pwa/install-prompt';
 import type { InstallMethod } from '@/lib/pwa/platform';
 import { InstallHelpModal } from './InstallHelpModal';
-import styles from './InstallHint.module.scss';
+import hintStyles from '@/components/ui/PopoverHint/PopoverHint.module.scss';
 
 const TEXT: Record<InstallMethod, string> = {
   prompt: 'Schneller Zugriff vom Home-Bildschirm bzw. aus dem Dock/Startmenü – ohne Browserleiste.',
@@ -41,17 +41,22 @@ export function InstallHint() {
 
   return (
     <>
-      <aside className={styles.hint} aria-label="App installieren">
-        <CloseButton className={styles.close} onClick={later} aria-label="Später erinnern" />
-        <h3 className={styles.title}>Kleinanzeigen Bot UI als App nutzen?</h3>
-        <p className={styles.text}>{TEXT[method]}</p>
-        <div className={styles.actions}>
-          {method === 'prompt' && <Button variant="primary" size="sm" className={styles.action} onClick={() => { void install(); }}>Installieren</Button>}
-          {method === 'ios-share' && <Button variant="primary" size="sm" className={styles.action} onClick={() => setHelpOpen(true)}>{"So geht's"}</Button>}
-          <Button variant="outline" size="sm" className={styles.action} onClick={later}>Später</Button>
-          <Button variant="ghost" size="sm" className={`${styles.action} ${styles.never}`} onClick={never}>Nicht mehr anzeigen</Button>
-        </div>
-      </aside>
+      <PopoverHint
+        label="App installieren"
+        title="Kleinanzeigen Bot UI als App nutzen?"
+        onClose={later}
+        closeLabel="Später erinnern"
+        actions={(
+          <>
+            {method === 'prompt' && <Button variant="primary" size="sm" className={hintStyles.action} onClick={() => { void install(); }}>Installieren</Button>}
+            {method === 'ios-share' && <Button variant="primary" size="sm" className={hintStyles.action} onClick={() => setHelpOpen(true)}>{"So geht's"}</Button>}
+            <Button variant="outline" size="sm" className={hintStyles.action} onClick={later}>Später</Button>
+            <Button variant="ghost" size="sm" className={hintStyles.action} onClick={never}>Nicht mehr anzeigen</Button>
+          </>
+        )}
+      >
+        {TEXT[method]}
+      </PopoverHint>
       <InstallHelpModal method={method} open={helpOpen} onClose={() => setHelpOpen(false)} />
     </>
   );

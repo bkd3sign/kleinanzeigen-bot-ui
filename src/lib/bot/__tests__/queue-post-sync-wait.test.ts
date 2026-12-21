@@ -1,12 +1,13 @@
 import { describe, it, expect, vi, beforeAll, afterAll, beforeEach } from 'vitest';
 
-// The fresh Kleinanzeigen sync after a finished job (hooks.onJobCompleted) rewrites ad files/stats: the next queued
+// The fresh Kleinanzeigen sync after a finished job (hooks.runCompletionHooks) rewrites ad files/stats: the next queued
 // job must not start while it runs — but a hanging sync must never block the queue longer than 30 s.
 const { env, started, retryDeferredSync } = vi.hoisted(() => ({
   retryDeferredSync: vi.fn(),
   env: {
     outcome: 'completed' as 'completed' | 'failed' | 'cancelled',
     sync: undefined as undefined | (() => Promise<void> | undefined),
+    hooks: undefined as undefined | (() => Promise<void>),
   },
   started: [] as string[],
 }));
@@ -20,10 +21,16 @@ vi.mock('@/lib/bot/runner', () => ({
     job.exit_code = env.outcome === 'completed' ? 0 : env.outcome === 'cancelled' ? -1 : 1;
   }),
 }));
-vi.mock('@/lib/bot/hooks', () => ({ onJobStarting: vi.fn(), onJobCompleted: vi.fn(() => env.sync?.()) }));
+vi.mock('@/lib/bot/hooks', () => ({
+  onJobStarting: vi.fn(),
+  runCompletionHooks: vi.fn(async () => {
+    await env.hooks?.();
+    return { sync: env.sync?.() };
+  }),
+}));
 vi.mock('@/lib/bot/legacy/inactive-ids', () => ({ activateForLegacyBot: vi.fn(async () => {}), restoreLegacyFlips: vi.fn() }));
 vi.mock('@/lib/messaging/gateway', () => ({ stopForBot: vi.fn(async () => {}), restartAllBrowserless: vi.fn(async () => {}) }));
-vi.mock('@/lib/bot/browser-cleanup', () => ({ ensureProfileFreeForLaunch: vi.fn(async () => true), getProfileHolderPids: vi.fn(async () => []) }));
+vi.mock('@/lib/bot/browser-cleanup', () => ({ ensureProfileFreeForLaunch: vi.fn(async () => ({ free: true, holders: [] })) }));
 vi.mock('@/lib/yaml/config', () => ({ readMergedConfig: () => ({ browser: { mode: 'headless' } }) }));
 vi.mock('@/lib/vnc/lifecycle', () => ({ getVncSession: () => undefined, isVncWindowIdle: () => true, stopVncKiosk: vi.fn(async () => {}) }));
 vi.mock('@/lib/vnc/stack', () => ({ isVncStackAvailable: () => true }));
@@ -40,6 +47,7 @@ beforeAll(() => { vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'set
 afterAll(() => { vi.useRealTimers(); });
 beforeEach(async () => {
   env.sync = undefined;
+  env.hooks = undefined;
   env.outcome = 'completed';
   await tick(65_000); // drain what an earlier test left in the shared queue (its sync waits time out)
   await tick(65_000);
@@ -108,6 +116,25 @@ describe('queue: next job after the post-job sync', () => {
     env.outcome = outcome;
     env.sync = () => new Promise<void>(() => {});
     const { first, second } = await twoJobs();
+    expect(started).toEqual([first.job_id, second.job_id]);
+  });
+
+  // The local hook writes (settings, ad files) of a finished job always land before the next job starts, a failed one included.
+  it.each(['completed', 'failed'] as const)('does not start the next job before the hook writes of a %s job finished', async (outcome) => {
+    env.outcome = outcome;
+    let finishWrites!: () => void;
+    // only the first job's hook phase hangs; the next job's must not
+    env.hooks = () => {
+      env.hooks = undefined;
+      return new Promise<void>((resolve) => { finishWrites = resolve; });
+    };
+    const { first, second } = await twoJobs();
+    await tick(40_000); // far beyond the bounded sync wait: the hook phase is not bounded
+    expect(started).toEqual([first.job_id]);
+    expect(isQueueBusy()).toBe(true);
+
+    finishWrites();
+    await tick();
     expect(started).toEqual([first.job_id, second.job_id]);
   });
 

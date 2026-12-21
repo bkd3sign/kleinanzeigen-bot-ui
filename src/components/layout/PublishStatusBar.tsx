@@ -1,18 +1,16 @@
 'use client';
 
-import { useState } from 'react';
 import { useQuota } from '@/hooks/useQuota';
 import { useAuth } from '@/hooks/useAuth';
 import { usePublishQueue } from '@/hooks/usePublishQueue';
 import { useNow } from '@/hooks/useNow';
 import { usePublishQueueActions, type QueueAction } from '@/hooks/usePublishQueueActions';
-import { hideBar, isBarHidden, readBarHiddenUntil } from '@/lib/ads/quota-bar';
+import { barHiddenUntil, barSettingKey, hiddenUntilFrom, isBarHidden } from '@/lib/ads/quota-bar';
+import { useSetting } from '@/hooks/useSetting';
 import { publishBanner, type PublishBanner } from '@/lib/publish-banner';
 import type { PublishQueueState } from '@/types/publish-queue';
 import { Button, Notice } from '@/components/ui';
 import styles from './PublishStatusBar.module.scss';
-
-const browserStore = (): Storage | null => (typeof window === 'undefined' ? null : window.localStorage);
 
 /** The queue's buttons of a message (same actions and toasts everywhere); one button runs at a time, the running one spins. */
 function QueueActions({ queue, banner }: { queue: PublishQueueState; banner: PublishBanner }) {
@@ -41,11 +39,14 @@ export function PublishStatusBar() {
   const { data: queue } = usePublishQueue();
   const { user } = useAuth();
   const now = useNow();
-  const [hiddenUntil, setHiddenUntil] = useState(() => ({ warn: readBarHiddenUntil(browserStore(), 'warn'), stop: readBarHiddenUntil(browserStore(), 'stop') }));
+  const [warnUntil, setWarnUntil] = useSetting<number | null>(barSettingKey('warn'));
+  const [stopUntil, setStopUntil] = useSetting<number | null>(barSettingKey('stop'));
+  const hiddenUntil = { warn: barHiddenUntil(warnUntil), stop: barHiddenUntil(stopUntil) };
 
   const banner = publishBanner(view?.limited ?? null, queue, user?.role === 'admin', { warn: isBarHidden(hiddenUntil.warn, now), stop: isBarHidden(hiddenUntil.stop, now) });
   if (!banner) return null;
   const { dismissKey } = banner;
+  const hide = () => void (dismissKey === 'stop' ? setStopUntil : setWarnUntil)(hiddenUntilFrom(Date.now()));
   return (
     <div className={styles.wrap} role="region" aria-label="Veröffentlichen">
       <Notice
@@ -54,7 +55,7 @@ export function PublishStatusBar() {
           <>
             {queue && <QueueActions queue={queue} banner={banner} />}
             {dismissKey && (
-              <Button variant="secondary" size="sm" className={styles.action} onClick={() => setHiddenUntil((h) => ({ ...h, [dismissKey]: hideBar(browserStore(), Date.now(), dismissKey) }))}>Ausblenden</Button>
+              <Button variant="secondary" size="sm" className={styles.action} onClick={hide}>Ausblenden</Button>
             )}
           </>
         )}

@@ -1,6 +1,8 @@
+@use '../../../../styles/mixins' as *;
+
 .band {
   display: grid;
-  gap: var(--space-2-5);
+  gap: var(--space-2);
   // Room for the ring of today's box: the row clips its overflow.
   padding: var(--space-0-5);
 }
@@ -10,11 +12,9 @@
   flex-direction: column;
   gap: var(--space-2);
   min-width: 0;
-  min-height: 96px;
-  padding: var(--space-3-5);
-  background: var(--bg-field);
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-2xl);
+  min-height: var(--size-96);
+  padding: var(--space-3);
+  @include box-surface(var(--radius-2xl), var(--bg-field));
 }
 
 .today {
@@ -30,15 +30,12 @@
 }
 
 .dayName {
-  font-size: var(--font-size-xs);
+  @include text-caption(muted);
   font-weight: var(--font-semibold);
-  color: var(--text-muted);
 }
 
 .dayDate {
-  font-size: var(--font-size-xs);
-  font-weight: var(--font-extrabold);
-  color: var(--text-primary);
+  @include text-caption(primary, extrabold);
 }
 
 .chips {
@@ -76,7 +73,7 @@
 
 .bandSnap {
   display: flex;
-  gap: var(--space-2-5);
+  gap: var(--space-2);
   scroll-snap-type: x mandatory;
   scrollbar-width: none;
 
@@ -90,7 +87,7 @@
 
     &::-webkit-scrollbar {
       display: block;
-      height: var(--space-1-5);
+      height: var(--space-2);
     }
   }
 }

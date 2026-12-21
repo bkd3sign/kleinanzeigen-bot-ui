@@ -4,9 +4,8 @@ import { createRoot, type Root } from 'react-dom/client';
 import type { WidgetSize } from '@/lib/dashboard/widget-types';
 import type { AdListItem } from '@/types/ad';
 
-vi.mock('@/hooks/useAdStats', () => ({ useAdStats: () => ({ data: undefined }) }));
+vi.mock('@/hooks/useData', () => ({ useData: (name: string) => ({ data: name === 'messages-counts' ? { unread: 3, conversations: 5, at: '2026-12-02T10:00:00.000Z' } : undefined }) }));
 vi.mock('@/hooks/useCountUp', () => ({ useCountUp: (n: number) => n }));
-vi.mock('@/hooks/useMessages', () => ({ useUnreadCount: () => ({ data: { numUnreadMessages: 3 } }) }));
 vi.mock('next/link', () => ({ default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => <a href={href} {...rest}>{children}</a> }));
 vi.mock('@/components/ads/AdForm/InfoTip', () => ({ InfoTip: ({ text, label }: { text: string; label?: string }) => <span className="infoTip" data-text={text} data-label={label} /> }));
 

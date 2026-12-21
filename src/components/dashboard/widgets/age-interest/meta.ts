@@ -14,7 +14,7 @@ export const AGE_INTEREST = firstLook({
     m: 'Das Diagramm mit kurzer Legende.',
     l: 'Breites Diagramm, daneben die kalten Anzeigen mit Alter und Nachrichten.',
   },
-  needs: ['ads', 'stats'],
+  data: ['ads', 'ad-stats/current'],
 });
 
 /** The looks of this family in board order; a family of one for now. */

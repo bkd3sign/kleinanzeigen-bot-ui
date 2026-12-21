@@ -1,12 +1,9 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import {
   AD_FILTER_STORAGE_KEY,
-  AD_SORT_STORAGE_KEY,
   clearStoredFilter,
   readStoredFilterQuery,
-  readStoredSort,
   storeFilterQuery,
-  storeSort,
   urlHasFilterParam,
 } from '../view-persist';
 import type { AdListFilter } from '../list-filter';
@@ -58,21 +55,6 @@ describe('view-persist: filter query storage', () => {
   });
 });
 
-describe('view-persist: sort storage', () => {
-
-  it('round-trips key and dir', () => {
-    storeSort('expires_at', 'asc');
-    expect(readStoredSort()).toEqual({ key: 'expires_at', dir: 'asc' });
-  });
-
-  it('null on malformed stored JSON or wrong shape', () => {
-    expect(readStoredSort()).toBeNull();
-    localStorage.setItem(AD_SORT_STORAGE_KEY, 'not json');
-    expect(readStoredSort()).toBeNull();
-    localStorage.setItem(AD_SORT_STORAGE_KEY, JSON.stringify({ key: 'title' }));
-    expect(readStoredSort()).toBeNull();
-  });
-});
 
 describe('view-persist: storage unavailable', () => {
   it('helpers never throw when localStorage rejects', () => {
@@ -82,9 +64,7 @@ describe('view-persist: storage unavailable', () => {
       removeItem: () => { throw new Error('denied'); },
     });
     expect(readStoredFilterQuery()).toBeNull();
-    expect(readStoredSort()).toBeNull();
     expect(() => storeFilterQuery(new URLSearchParams(''))).not.toThrow();
-    expect(() => storeSort('title', 'asc')).not.toThrow();
     expect(() => clearStoredFilter()).not.toThrow();
     vi.unstubAllGlobals();
   });

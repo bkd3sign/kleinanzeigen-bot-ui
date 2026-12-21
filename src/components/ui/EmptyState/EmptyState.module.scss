@@ -1,3 +1,5 @@
+@use '../../../styles/mixins' as *;
+
 /* Empty state: airy centred block — icon tile, display-style title, relaxed message, round button(s) */
 
 .emptyState {
@@ -26,12 +28,17 @@
   animation: slideUp var(--duration-slower) var(--ease-out) var(--stagger-1) both;
 }
 
+/* Phones: the title reads as a section title (16px role), not a headline */
+@media (max-width: 560px) {
+  .title {
+    @include text-title;
+  }
+}
+
 .message {
   max-width: var(--size-420);
   margin: 0;
-  font-size: var(--font-size-sm);
-  line-height: var(--leading-relaxed);
-  color: var(--text-secondary);
+  @include text-lead;
   animation: slideUp var(--duration-slower) var(--ease-out) var(--stagger-2) both;
 }
 

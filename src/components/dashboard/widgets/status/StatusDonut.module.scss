@@ -35,7 +35,7 @@
 .ring,
 .slice {
   fill: none;
-  stroke-width: 12;
+  stroke-width: var(--chart-ring-width);
 }
 
 .ring {
@@ -67,10 +67,8 @@
 
 
 .total {
-  font-size: var(--font-size-2xl);
-  font-weight: var(--font-extrabold);
+  @include text-role(2xl, primary, extrabold);
   line-height: var(--leading-none);
-  color: var(--text-primary);
 }
 
 .totalLarge {
@@ -78,18 +76,15 @@
 }
 
 .totalLabel {
+  @include text-micro(muted, semibold);
   margin-top: var(--space-0-5);
-  font-size: var(--font-size-2xs);
-  font-weight: var(--font-semibold);
   letter-spacing: var(--tracking-normal);
   text-transform: uppercase;
-  color: var(--text-muted);
 }
 
 .totalShare {
-  font-size: var(--font-size-xs);
+  @include text-caption(secondary);
   font-weight: var(--font-semibold);
-  color: var(--text-secondary);
 }
 
 // Medium: a small legend beside the large ring, so the ring reads first

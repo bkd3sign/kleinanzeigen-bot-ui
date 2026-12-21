@@ -9,6 +9,8 @@ import fs from 'fs';
 import path from 'path';
 import yaml from 'js-yaml';
 import { writePrivateFileSync } from '@/lib/security/private-file';
+import { moveUserData } from '@/lib/store/move';
+import { storeHealthFor } from '@/lib/store/health';
 
 const BOT_DIR = process.env.BOT_DIR || process.cwd();
 
@@ -85,6 +87,9 @@ export async function GET(request: NextRequest) {
                 }
               }
             }
+
+            // The owner's settings and datasets follow (same move as when a second user registers)
+            moveUserData(BOT_DIR, ws);
           }
 
           autoMigrated = true;
@@ -127,6 +132,7 @@ export async function GET(request: NextRequest) {
       const mergedCfg = readMergedConfig(userWorkspace);
       const aiCfg = (mergedCfg?.ai as Record<string, string>) ?? {};
       result.ai_configured = !!(aiCfg.api_key ?? process.env.OPENROUTER_API_KEY);
+      result.store = storeHealthFor({ role: userInfo.role, workspace: userWorkspace });
     }
 
     if (userInfo) result.user = userInfo;

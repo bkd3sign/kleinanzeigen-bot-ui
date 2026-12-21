@@ -13,7 +13,10 @@ import { readPublishLimit } from '@/lib/publish-throttle/settings';
 import { formatTimeBerlin } from '@/lib/format-date';
 import { buildAdList, type ListedAd } from '@/lib/ads/ad-list';
 import { loadCatAttrsData } from '@/lib/ads/normalize-attributes';
-import { paidSkippedLine, quotaSkippedLine } from '@/lib/publish-throttle/lines';
+import { paidSkippedLine, quotaSkippedLine, maxAdsLine } from '@/lib/publish-throttle/lines';
+import { isPublishCommand, isValidMaxAds } from '@/lib/bot/schedule-max-ads';
+import { DEFAULT_SCHEDULES, hasNoOwner, isSystemSchedule } from '@/lib/bot/schedule-system';
+import { rejectReasonOf } from '@/lib/publish-throttle/entries';
 import { paidScheduledAds } from '@/lib/publish-throttle/fees';
 import { initPublishThrottle, reevaluateQuota } from '@/lib/publish-throttle/runtime';
 import { adsSelectorOfCommand } from '@/lib/bot/ads-selector';
@@ -23,51 +26,6 @@ import type { SkipReason } from '@/lib/push/messages';
 import { APP_TIMEZONE } from '@/lib/time-zone';
 
 const SCHEDULES_FILE = path.join(BOT_DIR, 'schedules.yaml');
-
-// Default schedules — created on first load if file doesn't exist.
-// New entries here are backfilled into existing installations by loadSchedules().
-const DEFAULT_SCHEDULES: Schedule[] = [
-  {
-    id: 'publish-new',
-    name: 'Neue Anzeigen veröffentlichen',
-    command: 'publish --ads=new',
-    cron: '0 6 * * *',
-    enabled: false,
-    created_by: 'system',
-  },
-  {
-    id: 'publish-due',
-    name: 'Fällige Anzeigen veröffentlichen',
-    command: 'publish --ads=due',
-    cron: '0 6 * * *',
-    enabled: false,
-    created_by: 'system',
-  },
-  {
-    id: 'update-all',
-    name: 'Alle Anzeigen aktualisieren',
-    command: 'update --ads=all',
-    cron: '0 8 * * 1',
-    enabled: false,
-    created_by: 'system',
-  },
-  {
-    id: 'download-new',
-    name: 'Neue Anzeigen herunterladen',
-    command: 'download --ads=new',
-    cron: '0 6 * * *',
-    enabled: false,
-    created_by: 'system',
-  },
-  {
-    id: 'verify',
-    name: 'Anzeigen prüfen',
-    command: 'verify --verbose',
-    cron: '0 8 * * 6',
-    enabled: false,
-    created_by: 'system',
-  },
-];
 
 // Singleton via globalThis (survives HMR)
 const globalScheduler = globalThis as unknown as {
@@ -161,7 +119,7 @@ export function getNextRun(cronExpr: string): string | undefined {
  * User schedules run in the user's workspace (BOT_DIR in single-user mode), system schedules in BOT_DIR.
  */
 export function getWorkspaceForSchedule(schedule: Schedule): string {
-  if (schedule.created_by && schedule.created_by !== 'system') {
+  if (schedule.created_by && !hasNoOwner(schedule)) {
     return getUserWorkspace(schedule.created_by);
   }
   return BOT_DIR;
@@ -169,15 +127,14 @@ export function getWorkspaceForSchedule(schedule: Schedule): string {
 
 /** True when the schedule's creator still exists; a deleted user's schedules must not run. */
 function creatorExists(schedule: Schedule): boolean {
-  if (!schedule.created_by || schedule.created_by === 'system') return true;
+  if (hasNoOwner(schedule)) return true;
   const users = loadUsers()?.users;
   return !users || users.some((u) => u.id === schedule.created_by);
 }
 
 /** A system schedule has no owner to run for while several users exist; only a user starting it by hand gives it one. */
 function isOwnerlessSystemSchedule(schedule: Schedule, triggeredBy?: string): boolean {
-  const isSystem = !schedule.created_by || schedule.created_by === 'system';
-  return isSystem && !triggeredBy && isMultiUser();
+  return hasNoOwner(schedule) && !triggeredBy && isMultiUser();
 }
 
 /**
@@ -193,8 +150,7 @@ function runnableWorkspace(schedule: Schedule, triggeredBy?: string): string | n
     console.warn(`[Scheduler] Skipping system schedule '${schedule.id}': it has no owner while several users exist`);
     return null;
   }
-  const isSystem = !schedule.created_by || schedule.created_by === 'system';
-  const workspace = isSystem && triggeredBy ? getUserWorkspace(triggeredBy) : getWorkspaceForSchedule(schedule);
+  const workspace = hasNoOwner(schedule) && triggeredBy ? getUserWorkspace(triggeredBy) : getWorkspaceForSchedule(schedule);
   if (fs.existsSync(workspace)) return workspace;
   console.warn(`[Scheduler] Skipping schedule '${schedule.id}': workspace missing (${workspace})`);
   return null;
@@ -205,8 +161,8 @@ function runnableWorkspace(schedule: Schedule, triggeredBy?: string): string | n
  * log says so. The rest goes through the publish queue like every other publish; with nothing started, a skipped job records why
  * (quota held or limit reached). Other commands are never checked.
  */
-function startScheduleJob(schedule: Schedule, workspace: string, userId: string): Job {
-  if (schedule.command.split(/\s+/)[0] !== 'publish') return startJob(schedule.command, workspace, userId, schedule.id);
+async function startScheduleJob(schedule: Schedule, workspace: string, userId: string): Promise<Job> {
+  if (!isPublishCommand(schedule.command)) return startJob(schedule.command, workspace, userId, schedule.id);
   const run = { ads: adsSelectorOfCommand(schedule.command) };
   const listed = buildAdList(workspace, { migrate: false }).ads;
   const targets = publishTargets(workspace, run, listed);
@@ -247,9 +203,22 @@ function startScheduleJob(schedule: Schedule, workspace: string, userId: string)
     }
   }
 
-  const files = skip.size > 0 ? targets.filter((ad) => !skip.has(ad)).map((ad) => ad.item.file) : undefined;
+  // The per-run cap takes the first N of what is left in the bot's own order (it loads ad files sorted by their on-disk path), so a cut run and a
+  // later run walk the same list. With the publish protection on, only ads the queue accepts take a slot; broken ones ride along so the
+  // job log still names them. Ads already waiting in the queue inside those N are deduped by submitPublish and count toward N.
+  const left = skip.size > 0 ? targets.filter((ad) => !skip.has(ad)) : targets;
+  let files = skip.size > 0 ? left.map((ad) => ad.item.file) : undefined;
+  if (isValidMaxAds(schedule.max_ads)) {
+    const protectionOn = readPublishLimit().enabled;
+    const broken = left.filter((ad) => protectionOn && rejectReasonOf(ad) !== null);
+    const accepted = left.filter((ad) => !broken.includes(ad)).sort((a, b) => (a.abs < b.abs ? -1 : a.abs > b.abs ? 1 : 0));
+    if (accepted.length > schedule.max_ads) {
+      log.push(maxAdsLine(schedule.max_ads, accepted.length - schedule.max_ads));
+      files = [...accepted.slice(0, schedule.max_ads), ...broken].map((ad) => ad.item.file);
+    }
+  }
   const tokens = schedule.command.split(/\s+/);
-  const result = submitPublish(workspace, userId, { ads: run.ads, files }, {
+  const result = await submitPublish(workspace, userId, { ads: run.ads, files }, {
     feesConfirmed: false, source: 'schedule', scheduledBy: schedule.id, log: log.length > 0 ? log : undefined, listed,
     keepOld: tokens.includes('--keep-old'), verbose: tokens.includes('--verbose') || tokens.includes('-v'),
   });
@@ -278,7 +247,7 @@ function startScheduleJob(schedule: Schedule, workspace: string, userId: string)
 /**
  * Execute a scheduled command and update schedule metadata.
  */
-function executeSchedule(schedule: Schedule): void {
+async function executeSchedule(schedule: Schedule): Promise<void> {
   // Re-validate command at execution time (defense-in-depth against tampered YAML)
   try {
     validateBotCommand(schedule.command);
@@ -294,10 +263,10 @@ function executeSchedule(schedule: Schedule): void {
   }
   const workspace = runnableWorkspace(schedule);
   if (!workspace) return;
-  const userId = schedule.created_by && schedule.created_by !== 'system' ? schedule.created_by : 'scheduler';
+  const userId = schedule.created_by && !hasNoOwner(schedule) ? schedule.created_by : 'scheduler';
   let job;
   try {
-    job = startScheduleJob(schedule, workspace, userId);
+    job = await startScheduleJob(schedule, workspace, userId);
   } catch (err) {
     // e.g. the per-user queue cap: skip this run instead of crashing the cron callback
     console.error(`[Scheduler] Could not start schedule '${schedule.id}': ${err instanceof Error ? err.message : String(err)}`);
@@ -345,7 +314,7 @@ function registerTask(schedule: Schedule): void {
   if (!cron.validate(schedule.cron)) return;
 
   const task = cron.schedule(schedule.cron, () => {
-    executeSchedule(schedule);
+    executeSchedule(schedule).catch((err) => console.error(`[Scheduler] Run of schedule '${schedule.id}' failed: ${err instanceof Error ? err.message : String(err)}`));
   }, {
     timezone: scheduleTimeZone(),
   });
@@ -358,7 +327,7 @@ function registerTask(schedule: Schedule): void {
  * Safe to call multiple times (idempotent).
  */
 export function initScheduler(): void {
-  initPublishThrottle();
+  initPublishThrottle().catch((err) => console.warn('[Scheduler] Publish throttle start failed:', err instanceof Error ? err.message : String(err)));
   // Stop all existing tasks
   for (const [id, task] of activeTasks) {
     task.stop();
@@ -387,7 +356,7 @@ export function initScheduler(): void {
   }
 }
 
-export type ScheduleUpdates = Partial<Pick<Schedule, 'name' | 'command' | 'cron' | 'enabled'>>;
+export type ScheduleUpdates = Partial<Pick<Schedule, 'name' | 'command' | 'cron' | 'enabled'>> & { max_ads?: number | null };
 
 const EDITABLE_FIELDS = ['name', 'command', 'cron', 'enabled'] as const;
 
@@ -400,6 +369,7 @@ export function pickScheduleUpdates(input: unknown): ScheduleUpdates {
     if (value === undefined) continue;
     if (key === 'enabled' ? typeof value === 'boolean' : typeof value === 'string') out[key] = value;
   }
+  if (src.max_ads === null || isValidMaxAds(src.max_ads)) out.max_ads = src.max_ads;
   return out as ScheduleUpdates;
 }
 
@@ -411,7 +381,11 @@ export function updateSchedule(id: string, updates: ScheduleUpdates): Schedule |
   const idx = schedules.findIndex((s) => s.id === id);
   if (idx === -1) return null;
 
-  const updated = { ...schedules[idx], ...pickScheduleUpdates(updates), id };
+  const { max_ads: maxAds, ...rest } = pickScheduleUpdates(updates);
+  const updated: Schedule = { ...schedules[idx], ...rest, id };
+  if (maxAds !== undefined && maxAds !== null) updated.max_ads = maxAds;
+  // The cap belongs to publish schedules only and is cleared with null.
+  if (maxAds === null || !isPublishCommand(updated.command)) delete updated.max_ads;
   if (updated.enabled && updated.cron) {
     updated.next_run = getNextRun(updated.cron);
   } else {
@@ -445,15 +419,15 @@ export function addSchedule(schedule: Omit<Schedule, 'id'>): Schedule {
 }
 
 /**
- * Remove a custom schedule (built-in schedules can only be disabled).
+ * Remove a schedule (system schedules can only be disabled).
  */
 export function removeSchedule(id: string): boolean {
   const schedules = loadSchedules();
   const idx = schedules.findIndex((s) => s.id === id);
   if (idx === -1) return false;
 
-  // Don't allow removing built-in schedules
-  if (!id.startsWith('custom-')) return false;
+  // Don't allow removing system schedules
+  if (isSystemSchedule(schedules[idx])) return false;
 
   const existing = activeTasks.get(id);
   if (existing) {
@@ -469,7 +443,7 @@ export function removeSchedule(id: string): boolean {
 /**
  * Manually trigger a schedule immediately (outside its cron timing).
  */
-export function triggerSchedule(id: string, userId?: string): string | null {
+export async function triggerSchedule(id: string, userId?: string): Promise<string | null> {
   const schedules = loadSchedules();
   const schedule = schedules.find((s) => s.id === id);
   if (!schedule) return null;
@@ -483,7 +457,7 @@ export function triggerSchedule(id: string, userId?: string): string | null {
 
   const workspace = runnableWorkspace(schedule, userId);
   if (!workspace) return null;
-  const job = startScheduleJob(schedule, workspace, userId || schedule.created_by || 'scheduler');
+  const job = await startScheduleJob(schedule, workspace, userId || schedule.created_by || 'scheduler');
   return job.job_id;
 }
 

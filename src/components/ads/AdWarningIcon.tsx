@@ -19,7 +19,7 @@ export function AdWarningIcon({ file, lines, opaque = false }: AdWarningIconProp
   const open = (e: { stopPropagation: () => void }) => { e.stopPropagation(); router.push(adEditHref(file)); };
   return (
     <Badge variant="warning" opaque={opaque} title={lines.join('\n')} ariaLabel={lines.join('. ')} onClick={open}>
-      <UiIcon name="warning" size={10} />
+      <UiIcon name="warning" size="2xs" />
       {lines.length === 1 ? 'Hinweis' : `${lines.length} Hinweise`}
     </Badge>
   );

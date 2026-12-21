@@ -12,8 +12,8 @@
 }
 
 .img {
-  max-width: min(90vw, calc(100vw - var(--size-140)));
-  max-height: 85vh;
+  max-width: min(var(--viewport-fit-width), calc(100vw - var(--size-140)));
+  max-height: var(--viewport-fit-lg);
   object-fit: contain;
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-xl);

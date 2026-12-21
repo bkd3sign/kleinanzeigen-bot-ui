@@ -230,6 +230,6 @@ describe('retryDeferredSync', () => {
     retryDeferredSync();
     await vi.waitFor(() => expect(fetchAdStats).toHaveBeenCalledTimes(1));
     expect(fetchAdStats).toHaveBeenCalledWith(deferred, expect.anything());
-    expect(getSyncState(deferred).sync_status).toBe('ok');
+    await vi.waitFor(() => expect(getSyncState(deferred).sync_status).toBe('ok'));
   });
 });

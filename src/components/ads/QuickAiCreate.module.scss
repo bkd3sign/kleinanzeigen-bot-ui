@@ -4,22 +4,18 @@
 
 .box {
   background-color: var(--bg-elevated);
-  border: 1px solid var(--border-color);
+  border: var(--border-width) solid var(--border-color);
   border-radius: var(--radius-full);
-  padding: var(--space-1) var(--space-1-5) var(--space-1) var(--space-1);
+  padding: var(--space-1) var(--space-2) var(--space-1) var(--space-1);
   box-shadow: var(--shadow-sm);
   overflow: hidden;
   transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
-
-  &:focus-within {
-    border-color: var(--accent);
-    box-shadow: var(--shadow-accent);
-  }
+  @include field-focus-within;
 
   /* Images or an error make it a card */
   &:has(.imageStrip, .error) {
     border-radius: var(--radius-card);
-    padding: var(--space-1-5);
+    padding: var(--space-2);
   }
 }
 
@@ -33,7 +29,7 @@
   display: flex;
   gap: var(--space-2);
   overflow-x: auto;
-  padding: var(--space-1-5) var(--space-1-5) var(--space-2);
+  padding: var(--space-2) var(--space-2) var(--space-2);
 }
 
 .thumb {
@@ -43,7 +39,7 @@
   height: var(--size-56);
   border-radius: var(--radius-lg-plus);
   overflow: hidden;
-  border: 1px solid var(--border-color);
+  border: var(--border-width) solid var(--border-color);
 }
 
 .thumbImg {
@@ -70,7 +66,7 @@
 .inputRow {
   display: flex;
   align-items: center;
-  gap: var(--space-1-5);
+  gap: var(--space-2);
 }
 
 /* One line at control height; long text scrolls sideways instead of growing the field */
@@ -110,11 +106,11 @@
 /* Result dialog: price beside its type, like the form's row; stacked on phones */
 .priceRow {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-4);
 
   @media (max-width: 560px) {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -124,7 +120,7 @@
   flex-direction: column;
   gap: var(--space-2);
   padding-top: var(--space-4);
-  border-top: 1px solid var(--border-color);
+  border-top: var(--border-width) solid var(--border-color);
 }
 
 .refineLabel {
@@ -162,7 +158,7 @@
   .input {
     min-width: 0;
     padding: var(--space-2) var(--space-1);
-    font-size: var(--font-size-sm-minus);
+    font-size: var(--font-size-sm);
   }
 }
 

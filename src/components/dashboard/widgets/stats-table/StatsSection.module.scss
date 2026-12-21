@@ -2,7 +2,7 @@
 
 // Search field in the card head.
 .search {
-  width: 220px;
+  width: var(--size-220);
   max-width: 100%;
 }
 
@@ -33,25 +33,99 @@
 }
 
 .historyScroll {
-  max-height: 240px;
+  max-height: var(--size-240);
   overflow-y: auto;
+  // The round table above the day list has none to scroll: both keep the same width
+  scrollbar-gutter: stable;
 }
 
-.historyTitle {
-  margin: 0 0 var(--space-2);
-  font-size: var(--font-size-xs);
-  font-weight: var(--font-semibold);
-  color: var(--text-secondary);
+.historyFull {
+  max-height: none;
 }
 
 .historyTable {
+  width: 100%;
   table-layout: fixed;
-  min-width: 1984px;
+
+  th,
+  td {
+    padding-inline: var(--space-2);
+  }
+
+  // The figure columns: one width in both tables, set on the head cells (fixed layout)
+  th:not(:first-child) {
+    width: var(--size-104);
+  }
+
+  // A long first cell (round period) wraps, even inside a date
+  th:first-child,
+  td:first-child {
+    overflow-wrap: anywhere;
+  }
+}
+
+.dualShort {
+  display: none;
+}
+
+// The opened row's content is as wide as the visible part of the sideways scrolling ad table (`--detail-width`, set
+// from the scroll container) and stays at its left edge when the table scrolls.
+.detailPanel {
+  position: sticky;
+  left: 0;
+  box-sizing: border-box;
+  width: var(--detail-width, 100%);
+  max-width: 100%;
+}
+
+.repostNarrow {
+  display: none;
+}
+
+// A narrow widget cell shows the short separator text and tightens the cell padding so the four columns fit (the
+// first column wraps).
+@include cell-narrow(600px) {
+  .historyTable th:not(:first-child) {
+    width: var(--size-64);
+  }
+
+  .dualLong {
+    display: none;
+  }
+
+  .dualShort {
+    display: inline;
+  }
+
+  .repostWide {
+    display: none;
+  }
+
+  .repostNarrow {
+    display: inline;
+  }
+}
+
+// The day an ad was published again: its counters start at 0 after this line.
+.repostRow {
+  background: var(--yellow-muted);
+  color: var(--text-secondary);
+}
+
+.repostText {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.repostIcon {
+  flex: 0 0 auto;
+  width: var(--space-3);
+  height: var(--space-3);
 }
 
 .noData {
-  color: var(--text-muted);
-  font-size: var(--font-size-xs);
+  @include text-caption(muted);
   padding: var(--space-3) 0;
 }
 
@@ -71,7 +145,7 @@
 }
 
 .compactItem {
-  border-bottom: 1px solid var(--border-color);
+  border-bottom: var(--border-width) solid var(--border-color);
 
   &:last-child {
     border-bottom: 0;
@@ -81,9 +155,9 @@
 .compactRow {
   display: flex;
   align-items: center;
-  gap: var(--space-2-5);
+  gap: var(--space-2);
   width: 100%;
-  padding: var(--space-2-5) 0;
+  padding: var(--space-2) 0;
   font: inherit;
   color: var(--text-primary);
   text-align: left;
@@ -93,7 +167,7 @@
 
   // Phones: list-row height (44px touch target)
   @media (max-width: 560px) {
-    min-height: var(--touch-target);
+    min-height: var(--hit-area);
   }
 
   &:focus-visible {

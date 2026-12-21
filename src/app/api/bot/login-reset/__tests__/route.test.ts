@@ -19,7 +19,7 @@ vi.mock('@/lib/vnc/lifecycle', () => ({
 vi.mock('@/lib/messaging/gateway', () => ({ stopSession: () => { h.calls.push('stopMessaging'); } }));
 vi.mock('@/lib/bot/browser-cleanup', async (orig) => ({
   ...(await orig<typeof import('@/lib/bot/browser-cleanup')>()),
-  ensureProfileFreeForLaunch: async () => { h.calls.push('free'); if (h.jobStartsDuringStop) h.jobRunning = true; return h.free; },
+  ensureProfileFreeForLaunch: async () => { h.calls.push('free'); if (h.jobStartsDuringStop) h.jobRunning = true; return { free: h.free, holders: h.free ? [] : null }; },
 }));
 
 import { POST } from '../route';

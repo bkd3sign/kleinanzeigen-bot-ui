@@ -1,3 +1,5 @@
+@use '../../styles/mixins' as *;
+
 // Phone ads list: one row per ad. The row look comes from shared primitives (Badge, SelectCheck, Button).
 
 .list {
@@ -12,8 +14,8 @@
   grid-template-columns: auto minmax(0, 1fr) auto auto;
   align-items: center;
   gap: var(--space-3);
-  padding: var(--space-3) var(--space-2) var(--space-3) var(--space-3-5);
-  border-bottom: 1px solid var(--border-color);
+  padding: var(--space-3) var(--space-2) var(--space-3) var(--space-3);
+  border-bottom: var(--border-width) solid var(--border-color);
   background: var(--bg-elevated);
   cursor: pointer;
 
@@ -74,7 +76,7 @@
 
 .thumbWrapSelected .thumb {
   border-color: var(--accent);
-  box-shadow: 0 0 0 var(--space-px) var(--accent);
+  box-shadow: 0 0 0 var(--ring-width-sm) var(--accent);
 }
 
 /* The phone check is transparent (made for card surfaces): a surface disc keeps it readable on the photo */
@@ -94,30 +96,20 @@
 }
 
 .thumbCount {
-  position: absolute;
-  bottom: var(--space-0-5);
-  right: var(--space-0-5);
-  padding: var(--space-px) var(--space-1);
-  font-size: var(--font-size-2xs);
-  font-weight: var(--font-medium);
-  color: var(--on-overlay);
-  background: var(--overlay-mid);
-  border-radius: var(--radius-sm);
-  line-height: var(--leading-snug);
-  pointer-events: none;
+  @include photo-count-pill;
 }
 
 .main {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1-5);
+  gap: var(--space-2);
   min-width: 0;
 }
 
 .titleRow {
   display: flex;
   align-items: flex-start;
-  gap: var(--space-1-5);
+  gap: var(--space-2);
   min-width: 0;
 }
 
@@ -128,9 +120,7 @@
   overflow: hidden;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
-  color: var(--text-primary);
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-semibold);
+  @include text-title-sm;
   line-height: var(--leading-snug);
   overflow-wrap: anywhere;
 }
@@ -139,9 +129,13 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-2-5);
-  color: var(--text-muted);
-  font-size: var(--font-size-xs);
+  gap: var(--space-2);
+  @include text-micro(muted);
+
+  svg {
+    width: var(--icon-2xs);
+    height: var(--icon-2xs);
+  }
 }
 
 .price {
@@ -153,9 +147,7 @@
 }
 
 .priceValue {
-  color: var(--text-primary);
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-bold);
+  @include text-note(primary, bold);
   line-height: var(--leading-tight);
 }
 

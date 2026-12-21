@@ -42,7 +42,7 @@ export async function POST(request: NextRequest) {
         { status: 401 },
       );
     }
-
+    loginLimiter.reset(`${clientIp}:${email}`);
     const token = createJwt(user, secret);
     const refreshToken = createRefreshToken(user, secret, !!rememberMe);
 

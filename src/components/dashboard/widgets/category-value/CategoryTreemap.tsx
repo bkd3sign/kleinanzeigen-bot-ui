@@ -2,8 +2,10 @@
 
 import { memo, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { BarList, ChoiceItem, ChoiceList, FieldHint, Panel, TreemapTile, type BarItem } from '@/components/ui';
+import { BarList, ChoiceItem, ChoiceList, Panel, TreemapTile, type BarItem } from '@/components/ui';
 import { categoryValues, formatEuro, percentOf, UNCATEGORIZED, unknownCategoryTitle, useCategoryName, type AdListItem, type WidgetSize } from '../sdk';
+import { useSampleOf } from '../sample/ads';
+import { SAMPLE } from './sample';
 import styles from './CategoryTreemap.module.scss';
 
 /** Tiles besides the lead tile per size; with more categories the last one sums the rest as a "more" tile. */
@@ -43,14 +45,8 @@ export const CategoryTreemap = memo(function CategoryTreemap({ ads, size, look =
   const catName = useCategoryName();
   const labelOf = (cat: string) => (cat === UNCATEGORIZED ? UNCATEGORIZED : catName(cat));
 
-  const groups = useMemo(() => categoryValues(ads), [ads]);
-  if (groups.length === 0) {
-    return (
-      <Panel title="Kategorien nach Wert" desc="Wo dein Geld gebunden ist: Summe der aktuellen Preise">
-        <FieldHint>Noch keine Anzeigen.</FieldHint>
-      </Panel>
-    );
-  }
+  const { data: sample, panel } = useSampleOf(SAMPLE, ads, []);
+  const groups = useMemo(() => categoryValues(sample ? sample.ads : ads), [sample, ads]);
 
   const total = groups.reduce((sum, g) => sum + g.value, 0);
 
@@ -78,7 +74,11 @@ export const CategoryTreemap = memo(function CategoryTreemap({ ads, size, look =
   };
 
   const totalLine = <strong className={styles.total}>Gesamt: {formatEuro(total)}</strong>;
-  const header = { title: 'Kategorien nach Wert', desc: 'Wo dein Geld gebunden ist: Summe der aktuellen Preise' };
+  const header = {
+    title: 'Kategorien nach Wert',
+    desc: 'Wo dein Geld gebunden ist: Summe der aktuellen Preise',
+    sample: panel,
+  };
 
   if (look === 'bars') {
     // Up to the size's row count; beyond it the last row sums the rest (at l the sum takes the 12th row).

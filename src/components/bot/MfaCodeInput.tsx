@@ -1,8 +1,7 @@
 'use client';
 
 import { useState, useCallback } from 'react';
-import { Button, Input, LinkButton, UiIcon, useToast } from '@/components/ui';
-import { BotBanner } from './BotBanner';
+import { Button, Input, LinkButton, Notice, UiIcon, useToast } from '@/components/ui';
 import styles from './MfaBanner.module.scss';
 
 interface MfaCodeInputProps {
@@ -73,36 +72,45 @@ export function MfaCodeInput({ title, description, onSubmit, onPrepare, submitPe
   }
 
   return (
-    <BotBanner icon={<UiIcon name="lock" size={20} />} title={title} description={description}>
-      <div className={styles.form}>
-        <input
-          className={styles.input}
-          type="text"
-          inputMode="numeric"
-          pattern="[0-9]*"
-          maxLength={8}
-          placeholder="000000"
-          value={code}
-          onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
-          onKeyDown={(e) => e.key === 'Enter' && handleSubmit()}
-          disabled={submitPending || preparePending}
-          autoFocus
-        />
-        <Button
-          variant="primary"
-          size="sm"
-          onClick={handleSubmit}
-          disabled={submitPending || preparePending || code.length < 4}
-        >
-          {submitPending ? 'Wird geprüft…' : 'Code bestätigen'}
-        </Button>
-      </div>
-      <div className={styles.desc}>
-        Code abgelaufen?{' '}
-        <LinkButton onClick={handlePrepare} disabled={preparePending}>
-          {preparePending ? 'Wird neu gestartet…' : 'Neuen Code anfordern'}
-        </LinkButton>
-      </div>
-    </BotBanner>
+    <Notice
+      tone="warning"
+      icon={<UiIcon name="lock" size={null} strokeWidth={1.75} />}
+      title={title}
+      extra={(
+        <div className={styles.controls}>
+          <div className={styles.form}>
+            <input
+              className={styles.input}
+              type="text"
+              inputMode="numeric"
+              pattern="[0-9]*"
+              maxLength={8}
+              placeholder="000000"
+              value={code}
+              onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
+              onKeyDown={(e) => e.key === 'Enter' && handleSubmit()}
+              disabled={submitPending || preparePending}
+              autoFocus
+            />
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={handleSubmit}
+              disabled={submitPending || preparePending || code.length < 4}
+            >
+              {submitPending ? 'Wird geprüft…' : 'Code bestätigen'}
+            </Button>
+          </div>
+          <div className={styles.desc}>
+            Code abgelaufen?{' '}
+            <LinkButton onClick={handlePrepare} disabled={preparePending}>
+              {preparePending ? 'Wird neu gestartet…' : 'Neuen Code anfordern'}
+            </LinkButton>
+          </div>
+        </div>
+      )}
+    >
+      {description}
+    </Notice>
   );
 }

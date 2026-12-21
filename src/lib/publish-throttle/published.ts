@@ -6,7 +6,7 @@ import { adsCount } from '@/lib/publish-queue-text';
 import { resolveExistingPath } from '@/lib/fs/resolve-path';
 import { toNFC } from '@/lib/images/normalize';
 import type { Job } from '@/types/bot';
-import { readQueue, recordPublished, writeQueue } from './store';
+import { readQueue, recordPublished, updateQueue } from './store';
 
 const timeOf = (value: unknown): number => {
   if (value instanceof Date) return value.getTime();
@@ -20,14 +20,27 @@ export const ALL_PUBLISHED_LINE = '[Limit] alle Anzeigen bereits veröffentlicht
 export const AD_PUBLISHED = new RegExp(`${PER_AD_LINE_PREFIX}(?:ERFOLG: Anzeige mit ID \\d+ veröffentlicht|SUCCESS: ad published with ID \\d+)`, 'm');
 
 /** The bot's line after a republish that renamed the ad's local files: `Lokale Pfadumbenennung (ID <old> -> ID <new>[ (YAML had ID <yaml>)]): …`. */
-const RENAMED = /(?:Lokale Pfadumbenennung|Local path renaming) \(ID (\d+) -> ID \d+(?: \(YAML had ID (\d+)\))?\)/g;
+const RENAMED = /(?:Lokale Pfadumbenennung|Local path renaming) \(ID (\d+) -> ID (\d+)(?: \(YAML had ID (\d+)\))?\)/g;
+
+/** The reposts the bot reported in this log, old id → new id, each pair once. */
+export function renamedPairs(log: string): { from: number; to: number }[] {
+  const seen = new Set<string>();
+  const pairs: { from: number; to: number }[] = [];
+  for (const m of log.matchAll(RENAMED)) {
+    const key = `${m[1]}>${m[2]}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    pairs.push({ from: Number(m[1]), to: Number(m[2]) });
+  }
+  return pairs;
+}
 
 /** The old ids of the ads whose local files the bot renamed in this log. */
 function renamedAdIds(log: string): Set<number> {
   const ids = new Set<number>();
   for (const m of log.matchAll(RENAMED)) {
     ids.add(Number(m[1]));
-    if (m[2]) ids.add(Number(m[2]));
+    if (m[3]) ids.add(Number(m[3]));
   }
   return ids;
 }
@@ -87,27 +100,28 @@ export function unpublishedFiles(workspace: string, files: string[] | undefined,
  * Ads a stopped run already published no longer hold a slot of the queue: they leave `reserved` and count as published now, so the
  * rolling window stays right. Only files that are still reserved are counted (a finished run settled its own files already).
  */
-export function settlePublished(workspace: string, dropped: string[]): void {
+export async function settlePublished(workspace: string, dropped: string[]): Promise<void> {
   if (dropped.length === 0) return;
   const drop = new Set(dropped.map(toNFC));
-  const state = readQueue(workspace);
-  const held = state.reserved.filter((f) => drop.has(toNFC(f)));
+  const held = readQueue(workspace).reserved.filter((f) => drop.has(toNFC(f)));
   if (held.length === 0) return;
-  writeQueue(workspace, { ...state, reserved: state.reserved.filter((f) => !drop.has(toNFC(f))) });
-  recordPublished({ at: new Date().toISOString(), workspace, count: held.length });
+  // Log first, then free: a crash between the two double-counts slots (conservative) instead of losing them (over-release).
+  await recordPublished({ at: new Date().toISOString(), workspace, count: held.length });
+  // Applied to the stored state: other steps may have changed the queue while the log was written.
+  await updateQueue(workspace, (state) => ({ state: { ...state, reserved: state.reserved.filter((f) => !drop.has(toNFC(f))) }, result: undefined }));
 }
 
 /**
  * Before an automatic re-run of the SAME job: drops the ads its earlier attempt published (also the ones the bot renamed) from `job.files`
  * (settling them, see `settlePublished`) and says so in the log. False when nothing is left, then the job must not run again.
  */
-export function trimForRerun(job: Job): boolean {
+export async function trimForRerun(job: Job): Promise<boolean> {
   if (job.command.split(/\s+/)[0] !== 'publish') return true;
   const left = unpublishedFiles(job.workspace, job.files, job.started_at, lastAttemptOutput(job));
   if (left === null || left.length === job.files!.length) return true;
   const leftSet = new Set(left.map(toNFC));
   const dropped = job.files!.filter((f) => !leftSet.has(toNFC(f)));
-  settlePublished(job.workspace, dropped);
+  await settlePublished(job.workspace, dropped);
   if (left.length === 0) {
     if (!job.output.includes(ALL_PUBLISHED_LINE)) job.output += `\n${ALL_PUBLISHED_LINE}\n`;
     // Everything the job had to do is done: it ends as a success, not as a failure that would send a failed push.

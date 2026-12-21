@@ -11,12 +11,18 @@
     flex-direction: column;
 
     &:has(.menu) > .trigger {
-      border-bottom: 1px solid var(--border-color);
+      border-bottom: var(--border-width) solid var(--border-color);
       padding-bottom: var(--space-2);
       margin-bottom: var(--space-1);
     }
 
-    /* Opened from the tab bar's „System“: the menu is already unfolded, its header names the user */
+    /* Opened from the tab bar's system tab: the menu is already unfolded, its header names the user;
+       it fills the drawer (Header.module.scss) so the body can scroll between header and footer */
+    :global(html[data-tabbar='true']) & {
+      flex: 1 1 auto;
+      min-height: 0;
+    }
+
     :global(html[data-tabbar='true']) & > .trigger {
       display: none;
     }
@@ -33,7 +39,7 @@
     &::after {
       content: '';
       position: absolute;
-      inset: calc((var(--header-control-height) - var(--space-11)) / 2);
+      inset: calc((var(--header-control-height) - var(--hit-area)) / 2);
     }
   }
 }
@@ -41,22 +47,6 @@
 .triggerOpen {
   border-color: var(--border-color-hover);
   background-color: var(--bg-hover);
-}
-
-/* Avatar: initials on a dark gradient circle */
-.avatar {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: var(--space-6);
-  height: var(--space-6);
-  flex-shrink: 0;
-  border-radius: var(--radius-circle);
-  background: linear-gradient(135deg, var(--text-primary), var(--text-secondary));
-  color: var(--text-inverse);
-  font-size: var(--font-size-2xs);
-  font-weight: var(--font-bold);
-  letter-spacing: var(--tracking-tight-display);
 }
 
 .profileName {
@@ -89,7 +79,7 @@
     height: var(--icon-2xs);
     fill: none;
     stroke: currentColor;
-    stroke-width: 2;
+    stroke-width: var(--border-width-thick);
     stroke-linecap: round;
     stroke-linejoin: round;
   }
@@ -103,7 +93,7 @@
 @media (min-width: 561px) {
   .trigger {
     gap: var(--space-2);
-    padding: 0 var(--space-3) 0 var(--space-1-75);
+    padding: 0 var(--space-3) 0 var(--space-2);
   }
 }
 
@@ -124,9 +114,9 @@
 /* Profile dropdown: 280px card, header, labelled sections, rows with a muted tag */
 .menu {
   position: absolute;
-  top: calc(100% + var(--space-2-5));
+  top: calc(100% + var(--space-2));
   right: 0;
-  width: 280px;
+  width: var(--size-280);
   padding: var(--space-4) var(--space-4) var(--space-3);
   @include popover-surface;
   z-index: var(--z-dropdown);
@@ -145,20 +135,36 @@
 }
 
 .menuHeader {
-  margin-bottom: var(--space-1-5);
+  margin-bottom: var(--space-2);
   padding: 0 var(--space-1) var(--space-3);
-  border-bottom: 1px solid var(--border-color);
+  border-bottom: var(--border-width) solid var(--border-color);
 
   @media (max-width: 560px) {
     padding: var(--space-3) var(--space-4);
   }
 }
 
+/* Drawer: avatar, name and account on the left, round close button on the right */
+.menuHeaderDrawer {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-bottom: 0;
+  padding: var(--space-3) 0;
+}
+
+.menuHeaderText {
+  flex: 1;
+  min-width: 0;
+}
+
+.menuClose {
+  flex-shrink: 0;
+}
+
 .menuHeaderTitle {
+  @include text-note(primary, bold);
   overflow: hidden;
-  color: var(--text-primary);
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-bold);
   line-height: var(--leading-tight);
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -167,18 +173,15 @@
 .menuHeaderSub {
   margin-top: var(--space-0-75);
   overflow: hidden;
-  color: var(--text-muted);
-  font-size: var(--font-size-xs);
+  @include text-caption(muted);
   font-weight: var(--font-medium);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .sectionLabel {
-  padding: var(--space-2) var(--space-1-5) var(--space-1);
-  color: var(--text-muted);
-  font-size: var(--font-size-2xs);
-  font-weight: var(--font-bold);
+  @include text-micro(muted, bold);
+  padding: var(--space-2) var(--space-2) var(--space-1);
   letter-spacing: var(--tracking-wide);
   text-transform: uppercase;
 
@@ -193,7 +196,7 @@
   justify-content: space-between;
   gap: var(--space-2);
   width: 100%;
-  padding: var(--space-1-75) var(--space-2);
+  padding: var(--space-2) var(--space-2);
   border: none;
   border-radius: var(--radius-lg-plus);
   background: none;
@@ -217,7 +220,7 @@
   }
 
   @media (max-width: 560px) {
-    min-height: var(--touch-target);
+    min-height: var(--hit-area);
     padding: var(--space-2) var(--space-4);
     border-radius: 0;
 
@@ -228,11 +231,11 @@
 }
 
 .menuItemLeft {
+  @include text-note(null, semibold);
   display: flex;
   align-items: center;
-  gap: var(--space-2-5);
-  font-size: var(--font-size-sm-minus);
-  font-weight: var(--font-semibold);
+  min-width: 0;
+  gap: var(--space-2);
 
   @media (max-width: 560px) {
     font-size: var(--font-size-sm);
@@ -253,20 +256,9 @@
     height: var(--icon-sm-plus);
     fill: none;
     stroke: currentColor;
-    stroke-width: 2;
+    stroke-width: var(--border-width-thick);
     stroke-linecap: round;
     stroke-linejoin: round;
-  }
-}
-
-/* Rows only on phones with the tab bar (there the header has no theme switch) */
-.menuItemPhoneOnly {
-  display: none;
-
-  @media (max-width: 560px) {
-    :global(html[data-tabbar='true']) & {
-      display: flex;
-    }
   }
 }
 
@@ -283,22 +275,82 @@
 
 /* Tag text comes from data-tag (::after), so the row's label and accessible name stay the plain action */
 .menuItemTag {
-  color: var(--text-muted);
-  font-size: var(--font-size-xs);
+  @include text-caption(muted);
   font-weight: var(--font-medium);
+
+  flex-shrink: 0;
 
   &::after {
     content: attr(data-tag);
   }
+}
 
-  /* Phones: plain rows, no tags (System, Global, Info …) */
-  @media (max-width: 560px) {
-    display: none;
-  }
+/* A long label gives way to the tag: ellipsis instead of a wrap or overflow */
+.menuItemLabel {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .separator {
-  height: 1px;
-  margin: var(--space-1-5) var(--space-1);
-  background-color: var(--border-color);
+  @include divider-h;
+  margin: var(--space-2) var(--space-1);
+}
+
+/* Side drawer (phones with the tab bar): header and footer stay, the body scrolls; rounded rows inset from the edges */
+.menu.menuDrawer {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  /* The one horizontal inset of the drawer: header, rows, lines, theme choice and logout all start and end on it */
+  padding: calc(var(--safe-top) + var(--space-5)) var(--space-4) 0;
+
+  .menuItem {
+    padding: var(--space-2) var(--space-3);
+    border-radius: var(--radius-xl);
+  }
+
+  .sectionLabel {
+    padding: var(--space-3) var(--space-3) var(--space-1);
+  }
+
+  /* The row of the current page */
+  .menuItem[aria-current='page'],
+  .menuItem[aria-current='page']:hover {
+    background-color: var(--accent-muted);
+    color: var(--accent);
+
+    .menuItemIcon {
+      color: var(--accent);
+    }
+  }
+}
+
+.menuBodyDrawer {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 0 0 var(--space-2);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  /* A scroller re-enables panning for its subtree: keep horizontal drags for swipe-to-close */
+  touch-action: pan-y;
+
+  /* Lines span exactly the width of the rows */
+  .separator {
+    margin-inline: 0;
+  }
+}
+
+/* Pinned at the bottom: theme choice and logout */
+.menuFooter {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-3) 0 calc(var(--space-4) + var(--safe-bottom));
+
+  .logoutButton {
+    width: 100%;
+  }
 }

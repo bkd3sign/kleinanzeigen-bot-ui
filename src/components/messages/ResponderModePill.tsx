@@ -27,9 +27,9 @@ export function ResponderModePill({ className, modeOnly = false }: { className?:
   return (
     <span className={className}>
       <Badge variant={badge?.variant ?? 'muted'} onClick={(e) => open(e.currentTarget)} ariaLabel={`KI-Antworten: ${badge?.long ?? RESPONDER_MODE_SHORT[mode]} – Modus ändern`}>
-        <AdMenuIcon paths={RESPONDER_MODE_ICON[mode]} size={12} />
+        <AdMenuIcon paths={RESPONDER_MODE_ICON[mode]} size="xs-minus" />
         {label}
-        <UiIcon name="chevronDown" size={10} />
+        <UiIcon name="chevronDown" size="2xs" />
       </Badge>
       {menu}
     </span>

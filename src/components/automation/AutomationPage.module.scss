@@ -1,3 +1,5 @@
+@use '../../styles/mixins' as *;
+
 .cardStack {
   display: flex;
   flex-direction: column;
@@ -6,11 +8,7 @@
 
 /* Schedule card */
 .scheduleCard {
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-card);
-  background: var(--bg-elevated);
-  box-shadow: var(--shadow-card-rest);
-  overflow: hidden;
+  @include card-surface;
   transition: box-shadow var(--transition-fast), border-color var(--transition-fast), opacity var(--transition-fast);
 
   &:hover {
@@ -49,24 +47,34 @@
 }
 
 .scheduleName {
-  font-size: var(--font-size-lg);
+  @include text-role(lg, primary, semibold);
   line-height: var(--leading-heading);
-  font-weight: var(--font-semibold);
   letter-spacing: var(--tracking-tight-display);
-  color: var(--text-primary);
 }
 
 .scheduleCommand {
+  @include text-caption(secondary);
   align-self: flex-start;
   padding: var(--space-0-5) var(--space-2);
-  border: 1px solid var(--border-color);
+  border: var(--border-width) solid var(--border-color);
   border-radius: var(--radius-full);
   background: var(--bg-field);
-  font-size: var(--font-size-xs-plus);
   font-family: var(--font-mono);
-  color: var(--text-secondary);
   max-width: 100%;
   overflow-wrap: anywhere;
+}
+
+/* Command chip and the optional per-run cap chip */
+.chipRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+/* The per-run cap field takes a whole row of the form */
+.maxAdsRow {
+  width: 100%;
 }
 
 .scheduleActions {
@@ -84,21 +92,19 @@
 /* Rendered twice per card: the copy inside .scheduleInfo shows on mobile, the copy
    directly under the header shows on desktop (indented like the original row). */
 .scheduleCard > .scheduleDetails {
+  @include text-note(secondary);
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
   padding: var(--space-2) var(--space-6) var(--space-6) calc(var(--space-6) + var(--space-10) + var(--space-4));
-  font-size: var(--font-size-sm-minus);
-  color: var(--text-secondary);
 }
 
 .scheduleInfo .scheduleDetails {
+  @include text-note(secondary);
   display: none;
   flex-wrap: wrap;
   padding: 0;
   gap: var(--space-2);
-  font-size: var(--font-size-sm-minus);
-  color: var(--text-secondary);
 }
 
 /* Items separated by a muted „•“ („Intervall: Täglich 06:00 • Nächster Lauf: …“) */
@@ -114,18 +120,16 @@
 }
 
 .detailItem + .detailItem::before {
+  @include text-micro(muted);
   content: '•';
   margin-right: var(--space-1);
-  font-size: var(--font-size-3xs);
-  color: var(--text-muted);
 }
 
 
 /* Dates and times in the mono metric face */
 .detailValueMono {
-  color: var(--text-primary);
+  @include text-caption(primary);
   font-family: var(--font-mono);
-  font-size: var(--font-size-xs);
 }
 
 /* Last-run time coloured by the job's status, mirroring the icon tile tone */
@@ -161,7 +165,7 @@
 
 /* Same surface as the card (no orange tint, which read as red in dark mode); a hairline separates it */
 .scheduleEdit {
-  border-top: 1px solid var(--border-color);
+  border-top: var(--border-width) solid var(--border-color);
   padding: var(--space-6);
   background: var(--bg-elevated);
   display: flex;
@@ -173,17 +177,17 @@
 .formActions {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-2-5);
+  gap: var(--space-2);
 
 }
 
 .editRow {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-4);
 
   @media (max-width: 767px) {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -220,44 +224,8 @@
   gap: var(--card-gap);
 }
 
-/* Guidance callout: soft panel, 32px info tile, 14px relaxed text, smaller second line */
-.infoBox {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-4);
-  padding: var(--space-4) var(--space-5);
-  background: var(--bg-field);
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-2xl);
-  color: var(--text-secondary);
-}
-
-.infoText {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  min-width: 0;
-  padding-top: var(--space-1);
-}
-
-.infoMain {
-  margin: 0;
-  font-size: var(--font-size-sm);
-  line-height: var(--leading-relaxed);
-}
-
-.infoSub {
-  margin: 0;
-  color: var(--text-muted);
-  font-size: var(--font-size-xs);
-  line-height: var(--leading-relaxed);
-}
-
 .emptyHint {
-  font-size: var(--font-size-sm);
-  color: var(--text-muted);
-  text-align: center;
-  padding: var(--space-8) 0;
+  @include text-empty;
 }
 
 /* Phones: toggle top right in the title row, ▷ and ✎ stacked under it at the right edge */

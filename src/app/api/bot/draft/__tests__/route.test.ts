@@ -34,7 +34,7 @@ const draft = (body: unknown) => POST(new NextRequest('http://localhost/api/bot/
   body: JSON.stringify(body),
 }));
 
-beforeEach(() => {
+beforeEach(async () => {
   root = fs.mkdtempSync(path.join(os.tmpdir(), 'draft-route-'));
   wsA = path.join(root, 'a');
   wsB = path.join(root, 'b');
@@ -78,11 +78,11 @@ describe('POST /api/bot/draft', () => {
   // The bot cannot delete drafts: a run over all new ads must not save a second draft of an ad that already lies there.
   it('without files skips ads already saved as a draft, keeps uncertain ones, and answers 400 when none is left', async () => {
     const a = writeAd(wsA, 'a'); const b = writeAd(wsA, 'b'); const c = writeAd(wsA, 'c');
-    markKaDrafts(wsA, { [a]: { saved_at: '2026-12-05T10:00:00.000Z', title: 'a' }, [c]: { saved_at: '2026-12-05T10:00:00.000Z', title: 'c', uncertain: true } });
+    await markKaDrafts(wsA, { [a]: { saved_at: '2026-12-05T10:00:00.000Z', title: 'a' }, [c]: { saved_at: '2026-12-05T10:00:00.000Z', title: 'c', uncertain: true } });
     expect((await draft({ ads: 'new' })).status).toBe(200);
     expect(m.startJob.mock.calls[0][5]).toEqual({ files: [b, c] });
     m.startJob.mockClear();
-    markKaDrafts(wsA, { [b]: { saved_at: '2026-12-05T10:00:00.000Z', title: 'b' }, [c]: { saved_at: '2026-12-05T10:00:00.000Z', title: 'c' } });
+    await markKaDrafts(wsA, { [b]: { saved_at: '2026-12-05T10:00:00.000Z', title: 'b' }, [c]: { saved_at: '2026-12-05T10:00:00.000Z', title: 'c' } });
     const res = await draft({ ads: 'new' });
     expect(res.status).toBe(400);
     expect((await res.json()).detail).toBe('Alle neuen Anzeigen liegen schon als Entwurf bei Kleinanzeigen');

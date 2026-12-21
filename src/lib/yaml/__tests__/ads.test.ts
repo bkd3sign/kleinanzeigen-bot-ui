@@ -329,6 +329,34 @@ describe('writeAd', () => {
   });
 });
 
+describe('applyAdUpdates completes the category path', () => {
+  const catalog = {
+    categories: {
+      '161/405': { category_name: 'Wearables', group: 'Elektronik', depth: 2, attributes: [], shared: ['wearables.typ_s'] },
+      '161/405/smartwatches': { category_name: 'Smartwatches', group: 'Elektronik', depth: 3, attributes: [], shared: [] },
+    },
+    shared_attributes: { 'wearables.typ_s': { attribute_type: 'STRING', required: true, options: [{ text: 'Smartwatches', value: 'smartwatches' }] } },
+  } as unknown as Parameters<typeof applyAdUpdates>[2];
+
+  it('appends the picker value when the update sends category and attributes', () => {
+    const ad: Record<string, unknown> = { title: 'Uhr', category: '161/173' };
+    applyAdUpdates(ad, { category: '161/405', special_attributes: { 'wearables.typ_s': 'smartwatches' } }, catalog);
+    expect(ad.category).toBe('161/405/smartwatches');
+  });
+
+  it('completes when only the attributes change on a stored parent category', () => {
+    const ad: Record<string, unknown> = { title: 'Uhr', category: '161/405', special_attributes: {} };
+    applyAdUpdates(ad, { special_attributes: { typ_s: 'smartwatches' } }, catalog);
+    expect(ad.category).toBe('161/405/smartwatches');
+  });
+
+  it('leaves the category alone when the update touches neither field', () => {
+    const ad: Record<string, unknown> = { title: 'Uhr', category: '161/405', special_attributes: { typ_s: 'smartwatches' } };
+    applyAdUpdates(ad, { title: 'Neue Uhr' }, catalog);
+    expect(ad.category).toBe('161/405');
+  });
+});
+
 describe('applyAdUpdates', () => {
   it('applies top-level fields', () => {
     const ad: Record<string, unknown> = { title: 'Old', price: 10 };

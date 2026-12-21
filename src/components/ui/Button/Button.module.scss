@@ -13,7 +13,7 @@
   font-weight: var(--font-semibold);
   line-height: var(--leading-tight);
   border-radius: var(--radius-full);
-  border: 1px solid var(--border-color);
+  border: var(--border-width) solid var(--border-color);
   background-color: var(--bg-field);
   color: var(--text-primary);
   cursor: pointer;
@@ -112,14 +112,16 @@
   }
 }
 
+/* Inside a Notice, ghost and outline buttons take its tone border (`--notice-btn-border`, set by Notice; absent elsewhere) */
 .btnGhost {
   background-color: transparent;
-  border-color: transparent;
+  border-color: var(--notice-btn-border, transparent);
   color: var(--text-secondary);
 
   @media (hover: hover) {
     &:hover {
       background-color: var(--bg-hover);
+      border-color: var(--notice-btn-border, var(--border-color-hover));
       color: var(--text-primary);
     }
   }
@@ -127,12 +129,12 @@
 
 .btnOutline {
   background-color: transparent;
-  border-color: var(--border-color);
+  border-color: var(--notice-btn-border, var(--border-color));
   color: var(--text-secondary);
 
   @media (hover: hover) {
     &:hover {
-      border-color: var(--text-muted);
+      border-color: var(--notice-btn-border, var(--text-muted));
       color: var(--text-primary);
     }
   }
@@ -222,7 +224,7 @@
 .btnSm {
   height: var(--btn-height-sm);
   padding: 0 var(--space-3);
-  font-size: var(--font-size-sm-minus);
+  font-size: var(--font-size-sm);
 }
 
 .btnIcon {
@@ -234,7 +236,7 @@
   width: var(--btn-height-sm);
   height: var(--btn-height-sm);
   padding: 0;
-  font-size: var(--font-size-sm-minus);
+  font-size: var(--font-size-sm);
 }
 
 // Small attention dot after the label (e.g. something new inside): centred on the text line, the button's gap before it.
@@ -257,8 +259,3 @@
   animation: btnSpin var(--duration-long) linear infinite;
 }
 
-@keyframes btnSpin {
-  to {
-    transform: rotate(360deg);
-  }
-}

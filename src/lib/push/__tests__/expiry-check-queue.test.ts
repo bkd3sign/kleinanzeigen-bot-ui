@@ -25,14 +25,14 @@ beforeEach(async () => {
   vi.resetModules();
 });
 
-afterEach(() => {
+afterEach(async () => {
   fs.rmSync(dir, { recursive: true, force: true });
   delete process.env.BOT_DIR;
 });
 
 async function body(queued: string[], dueList: { id: string; file: string }[]): Promise<string> {
   const { writeQueue } = await import('@/lib/publish-throttle/store');
-  writeQueue(dir, { entries: queued.map(entry), reserved: [] });
+  await writeQueue(dir, { entries: queued.map(entry), reserved: [] });
   const { expiryBody } = await import('../expiry-check');
   return expiryBody(dir, dueList, NOW);
 }

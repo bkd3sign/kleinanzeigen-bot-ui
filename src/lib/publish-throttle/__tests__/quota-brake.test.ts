@@ -102,14 +102,14 @@ const noRefusalText = () => expect(userText()).not.toMatch(/abgelehnt|blockiert|
 
 /** The server start: live numbers for the accounts that need them, the release on them, then the quota-stopped accounts. */
 const boot = async () => {
-  initPublishThrottle();
+  await initPublishThrottle();
   await vi.advanceTimersByTimeAsync(0);
 };
 
 const waitingGoods = (...names: string[]) => writeQueue(ws, { entries: names.map((n) => entry(writeAd(n))), reserved: [] });
 const stopped = (file = writeAd('a')) => writeQueue(ws, { entries: [entry(file)], reserved: [], stop: FULL_STOP });
 
-beforeEach(() => {
+beforeEach(async () => {
   vi.useFakeTimers();
   vi.setSystemTime(NOW);
   ws = fs.mkdtempSync(path.join(os.tmpdir(), 'quota-brake-'));
@@ -130,7 +130,7 @@ beforeEach(() => {
   Object.assign(h.ka, { used: 100, limit: 100, fetchedAt: Date.now() });
 });
 
-afterEach(() => {
+afterEach(async () => {
   const state = (globalThis as { __publishThrottle?: { timer?: NodeJS.Timeout; quotaTick?: NodeJS.Timeout } }).__publishThrottle;
   clearTimeout(state?.timer);
   clearInterval(state?.quotaTick);
@@ -158,7 +158,7 @@ describe('refreshQuotaForRelease', () => {
 /** Every row of the contention matrix, seen from the account: stop state, pushes, the job log and the texts the user reads. */
 describe('contention matrix: the quota brake on every request path state', () => {
   it('idle, Node answers 200 with a full quota: one request, stop with its numbers, one push, the skipped-job line', async () => {
-    waitingGoods('a', 'b');
+    await waitingGoods('a', 'b');
     answers(100);
     await boot();
     expect(h.fetchAdStats).toHaveBeenCalledTimes(1);
@@ -171,7 +171,7 @@ describe('contention matrix: the quota brake on every request path state', () =>
   });
 
   it('idle, Node answers 200 with free slots: the ads start on the fresh numbers, no stop, no push, no Kontingent line', async () => {
-    waitingGoods('a', 'b');
+    await waitingGoods('a', 'b');
     answers(60);
     await boot();
     expect(stopOf()).toBeUndefined();
@@ -181,7 +181,7 @@ describe('contention matrix: the quota brake on every request path state', () =>
   });
 
   it('Node 403, the fallback browser serves it: an ok answer, the session state stays clean and the ads start', async () => {
-    waitingGoods('a');
+    await waitingGoods('a');
     answers(70);
     await boot();
     expect(getAttempt(ws)).toMatchObject({ status: 'ok', backoffUntil: 0 });
@@ -192,14 +192,14 @@ describe('contention matrix: the quota brake on every request path state', () =>
 
   it('a bot job runs: nothing is asked, a busy browser sets no stop and keeps one without a push or refusal text', async () => {
     h.jobRunning = true;
-    waitingGoods('a');
+    await waitingGoods('a');
     await checkQuotaNow(ws);
     expect(h.fetchAdStats).not.toHaveBeenCalled();
     expect(stopOf()).toBeUndefined();
     expect(h.notifyQuotaStop).not.toHaveBeenCalled();
     expect(h.recordSkippedJob).not.toHaveBeenCalled();
 
-    stopped();
+    await stopped();
     await checkQuotaNow(ws);
     expect(stopOf()).toMatchObject({ reason: 'quota' });
     expect(h.notifyQuotaResume).not.toHaveBeenCalled();
@@ -211,11 +211,11 @@ describe('contention matrix: the quota brake on every request path state', () =>
   it('a bot job runs and the cached numbers are stale: unknown numbers neither set nor lift anything', async () => {
     h.jobRunning = true;
     h.ka.fetchedAt = Date.now() - 25 * HOUR;
-    waitingGoods('a');
+    await waitingGoods('a');
     await boot();
     expect(stopOf()).toBeUndefined();
     expect(h.notifyQuotaStop).not.toHaveBeenCalled();
-    stopped();
+    await stopped();
     await checkQuotaNow(ws);
     expect(stopOf()).toMatchObject({ reason: 'quota' });
     expect(h.notifyQuotaResume).not.toHaveBeenCalled();
@@ -225,7 +225,7 @@ describe('contention matrix: the quota brake on every request path state', () =>
     ['post-job sync, queue slot still held', 'the slot is released'],
     ['VNC kiosk starting or ready without a www tab', 'the kiosk closes'],
   ])('%s: the stop stays, no push, no backoff or refusal text; the retry after %s lifts it with one push and the log line', async () => {
-    stopped();
+    await stopped();
     h.fetchAdStats.mockResolvedValueOnce({ status: 'deferred' });
     await checkQuotaNow(ws);
     expect(stopOf()).toMatchObject({ reason: 'quota' });
@@ -243,7 +243,7 @@ describe('contention matrix: the quota brake on every request path state', () =>
   });
 
   it('VNC kiosk left running with no client: the server-side close ends the wait, the next six-hour tick (no client request) lifts the stop', async () => {
-    stopped();
+    await stopped();
     h.fetchAdStats.mockResolvedValueOnce({ status: 'deferred' });
     await boot();
     expect(stopOf()).toMatchObject({ reason: 'quota' });
@@ -258,7 +258,7 @@ describe('contention matrix: the quota brake on every request path state', () =>
   });
 
   it('a throttled or failed fallback is a real refusal: it only keeps the cached numbers, the stop stays, nothing is pushed or shown as a refusal', async () => {
-    stopped();
+    await stopped();
     h.fetchAdStats.mockResolvedValueOnce({ status: 'blocked' });
     await checkQuotaNow(ws);
     expect(getAttempt(ws)).toMatchObject({ status: 'blocked' });
@@ -270,7 +270,7 @@ describe('contention matrix: the quota brake on every request path state', () =>
   });
 
   it('403 without Retry-After: the first backoff step (5 min) holds the next background request; the stop stays meanwhile and lifts after it', async () => {
-    stopped();
+    await stopped();
     h.fetchAdStats.mockResolvedValueOnce({ status: 'blocked' });
     await checkQuotaNow(ws);
     vi.advanceTimersByTime(4 * MIN);
@@ -287,7 +287,7 @@ describe('contention matrix: the quota brake on every request path state', () =>
   });
 
   it('429 with Retry-After: the longer wait wins; only the explicit user check (force) asks sooner and lifts the stop', async () => {
-    stopped();
+    await stopped();
     h.fetchAdStats.mockResolvedValueOnce({ status: 'blocked', retryAfterMs: 2 * HOUR });
     await checkQuotaNow(ws);
     vi.advanceTimersByTime(30 * MIN + MIN_SYNC_INTERVAL_MS);
@@ -303,7 +303,7 @@ describe('contention matrix: the quota brake on every request path state', () =>
   });
 
   it('the error clears: the next success resets the refusal state, lifts the stop and starts the ads', async () => {
-    stopped();
+    await stopped();
     h.fetchAdStats.mockResolvedValueOnce({ status: 'blocked' });
     await checkQuotaNow(ws);
     vi.advanceTimersByTime(6 * MIN + MIN_SYNC_INTERVAL_MS);
@@ -320,8 +320,8 @@ describe('contention matrix: the quota brake on every request path state', () =>
 describe('live numbers before a timer-driven batch', () => {
   it('the timer refreshes the accounts with general-quota ads waiting before it releases', async () => {
     setLimit({ perWindow: 5 });
-    recordPublished({ at: new Date(NOW.getTime() - 150 * MIN).toISOString(), workspace: ws, count: 5 });
-    waitingGoods('a');
+    await recordPublished({ at: new Date(NOW.getTime() - 150 * MIN).toISOString(), workspace: ws, count: 5 });
+    await waitingGoods('a');
     answers(10);
     await boot();
     expect(h.fetchAdStats).toHaveBeenCalledTimes(1);
@@ -335,9 +335,9 @@ describe('live numbers before a timer-driven batch', () => {
 
   it('a timer-driven batch does not start on cached free numbers when the live ones are full', async () => {
     setLimit({ perWindow: 5 });
-    recordPublished({ at: new Date(NOW.getTime() - 150 * MIN).toISOString(), workspace: ws, count: 5 });
+    await recordPublished({ at: new Date(NOW.getTime() - 150 * MIN).toISOString(), workspace: ws, count: 5 });
     h.ka.used = 10;
-    waitingGoods('a');
+    await waitingGoods('a');
     answers(10);
     await boot();
     answers(100);
@@ -347,21 +347,21 @@ describe('live numbers before a timer-driven batch', () => {
   });
 
   it('asks nothing for an account a failed or higher stop holds, nor one without general-quota ads', async () => {
-    writeQueue(ws, { entries: [entry(writeAd('a'))], reserved: [], stop: { reason: 'failed', since: NOW.toISOString() } });
+    await writeQueue(ws, { entries: [entry(writeAd('a'))], reserved: [], stop: { reason: 'failed', since: NOW.toISOString() } });
     await boot();
     expect(h.fetchAdStats).not.toHaveBeenCalled();
-    writeQueue(ws, { entries: [entry(writeAd('b'), { inGeneralQuota: false })], reserved: [] });
-    releaseNow('timer');
+    await writeQueue(ws, { entries: [entry(writeAd('b'), { inGeneralQuota: false })], reserved: [] });
+    await releaseNow('timer');
     expect(h.fetchAdStats).not.toHaveBeenCalled();
   });
 });
 
 describe('setting the quota stop', () => {
-  it('stops an account with general-quota ads waiting on a full quota: stop numbers, one push, one log line', () => {
-    waitingGoods('a', 'b');
+  it('stops an account with general-quota ads waiting on a full quota: stop numbers, one push, one log line', async () => {
+    await waitingGoods('a', 'b');
 
-    releaseNow('timer');
-    releaseNow('timer');
+    await releaseNow('timer');
+    await releaseNow('timer');
 
     expect(stopOf()).toMatchObject({ reason: 'quota', used: 100, limit: 100 });
     expect(h.notifyQuotaStop).toHaveBeenCalledTimes(1);
@@ -370,28 +370,28 @@ describe('setting the quota stop', () => {
     expect(skippedText(0)).toBe('[Kontingent] Übersprungen – 100 von 100, weiter sobald ein Platz frei ist');
   });
 
-  it('names the resume threshold in the log line when it is below 100', () => {
+  it('names the resume threshold in the log line when it is below 100', async () => {
     setLimit({ resume: 80 });
-    waitingGoods('a');
-    releaseNow('timer');
+    await waitingGoods('a');
+    await releaseNow('timer');
     expect(skippedText(0)).toBe('[Kontingent] Übersprungen – 100 von 100, weiter ab ≤ 80 %');
   });
 
-  it('puts the line into the log of a job that still starts for ads outside the general quota', () => {
-    writeQueue(ws, { entries: [entry(writeAd('a')), entry(writeAd('b'), { inGeneralQuota: false })], reserved: [] });
-    releaseNow('timer');
+  it('puts the line into the log of a job that still starts for ads outside the general quota', async () => {
+    await writeQueue(ws, { entries: [entry(writeAd('a')), entry(writeAd('b'), { inGeneralQuota: false })], reserved: [] });
+    await releaseNow('timer');
     expect(startedLog(0)).toContain('[Kontingent] Übersprungen – 100 von 100, weiter sobald ein Platz frei ist');
     expect(h.startJob).toHaveBeenCalledTimes(1);
     expect(h.recordSkippedJob).not.toHaveBeenCalled();
   });
 
-  it('an account another account\'s request releases gets its own log line; the caller\'s own account is left to the caller', () => {
+  it('an account another account\'s request releases gets its own log line; the caller\'s own account is left to the caller', async () => {
     const other = fs.mkdtempSync(path.join(os.tmpdir(), 'quota-brake-other-'));
     h.users = { u2: other };
     try {
-      waitingGoods('a');
-      writeQueue(other, { entries: [entry(writeAd('b', other))], reserved: [] });
-      releaseAccounts({ caller: { workspace: other, userId: 'u2', options: {} } });
+      await waitingGoods('a');
+      await writeQueue(other, { entries: [entry(writeAd('b', other))], reserved: [] });
+      await releaseAccounts({ caller: { workspace: other, userId: 'u2', options: {} } });
       expect(stopOf()).toMatchObject({ reason: 'quota' });
       expect(readQueue(other).stop).toMatchObject({ reason: 'quota' });
       expect(h.notifyQuotaStop).toHaveBeenCalledTimes(2);
@@ -403,31 +403,31 @@ describe('setting the quota stop', () => {
     }
   });
 
-  it('sets no stop while the account\'s own batch holds reservations (the numbers already count its ads)', () => {
-    writeQueue(ws, { entries: [entry(writeAd('a'))], reserved: [writeAd('r')] });
-    releaseNow('timer');
+  it('sets no stop while the account\'s own batch holds reservations (the numbers already count its ads)', async () => {
+    await writeQueue(ws, { entries: [entry(writeAd('a'))], reserved: [writeAd('r')] });
+    await releaseNow('timer');
     expect(stopOf()).toBeUndefined();
     expect(h.notifyQuotaStop).not.toHaveBeenCalled();
   });
 
-  it('ignores a queue whose ads are all outside the general quota', () => {
-    writeQueue(ws, { entries: [entry(writeAd('a'), { inGeneralQuota: false })], reserved: [] });
-    releaseNow('timer');
+  it('ignores a queue whose ads are all outside the general quota', async () => {
+    await writeQueue(ws, { entries: [entry(writeAd('a'), { inGeneralQuota: false })], reserved: [] });
+    await releaseNow('timer');
     expect(stopOf()).toBeUndefined();
     expect(h.notifyQuotaStop).not.toHaveBeenCalled();
   });
 
-  it('never sets a stop on unknown (stale) numbers', () => {
+  it('never sets a stop on unknown (stale) numbers', async () => {
     h.ka.fetchedAt = Date.now() - 25 * HOUR;
-    waitingGoods('a');
-    releaseNow('timer');
+    await waitingGoods('a');
+    await releaseNow('timer');
     expect(stopOf()).toBeUndefined();
     expect(h.notifyQuotaStop).not.toHaveBeenCalled();
   });
 
-  it('does not replace a higher-ranked stop, sends no quota push and takes no second snapshot for it', () => {
-    writeQueue(ws, { entries: [entry(writeAd('a'))], reserved: [], stop: { reason: 'captcha', since: NOW.toISOString() } });
-    releaseNow('timer');
+  it('does not replace a higher-ranked stop, sends no quota push and takes no second snapshot for it', async () => {
+    await writeQueue(ws, { entries: [entry(writeAd('a'))], reserved: [], stop: { reason: 'captcha', since: NOW.toISOString() } });
+    await releaseNow('timer');
     expect(stopOf()).toMatchObject({ reason: 'captcha' });
     expect(h.notifyQuotaStop).not.toHaveBeenCalled();
     expect(h.snapshotCalls).toBe(1); // the one of the plan input
@@ -435,9 +435,9 @@ describe('setting the quota stop', () => {
 
   it('a stop set again drops a resume line nobody has used yet', async () => {
     setLimit({ perWindow: 5 });
-    recordPublished({ at: NOW.toISOString(), workspace: ws, count: 5 });
+    await recordPublished({ at: NOW.toISOString(), workspace: ws, count: 5 });
     const goods = writeAd('a');
-    writeQueue(ws, { entries: [entry(goods), entry(writeAd('b'), { inGeneralQuota: false })], reserved: [], stop: FULL_STOP });
+    await writeQueue(ws, { entries: [entry(goods), entry(writeAd('b'), { inGeneralQuota: false })], reserved: [], stop: FULL_STOP });
     answers(50);
     await checkQuotaNow(ws);
     expect(stopOf()).toBeUndefined();
@@ -445,7 +445,7 @@ describe('setting the quota stop', () => {
 
     h.ka.used = 100;
     setLimit({ perWindow: null });
-    releaseNow('timer');
+    await releaseNow('timer');
     expect(stopOf()).toMatchObject({ reason: 'quota' });
     expect(startedLog(0)).toEqual(expect.arrayContaining([expect.stringContaining('[Kontingent] Übersprungen')]));
     expect(userText()).not.toContain('fortgesetzt');
@@ -454,8 +454,8 @@ describe('setting the quota stop', () => {
 
 describe('lifting the quota stop', () => {
   it('a refresh that shows a free slot lifts it: one resume push, the log line on the next job, the ads start', async () => {
-    stopped();
-    releaseNow('timer');
+    await stopped();
+    await releaseNow('timer');
     expect(stopOf()).toMatchObject({ reason: 'quota' });
     expect(h.startJob).not.toHaveBeenCalled();
 
@@ -472,7 +472,7 @@ describe('lifting the quota stop', () => {
 
   it('holds while the used share stays above the resume threshold and lifts at it', async () => {
     setLimit({ resume: 80 });
-    stopped();
+    await stopped();
     answers(85);
     await checkQuotaNow(ws, { force: true });
     expect(stopOf()).toMatchObject({ reason: 'quota' });
@@ -485,7 +485,7 @@ describe('lifting the quota stop', () => {
   });
 
   it('a refresh that still shows a full quota keeps it and pushes nothing', async () => {
-    stopped();
+    await stopped();
     answers(100);
     await checkQuotaNow(ws);
     expect(stopOf()).toMatchObject({ reason: 'quota' });
@@ -493,7 +493,7 @@ describe('lifting the quota stop', () => {
   });
 
   it('does not lift another kind of stop', async () => {
-    writeQueue(ws, { entries: [entry(writeAd('a'))], reserved: [], stop: { reason: 'captcha', since: NOW.toISOString() } });
+    await writeQueue(ws, { entries: [entry(writeAd('a'))], reserved: [], stop: { reason: 'captcha', since: NOW.toISOString() } });
     answers(10);
     await checkQuotaNow(ws);
     expect(stopOf()).toMatchObject({ reason: 'captcha' });
@@ -502,32 +502,32 @@ describe('lifting the quota stop', () => {
 
   it('after a finished job the stop is re-checked with fresh numbers', async () => {
     const file = writeAd('a');
-    writeQueue(ws, { entries: [entry(writeAd('b'))], reserved: [file], stop: FULL_STOP });
+    await writeQueue(ws, { entries: [entry(writeAd('b'))], reserved: [file], stop: FULL_STOP });
     answers(60);
 
-    onPublishJobFinished({ job_id: 'j-done', command: 'publish --ads=all', status: 'completed', started_at: '2026-12-13T10:00:00.000Z', output: '', user_id: 'u1', workspace: ws, files: [file] } as Job);
+    await onPublishJobFinished({ job_id: 'j-done', command: 'publish --ads=all', status: 'completed', started_at: '2026-12-13T10:00:00.000Z', output: '', user_id: 'u1', workspace: ws, files: [file] } as Job);
     await vi.waitFor(() => expect(h.notifyQuotaResume).toHaveBeenCalledWith(ws, 60, 100));
     expect(stopOf()).toBeUndefined();
   });
 
-  it('numbers another path just synced (open app, „Aktualisieren“, the scheduler\'s skip sync) lift it at once and start the ads', () => {
-    stopped();
+  it('numbers another path just synced (open app, „Aktualisieren“, the scheduler\'s skip sync) lift it at once and start the ads', async () => {
+    await stopped();
     h.ka.used = 40;
-    reevaluateQuota(ws);
+    await reevaluateQuota(ws);
     expect(stopOf()).toBeUndefined();
     expect(h.notifyQuotaResume).toHaveBeenCalledWith(ws, 40, 100);
     expect(startedLog(0)).toContain('[Kontingent] 40 von 100 – fortgesetzt');
   });
 
-  it('re-evaluating a full quota changes nothing, and an account without a quota stop is left alone', () => {
-    stopped();
-    reevaluateQuota(ws);
+  it('re-evaluating a full quota changes nothing, and an account without a quota stop is left alone', async () => {
+    await stopped();
+    await reevaluateQuota(ws);
     expect(stopOf()).toMatchObject({ reason: 'quota' });
     expect(h.notifyQuotaResume).not.toHaveBeenCalled();
 
-    writeQueue(ws, { entries: [], reserved: [], stop: { reason: 'captcha', since: NOW.toISOString() } });
+    await writeQueue(ws, { entries: [], reserved: [], stop: { reason: 'captcha', since: NOW.toISOString() } });
     h.ka.used = 10;
-    reevaluateQuota(ws);
+    await reevaluateQuota(ws);
     expect(stopOf()).toMatchObject({ reason: 'captcha' });
   });
 });
@@ -537,8 +537,8 @@ describe('the six-hour tick', () => {
     const other = fs.mkdtempSync(path.join(os.tmpdir(), 'quota-brake-other-'));
     h.users = { u2: other };
     try {
-      stopped();
-      writeQueue(other, { entries: [entry(writeAd('b', other))], reserved: [], stop: { reason: 'failed', since: '2026-12-13T08:00:00.000Z' } });
+      await stopped();
+      await writeQueue(other, { entries: [entry(writeAd('b', other))], reserved: [], stop: { reason: 'failed', since: '2026-12-13T08:00:00.000Z' } });
       h.fetchAdStats.mockResolvedValueOnce({ status: 'deferred' });
       await boot();
       expect(h.fetchAdStats).toHaveBeenCalledTimes(1);
@@ -561,10 +561,10 @@ describe('the six-hour tick', () => {
     }
   });
 
-  it('is one interval for the process, however often the server initialises', () => {
-    initPublishThrottle();
+  it('is one interval for the process, however often the server initialises', async () => {
+    await initPublishThrottle();
     const first = (globalThis as { __publishThrottle?: { quotaTick?: NodeJS.Timeout } }).__publishThrottle?.quotaTick;
-    initPublishThrottle();
+    await initPublishThrottle();
     expect(first).toBeDefined();
     expect((globalThis as { __publishThrottle?: { quotaTick?: NodeJS.Timeout } }).__publishThrottle?.quotaTick).toBe(first);
   });

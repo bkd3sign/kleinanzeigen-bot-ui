@@ -1,8 +1,7 @@
 'use client';
 
 import { useCallback } from 'react';
-import { Badge, Button, PageAction, UiIcon, useToast } from '@/components/ui';
-import { BotBanner } from '@/components/bot/BotBanner';
+import { Badge, Button, Notice, PageAction, UiIcon, useToast } from '@/components/ui';
 import { useResponderStatus, useResponderControl, useStartMessaging } from '@/hooks/useMessages';
 import { isResponderActive } from '@/lib/messaging/responderBadge';
 import { localClock } from '@/lib/format-date';
@@ -65,24 +64,29 @@ export function ResponderProtectionBanner() {
   const pause = describePause(status);
   if (pause) {
     return (
-      <BotBanner tone={pause.tone} title={pause.title} description={pause.description}>
-        {status.pause?.reason !== 'mfa' && (
+      <Notice
+        tone={pause.tone}
+        title={pause.title}
+        actions={status.pause?.reason !== 'mfa' && (
           <Button variant="primary" size="sm" loading={start.isPending} disabled={start.isPending} onClick={handleLogin}>
             Jetzt anmelden
           </Button>
         )}
-      </BotBanner>
+      >
+        {pause.description}
+      </Notice>
     );
   }
 
   if (status.backoff && status.backoff.consecutiveErrors >= BACKOFF_HINT_AFTER) {
     const next = localClock(status.backoff.nextPollAt);
     return (
-      <BotBanner
+      <Notice
         tone="info"
         title={status.backoff.kind === 'rate_limit' ? 'Kleinanzeigen begrenzt gerade die Anfragen' : 'Kleinanzeigen gerade nicht erreichbar'}
-        description={`${status.backoff.consecutiveErrors} Abrufe in Folge fehlgeschlagen.${next ? ` Nächster Versuch um ${next}` : ''} — die Auto-Antwort bleibt an.`}
-      />
+      >
+        {`${status.backoff.consecutiveErrors} Abrufe in Folge fehlgeschlagen.${next ? ` Nächster Versuch um ${next}` : ''} — die Auto-Antwort bleibt an.`}
+      </Notice>
     );
   }
 

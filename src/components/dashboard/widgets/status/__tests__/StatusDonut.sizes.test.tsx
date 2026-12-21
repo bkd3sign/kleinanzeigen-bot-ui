@@ -4,7 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { ad } from '@/lib/dashboard/__tests__/fixtures';
 
 const mocks = vi.hoisted(() => ({ stats: undefined as unknown }));
-vi.mock('@/hooks/useAdStats', () => ({ useAdStats: () => ({ data: mocks.stats }) }));
+vi.mock('@/hooks/useData', () => ({ useData: () => ({ data: mocks.stats }) }));
 vi.mock('next/link', () => ({ default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => <a href={href} {...rest}>{children}</a> }));
 
 import { StatusDonut } from '../StatusDonut';

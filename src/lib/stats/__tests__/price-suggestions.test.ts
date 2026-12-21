@@ -21,6 +21,8 @@ import {
   MAX_PER_RUN, SUGGESTION_MAX_AGE_MS, dueAds, priceInputKey, resetPriceSuggestionState, runPriceSuggestions,
 } from '../price-suggestions';
 import { loadStats } from '../stats-fetcher';
+import { seedAdStats } from '@/lib/store/__tests__/seed';
+import { checkKaAccount } from '@/lib/store/ka-account';
 
 const CATALOG = { categories: {} } as never;
 const DAY = 24 * 60 * 60_000;
@@ -31,13 +33,13 @@ const ok = (recommended: number) => ({
 
 let ws: string;
 
+let seeded: { last_updated: string; ads: Record<string, unknown> };
+
 function addAd(id: number, extra: Record<string, unknown> = {}, record: Record<string, unknown> = {}) {
   const ad = { id, type: 'OFFER', active: true, title: `Anzeige ${id}`, category: '161/173', price: 100, price_type: 'FIXED', ...extra };
   fs.writeFileSync(path.join(ws, `ad_${id}.yaml`), Object.entries(ad).map(([k, v]) => `${k}: ${JSON.stringify(v)}`).join('\n'));
-  const file = path.join(ws, '.ad-stats.json');
-  const stats = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf-8')) : { schema_version: 1, last_updated: 'x', ads: {} };
-  stats.ads[id] = { current: { views: 1, watchlist: 0, replies: 0, state: 'active', activated_at: null, expires_at: null }, history: {}, ...record };
-  fs.writeFileSync(file, JSON.stringify(stats));
+  seeded.ads[id] = { current: { views: 1, watchlist: 0, replies: 0, state: 'active', activated_at: null, expires_at: null }, history: {}, ...record };
+  seedAdStats(ws, seeded);
 }
 
 const stored = (id: number) => loadStats(ws).ads[String(id)].price_suggestion;
@@ -45,6 +47,7 @@ const run = () => runPriceSuggestions(ws, { pauseMs: 0 });
 
 beforeEach(() => {
   ws = fs.mkdtempSync(path.join(os.tmpdir(), 'price-sugg-'));
+  seeded = { last_updated: 'x', ads: {} };
   h.queueBusy = false;
   h.jobRunning = false;
   h.loadPriceComparison.mockReset().mockResolvedValue(ok(120));
@@ -212,7 +215,7 @@ describe('runPriceSuggestions', () => {
       h.loadPriceComparison.mockResolvedValue({ status: 'format-changed' });
       await expect(run()).resolves.toBe('stopped');
       await expect(run()).resolves.toBe('stopped');
-      expect(console.warn).toHaveBeenCalledTimes(1);
+      expect(vi.mocked(console.warn).mock.calls.filter(([line]) => String(line).includes('unknown format'))).toHaveLength(1);
       expect(stored(1)).toBeUndefined();
     });
 
@@ -229,11 +232,50 @@ describe('runPriceSuggestions', () => {
     it('does not store a section for an ad the sync removed meanwhile', async () => {
       addAd(1);
       h.loadPriceComparison.mockImplementationOnce(async () => {
-        fs.writeFileSync(path.join(ws, '.ad-stats.json'), JSON.stringify({ schema_version: 1, last_updated: 'x', ads: {} }));
+        seedAdStats(ws, { last_updated: 'x', ads: {} });
         return ok(100);
       });
       await run();
       expect(loadStats(ws).ads['1']).toBeUndefined();
     });
+  });
+});
+
+describe('runPriceSuggestions with another Kleinanzeigen account', () => {
+  const session = (userId: number) => {
+    fs.mkdirSync(path.join(ws, '.temp'), { recursive: true });
+    fs.writeFileSync(path.join(ws, '.temp', 'login-session.json'), JSON.stringify({ cookies: 'a=b', userId }));
+  };
+
+  it('asks nothing and stores nothing while the stored account differs from the session', async () => {
+    await checkKaAccount(ws, 1);
+    session(2);
+    addAd(1);
+    await expect(run()).resolves.toBe('stopped');
+    expect(h.loadPriceComparison).not.toHaveBeenCalled();
+    expect(stored(1)).toBeUndefined();
+  });
+
+  it('stops before storing an answer when the account changed during the run', async () => {
+    await checkKaAccount(ws, 1);
+    session(1);
+    addAd(1);
+    addAd(2);
+    h.loadPriceComparison.mockImplementation(async () => {
+      session(2);
+      return ok(120);
+    });
+    await expect(run()).resolves.toBe('stopped');
+    expect(h.loadPriceComparison).toHaveBeenCalledTimes(1);
+    expect(stored(1)).toBeUndefined();
+    expect(stored(2)).toBeUndefined();
+  });
+
+  it('runs as usual for the stored account', async () => {
+    await checkKaAccount(ws, 1);
+    session(1);
+    addAd(1);
+    await expect(run()).resolves.toBe('done');
+    expect(stored(1)).toBeDefined();
   });
 });

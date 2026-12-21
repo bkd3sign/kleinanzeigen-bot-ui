@@ -1,20 +1,19 @@
+@use '../../styles/mixins' as *;
+
 /* Setup wizard styles */
 
 .setupWizard {
   display: flex;
   justify-content: center;
   align-items: center;
-  min-height: 70vh;
+  min-height: var(--centered-page-min-height);
   padding: var(--space-6);
 }
 
 .setupWizardCard {
-  background: var(--bg-elevated);
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-card);
-  box-shadow: var(--shadow-card-rest);
+  @include card-surface(false);
   padding: var(--space-8);
-  max-width: 520px;
+  max-width: var(--size-520);
   width: 100%;
   display: flex;
   flex-direction: column;
@@ -37,12 +36,11 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: var(--font-size-xs);
+  @include text-caption(muted);
   font-weight: var(--font-semibold);
   background: var(--bg-tertiary);
-  color: var(--text-muted);
   border: var(--border-width-thick) solid var(--border-color);
-  transition: all var(--transition-base);
+  transition: all var(--transition-medium);
   flex-shrink: 0;
 }
 
@@ -54,15 +52,15 @@
 
 .setupWizardStepDone {
   background: var(--green);
-  color: white;
+  color: var(--on-overlay);
   border-color: var(--green);
 }
 
 .setupWizardStepLine {
-  width: 40px;
-  height: 2px;
+  width: var(--space-10);
+  height: var(--border-width-thick);
   background: var(--border-color);
-  transition: background var(--transition-base);
+  transition: background var(--transition-medium);
 }
 
 .setupWizardStepLineDone {
@@ -89,18 +87,16 @@
 }
 
 .setupWizardTitle {
-  font-size: var(--font-size-2xl);
-  font-weight: var(--font-extrabold);
+  @include text-role(2xl, primary, extrabold);
   letter-spacing: var(--tracking-display);
-  color: var(--text-primary);
   margin: 0;
   text-align: center;
 }
 
+/* Intro text to the first field: body gap plus space-3, the same 28px as the auth pages */
 .setupWizardDesc {
-  font-size: var(--font-size-sm);
-  color: var(--text-secondary);
-  margin: 0;
+  @include text-note(secondary);
+  margin: 0 0 var(--space-3);
   text-align: center;
   line-height: var(--leading-loose);
 }

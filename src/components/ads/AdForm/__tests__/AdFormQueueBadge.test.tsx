@@ -36,7 +36,7 @@ async function renderForm(props: Partial<React.ComponentProps<typeof AdForm>>) {
 
 beforeEach(() => {
   Object.values(mocks.api).forEach((fn) => fn.mockReset());
-  mocks.api.get.mockImplementation(async (url: string) => (url === '/api/publish-queue' ? { waiting: 1, entries: [{ file: 'ads/ad_a.yaml' }] } : {}));
+  mocks.api.get.mockImplementation(async (url: string) => (url === '/api/publish-queue' ? { waiting: 1, entries: [{ file: 'ads/ad_a.yaml' }] } : url === '/api/data/quota/current' ? null : {}));
   vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => catalog })));
   host = document.createElement('div');
   document.body.appendChild(host);

@@ -7,6 +7,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { aiKeyHint } from '@/lib/ai/key-hint';
 import { useIsPhone } from '@/hooks/useIsPhone';
 import { useStagedImages } from '@/hooks/useStagedImages';
+import { useImagePaste } from '@/hooks/useComposerField';
 import { preparingLabel } from '@/lib/images/prepare';
 import { Button, LinkButton, TileRemoveButton, ImagePreview, Spinner, UiIcon, useToast } from '@/components/ui';
 import { api } from '@/lib/api/client';
@@ -196,12 +197,7 @@ export const QuickAiCreate = forwardRef<QuickAiCreateHandle>(function QuickAiCre
     if (e.target.files?.length) addFiles(Array.from(e.target.files));
   }, [addFiles]);
 
-  const handlePaste = useCallback((e: React.ClipboardEvent<HTMLInputElement>) => {
-    const all = Array.from(e.clipboardData?.files || []);
-    if (!all.length) return;
-    e.preventDefault();
-    addFiles(all);
-  }, [addFiles]);
+  const handlePaste = useImagePaste(addFiles);
 
   const handleDragOver = useCallback((e: React.DragEvent) => {
     e.preventDefault();
@@ -226,7 +222,7 @@ export const QuickAiCreate = forwardRef<QuickAiCreateHandle>(function QuickAiCre
       <div className={`${styles.box} ${styles.boxDisabled}`}>
         <div className={styles.inputRow}>
           <Button variant="outline" size="icon" aria-label="Bilder hinzufügen" disabled>
-            <UiIcon name="image" size={20} />
+            <UiIcon name="image" size="lg" />
           </Button>
           <div className={`${styles.input} ${styles.inputHint}`} title={aiKeyHint(user?.role === 'admin')}>
             <span className={styles.inputHintText}>KI nicht aktiv – API-Key fehlt</span>
@@ -292,7 +288,7 @@ export const QuickAiCreate = forwardRef<QuickAiCreateHandle>(function QuickAiCre
             aria-label="Bilder hinzufügen"
             onClick={() => fileInputRef.current?.click()}
           >
-            <UiIcon name="image" size={20} />
+            <UiIcon name="image" size="lg" />
           </Button>
           <input
             ref={promptRef}

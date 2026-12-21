@@ -1,10 +1,10 @@
 import { jobs, cancelJob } from '@/lib/bot/jobs';
 import { runBotCommand, hasBrowserConnectionError } from '@/lib/bot/runner';
-import { onJobStarting, onJobCompleted } from '@/lib/bot/hooks';
+import { onJobStarting, runCompletionHooks } from '@/lib/bot/hooks';
 import { activateForLegacyBot, restoreLegacyFlips } from '@/lib/bot/legacy/inactive-ids';
 import { stopForBot } from '@/lib/messaging/gateway';
 import { releaseBrowserAndRetrySync } from '@/lib/messaging/release-browser';
-import { ensureProfileFreeForLaunch, getProfileHolderPids } from '@/lib/bot/browser-cleanup';
+import { ensureProfileFreeForLaunch } from '@/lib/bot/browser-cleanup';
 import { readMergedConfig } from '@/lib/yaml/config';
 import { resolveBrowserMode, visibleRunTarget, shouldRetryVisible, canRunVisible, BROWSER_COMMANDS, type BrowserMode } from '@/lib/bot/browser-mode';
 import { diagnoseJobOutput } from '@/lib/bot/diagnostics';
@@ -12,16 +12,16 @@ import { getVncSession, isVncWindowIdle, stopVncKiosk } from '@/lib/vnc/lifecycl
 import { autoVisibleUntil, recordHeadlessRejection, AUTO_VISIBLE_DAYS } from '@/lib/bot/auto-visible';
 import { notifyJobStatus } from '@/lib/push/messages';
 import { reasonOf } from '@/lib/log/reason';
+import { recordJobRun } from '@/lib/store/history';
 import { formatLogTimestamp } from '@/lib/bot/log-time';
 import { trimForRerun } from '@/lib/publish-throttle/published';
 import { onPublishJobFinished } from '@/lib/publish-throttle/runtime';
 import { PREVIOUS_ATTEMPT_MARKER, lastAttemptOutput } from '@/lib/bot/last-attempt';
+import { staleLimitMs, lastBotLineForNotice } from '@/lib/bot/stale-limit';
 
 // The next job waits at most this long for the fresh KA sync after a job (then it starts anyway and the log says so)
 export const POST_JOB_SYNC_WAIT_MS = 30 * 1000;
 
-// Auto-cancel jobs with no output for this many milliseconds
-const STALE_JOB_TIMEOUT_MS = 10 * 60 * 1000; // 10 minutes
 // A job paused at a login wall (waiting_for_user) that nobody answers must not hold the global queue
 const PAUSED_JOB_TIMEOUT_MS = 30 * 60 * 1000; // 30 minutes
 const WATCHDOG_INTERVAL_MS = 30 * 1000; // check every 30s
@@ -74,9 +74,9 @@ export function cancelPendingRetry(jobId: string): void {
  * The job sits in 'queued' during the wait but is NOT in the live queue, so it blocks nothing.
  * Guarded against firing after a cancel or a status change while waiting.
  */
-export function scheduleProfileRetry(job: import('@/types/bot').Job, command: string, workspace: string): boolean {
+export async function scheduleProfileRetry(job: import('@/types/bot').Job, command: string, workspace: string): Promise<boolean> {
   // Ads the failed attempt already published must not be posted again.
-  if (!trimForRerun(job)) return false;
+  if (!(await trimForRerun(job))) return false;
   job.retry_count = (job.retry_count ?? 0) + 1;
   job.status = 'queued';
   job.exit_code = undefined;
@@ -109,9 +109,9 @@ export function scheduleProfileRetry(job: import('@/types/bot').Job, command: st
  * (force_visible also prevents a second visible retry), and remember it so the next AUTO runs
  * start visible straight away.
  */
-export function scheduleVisibleRetry(job: import('@/types/bot').Job, command: string, workspace: string): boolean {
+export async function scheduleVisibleRetry(job: import('@/types/bot').Job, command: string, workspace: string): Promise<boolean> {
   // Ads the failed attempt already published must not be posted again.
-  if (!trimForRerun(job)) return false;
+  if (!(await trimForRerun(job))) return false;
   job.force_visible = true;
   job.status = 'queued';
   job.exit_code = undefined;
@@ -120,10 +120,8 @@ export function scheduleVisibleRetry(job: import('@/types/bot').Job, command: st
   job.hints = undefined;
   job.ad_issues = undefined;
   job.output += '\n--- Kleinanzeigen hat den unsichtbaren Browser abgelehnt. Automatischer Wiederholversuch im sichtbaren Browser ---\n';
-  try {
-    recordHeadlessRejection(workspace);
-    job.output += `[Browser] Auto startet die nächsten ${AUTO_VISIBLE_DAYS} Tage direkt sichtbar und versucht es danach wieder unsichtbar.\n`;
-  } catch { /* preference not writable: this retry still runs visible */ }
+  void recordHeadlessRejection(workspace);
+  job.output += `[Browser] Auto startet die nächsten ${AUTO_VISIBLE_DAYS} Tage direkt sichtbar und versucht es danach wieder unsichtbar.\n`;
   enqueueJob(job.job_id, command, workspace);
   return true;
 }
@@ -225,7 +223,7 @@ async function executeAndAdvance(jobId: string, command: string, workspace: stri
 
   // Start watchdog that auto-cancels stale jobs. Started before the try (setInterval never throws)
   // so the finally can always clear it; last_output_at above gives it a baseline before prep runs.
-  const watchdog = startWatchdog(jobId);
+  const watchdog = startWatchdog(jobId, command, workspace);
 
   try {
     // Launch prep runs INSIDE the try so a throw here (e.g. yaml.load on a hand-edited, malformed
@@ -241,13 +239,13 @@ async function executeAndAdvance(jobId: string, command: string, workspace: stri
 
     // Confirm the profile is free before launch: kills any Chromium still holding THIS workspace's profile, polls (re-killing) until
     // the SingletonLock is released, then clears stale lock files. Session files are kept (no fullWipe) so a warm login survives.
-    if (!(await ensureProfileFreeForLaunch(workspace))) {
-      // Profile not confirmed free within the window: log WHY into the job log — a PID list means a live Chromium survived the kills,
-      // "unbestimmt" a timed-out process lookup, "kein Prozess" a leftover lock file.
-      const holders = await getProfileHolderPids(workspace);
-      const detail = holders === null
-        ? 'unbestimmt (Prozess-Lookup-Timeout unter Last)'
-        : holders.length > 0 ? `noch aktiv: PID ${holders.join(', ')}` : 'kein Prozess mehr (evtl. verwaiste Lock-Datei)';
+    const prep = await ensureProfileFreeForLaunch(workspace);
+    if (!prep.free) {
+      // Profile not confirmed free within the window: log WHY from the last poll — a PID list means a live Chromium survived the
+      // kills, no or an empty list means the process lookup could not decide in time.
+      const detail = prep.holders && prep.holders.length > 0
+        ? `noch aktiv: PID ${prep.holders.join(', ')}`
+        : 'unbestimmt (Prozess-Lookup-Timeout unter Last)';
       const diag = `[Bereinigung] Browser-Profil nicht als frei bestätigt (${detail}) — Start könnte fehlschlagen`;
       console.warn(`[Queue] ${diag}: ${workspace}`);
       const jobRef = jobs.get(jobId);
@@ -265,7 +263,7 @@ async function executeAndAdvance(jobId: string, command: string, workspace: stri
     let retryNow = false;
     if (job && job.status === 'failed' && hasBrowserConnectionError(job.output)) {
       const before = job.output;
-      retryNow = trimForRerun(job);
+      retryNow = await trimForRerun(job);
       rerunNote = job.output.slice(before.length);
       job.output = before;
       if (!retryNow) job.output += rerunNote;
@@ -283,7 +281,7 @@ async function executeAndAdvance(jobId: string, command: string, workspace: stri
 
       // Full crash-recovery wipe (session + cache) before the retry, then confirm the profile is
       // free — matches the manual retry that reliably works after a clean wipe.
-      if (!(await ensureProfileFreeForLaunch(workspace, { fullWipe: true }))) {
+      if (!(await ensureProfileFreeForLaunch(workspace, { fullWipe: true })).free) {
         console.warn(`[Queue] Browser-Profil vor Retry weiterhin gesperrt: ${workspace}`);
       }
       await runBotCommand(command, jobId, workspace);
@@ -310,9 +308,15 @@ async function executeAndAdvance(jobId: string, command: string, workspace: stri
   } finally {
     clearInterval(watchdog);
     restoreLegacyFlips(jobId);
-    const sync = onJobCompleted(jobId, command, workspace);
-    // The slot stays taken while the fresh KA sync of a finished job writes stats/ad files: the next bot run must not
-    // load them half-written. Not after a failed or cancelled job (nothing changed worth waiting for).
+    // Every file and settings write of the finished job lands before the slot is released: the next job must not read half-written state.
+    let sync: Promise<void> | undefined;
+    try {
+      sync = (await runCompletionHooks(jobId, command, workspace))?.sync;
+    } catch (err) {
+      console.warn('[queue] completion hooks failed:', reasonOf(err));
+    }
+    // The slot also stays taken (bounded) while the fresh KA sync of a finished job writes stats/ad files. Not after a failed or
+    // cancelled job (nothing changed worth waiting for).
     const finished = jobs.get(jobId);
     if (sync && finished && finished.status !== 'failed') await waitForPostJobSync(sync, finished);
     globalQueue.__botQueueRunning = null;
@@ -329,7 +333,7 @@ async function executeAndAdvance(jobId: string, command: string, workspace: stri
     if (finalJob && !cancelled && finalJob.status === 'failed'
       && hasBrowserConnectionError(lastAttemptText)
       && (finalJob.retry_count ?? 0) < MAX_PROFILE_RETRIES) {
-      requeued = scheduleProfileRetry(finalJob, command, workspace);
+      requeued = await scheduleProfileRetry(finalJob, command, workspace);
     } else if (finalJob && !cancelled && shouldRetryVisible({
       mode,
       forceVisible: finalJob.force_visible ?? false,
@@ -337,7 +341,7 @@ async function executeAndAdvance(jobId: string, command: string, workspace: stri
       output: lastAttemptText,
       visibleAvailable: canRunVisible(),
     })) {
-      requeued = scheduleVisibleRetry(finalJob, command, workspace);
+      requeued = await scheduleVisibleRetry(finalJob, command, workspace);
     }
     // The user hears about the final state only: a run that is retried automatically is not reported, a cancel never.
     if (finalJob && !cancelled && !requeued) {
@@ -347,11 +351,19 @@ async function executeAndAdvance(jobId: string, command: string, workspace: stri
         console.warn('[queue] push failed:', reasonOf(err)); // best effort: the queue must advance
       }
     }
+    // A run that ends for good leaves one history entry; a run that is retried is recorded by its last attempt.
+    if (finalJob && !requeued) {
+      try {
+        await recordJobRun(workspace, finalJob);
+      } catch (err) {
+        console.warn('[queue] run history failed:', reasonOf(err)); // best effort: the queue must advance
+      }
+    }
 
     processNext();
 
     // A publish batch that left the queue for good settles its ads and lets the throttle start what comes next.
-    if (finalJob && !requeued) onPublishJobFinished(finalJob);
+    if (finalJob && !requeued) await onPublishJobFinished(finalJob);
 
     // Restart ALL messaging sessions stopped by bot jobs (multi-user safe)
     if (!isQueueBusy()) releaseBrowserAndRetrySync();
@@ -372,16 +384,22 @@ async function waitForPostJobSync(sync: Promise<void>, job: import('@/types/bot'
 }
 
 /**
- * Periodically check if a running job has stalled (no output for STALE_JOB_TIMEOUT_MS) or a job
+ * Periodically check if a running job has stalled (no output for `staleLimitMs`, which follows the bot's own result wait) or a job
  * paused for the user has waited longer than PAUSED_JOB_TIMEOUT_MS. Auto-cancels the job so the
- * global queue can advance.
+ * global queue can advance. The workspace config is read once here, not on every tick.
  */
-function startWatchdog(jobId: string): ReturnType<typeof setInterval> {
+function startWatchdog(jobId: string, command: string, workspace: string): ReturnType<typeof setInterval> {
+  let config: Record<string, unknown> | null = null;
+  try {
+    config = readMergedConfig(workspace);
+  } catch {
+    // Malformed config: the launch prep in the job reports it; the watchdog falls back to the default limit.
+  }
   return setInterval(() => {
     const job = jobs.get(jobId);
     if (!job || (job.status !== 'running' && job.status !== 'waiting_for_user')) return;
     const paused = job.status === 'waiting_for_user';
-    const limitMs = paused ? PAUSED_JOB_TIMEOUT_MS : STALE_JOB_TIMEOUT_MS;
+    const limitMs = paused ? PAUSED_JOB_TIMEOUT_MS : staleLimitMs({ command, output: job.output, config });
 
     // Don't auto-cancel a job the user supervises in the VNC browser: with a VNC session whose window was seen recently (client heartbeat)
     // the silence is a manual login/CAPTCHA, not a hang; once the window closes (isVncWindowIdle → true) normal behaviour resumes.
@@ -392,9 +410,10 @@ function startWatchdog(jobId: string): ReturnType<typeof setInterval> {
 
     if (silentMs > limitMs) {
       const silentMin = Math.round(silentMs / 60000);
+      const lastBotLine = paused ? '' : lastBotLineForNotice(job.output);
       job.output += paused
         ? `\n--- Job automatisch abgebrochen: keine Antwort auf die ${job.pause_reason === 'payment' ? 'Bezahlaufforderung' : 'Anmeldeaufforderung'} seit ${silentMin} Minuten ---\n`
-        : `\n--- Job automatisch abgebrochen: kein Output seit ${silentMin} Minuten ---\n`;
+        : `\n--- Job automatisch abgebrochen: kein Output seit ${silentMin} Minuten${lastBotLine ? ` (zuletzt: „${lastBotLine}“)` : ''} ---\n`;
       cancelJob(jobId);
     }
   }, WATCHDOG_INTERVAL_MS);

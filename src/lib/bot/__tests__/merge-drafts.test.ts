@@ -7,12 +7,12 @@ import { mergeDraftPairs } from '../hooks';
 
 let workspace: string;
 
-beforeEach(() => {
+beforeEach(async () => {
   workspace = fs.mkdtempSync(path.join(os.tmpdir(), 'merge-drafts-'));
   delete process.env.BOT_DIR;
 });
 
-afterEach(() => {
+afterEach(async () => {
   fs.rmSync(workspace, { recursive: true, force: true });
   delete process.env.BOT_DIR;
 });
@@ -26,7 +26,7 @@ function makeAd(dir: string, slug: string, data: Record<string, unknown>): strin
 }
 
 describe('mergeDraftPairs', () => {
-  it('merges matching draft+download: LOCAL_ONLY_FIELDS applied, ad subfolder deleted', () => {
+  it('merges matching draft+download: LOCAL_ONLY_FIELDS applied, ad subfolder deleted', async () => {
     const adsDir = path.join(workspace, 'ads');
     const dlDir = path.join(workspace, 'downloaded-ads');
 
@@ -50,7 +50,7 @@ describe('mergeDraftPairs', () => {
       created_on: '2026-05-01T10:00:00',
     });
 
-    const count = mergeDraftPairs(workspace);
+    const count = await mergeDraftPairs(workspace);
 
     expect(count).toBe(1);
     // The specific ad subfolder /ads/ad_fahrrad/ is deleted (YAML + images)
@@ -70,7 +70,7 @@ describe('mergeDraftPairs', () => {
     expect((merged.content_hash as string).length).toBe(64);
   });
 
-  it('deletes entire ad subfolder including images on merge', () => {
+  it('deletes entire ad subfolder including images on merge', async () => {
     const adsDir = path.join(workspace, 'ads');
     const dlDir = path.join(workspace, 'downloaded-ads');
 
@@ -85,13 +85,13 @@ describe('mergeDraftPairs', () => {
 
     makeAd(dlDir, 'ad_bild_ka', { id: 4001, title: 'Bild mit Foto', category: '161', active: true });
 
-    const count = mergeDraftPairs(workspace);
+    const count = await mergeDraftPairs(workspace);
 
     expect(count).toBe(1);
     expect(fs.existsSync(folder)).toBe(false);
   });
 
-  it('skips ambiguous: 2 drafts with same title+category', () => {
+  it('skips ambiguous: 2 drafts with same title+category', async () => {
     const adsDir = path.join(workspace, 'ads');
     const dlDir = path.join(workspace, 'downloaded-ads');
 
@@ -99,14 +99,14 @@ describe('mergeDraftPairs', () => {
     makeAd(adsDir, 'ad_couch_2', { title: 'Couch grau', category: '174', active: true });
     makeAd(dlDir, 'ad_couch_ka', { id: 3001, title: 'Couch grau', category: '174', active: true });
 
-    const count = mergeDraftPairs(workspace);
+    const count = await mergeDraftPairs(workspace);
 
     expect(count).toBe(0);
     expect(fs.existsSync(path.join(adsDir, 'ad_couch_1'))).toBe(true);
     expect(fs.existsSync(path.join(adsDir, 'ad_couch_2'))).toBe(true);
   });
 
-  it('skips draft with no matching download', () => {
+  it('skips draft with no matching download', async () => {
     const adsDir = path.join(workspace, 'ads');
 
     const draftPath = makeAd(adsDir, 'ad_solo', {
@@ -116,13 +116,13 @@ describe('mergeDraftPairs', () => {
       republication_interval: 14,
     });
 
-    const count = mergeDraftPairs(workspace);
+    const count = await mergeDraftPairs(workspace);
 
     expect(count).toBe(0);
     expect(fs.existsSync(path.dirname(draftPath))).toBe(true);
   });
 
-  it('ignores drafts that already have an id', () => {
+  it('ignores drafts that already have an id', async () => {
     const adsDir = path.join(workspace, 'ads');
     const dlDir = path.join(workspace, 'downloaded-ads');
 
@@ -139,14 +139,14 @@ describe('mergeDraftPairs', () => {
       active: true,
     });
 
-    const count = mergeDraftPairs(workspace);
+    const count = await mergeDraftPairs(workspace);
 
     expect(count).toBe(0);
     expect(fs.existsSync(path.dirname(draftPath))).toBe(true);
   });
 
-  it('returns 0 immediately when workspace has no draft files', () => {
-    const count = mergeDraftPairs(workspace);
+  it('returns 0 immediately when workspace has no draft files', async () => {
+    const count = await mergeDraftPairs(workspace);
     expect(count).toBe(0);
   });
 });

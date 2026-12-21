@@ -1,19 +1,18 @@
 'use client';
 
-import { Fragment, memo, useMemo } from 'react';
-import { BarList, FieldHint, Panel, Table, TableCard, Td, Th, Tr, UiIcon, type BarItem } from '@/components/ui';
+import { memo, useMemo } from 'react';
+import { BarList, Panel, Table, TableCard, Td, Th, Tr, type BarItem } from '@/components/ui';
 import {
-  categoryConversion, daysOnline, formatDecimal1, formatInt, formatPercent1, InfoTip, statsFor, UNCATEGORIZED, unknownCategoryTitle, useAdStats, useCategoryName,
-  type AdListItem, type CategoryConversion, type ConversionRow, type WidgetSize,
+  categoryConversion, formatDecimal1, formatInt, formatPercent1, InfoTip, statsSums, UNCATEGORIZED, unknownCategoryTitle, useCategoryName, useData,
+  type AdListItem, type CategoryConversion, type CurrentStats, type ConversionRow, type WidgetSize,
 } from '../sdk';
+import { useSampleOf } from '../sample/ads';
+import { SAMPLE } from './sample';
 import styles from './ConversionBars.module.scss';
-
-export type ConversionLook = 'bars' | 'figures';
 
 interface ConversionBarsProps {
   ads: AdListItem[];
   size: WidgetSize;
-  look?: ConversionLook;
 }
 
 interface Step {
@@ -41,32 +40,6 @@ function StepBars({ steps, size, extra }: { steps: Step[]; size: WidgetSize; ext
     return { key: step.key, label: step.label, value, share: step.rate ?? 1, tone: TONES[i] };
   });
   return <BarList items={[...items, ...extra]} compact={small} />;
-}
-
-/** The three steps as figures with a chevron between them; the small size puts each rate in a tooltip, larger ones under the chevron. */
-function StepFigures({ steps, size }: { steps: Step[]; size: WidgetSize }) {
-  const small = size === 's';
-  return (
-    <div className={`${styles.steps} ${small ? '' : styles.stepsLarge}`}>
-      {steps.map((step, i) => (
-        <Fragment key={step.key}>
-          {i > 0 && (
-            <span className={styles.connector} data-testid="conversion-arrow">
-              <UiIcon name="chevronRight" size={16} />
-              {!small && step.rate !== null && <span className={styles.rate}>{percent(step.rate)}</span>}
-            </span>
-          )}
-          <div className={styles.step} data-testid="conversion-step">
-            <span className={styles.figure}>{formatInt(step.count)}</span>
-            <span className={styles.stepLabel}>
-              {step.label}
-              {small && step.rate !== null && <InfoTip text={`${percent(step.rate)} der Aufrufe`} label={`Hinweis zu ${step.label}`} />}
-            </span>
-          </div>
-        </Fragment>
-      ))}
-    </div>
-  );
 }
 
 /** Views, watchlist rate and inquiry rate of the categories with the most views. */
@@ -103,47 +76,22 @@ function Categories({ rows, catName }: { rows: CategoryConversion[]; catName: (i
   );
 }
 
-/** Views → watchlist → inquiries over all synced ads, as bars scaled to the views or as figures with arrows. */
-export const ConversionBars = memo(function ConversionBars({ ads, size, look = 'bars' }: ConversionBarsProps) {
-  const { data: statsData } = useAdStats();
+/** The summed figures of the synced ads and the per-category table. */
+function conversionFigures(ads: readonly AdListItem[], statsData: CurrentStats | undefined) {
+  const total = statsSums(ads, statsData);
+  const rows: ConversionRow[] = total.entries.map(({ ad, stats: st }) => ({ category: ad.category || UNCATEGORIZED, views: st.views, watchlist: st.watchlist, replies: st.replies }));
+  return { sums: total, byCategory: categoryConversion(rows) };
+}
+
+/** Views → watchlist → inquiries over all synced ads, as bars scaled to the views. */
+export const ConversionBars = memo(function ConversionBars({ ads, size }: ConversionBarsProps) {
+  const { data: statsData, isLoading, isError } = useData<CurrentStats>('ad-stats', 'current');
   const catName = useCategoryName();
 
-  const { sums, byCategory } = useMemo(() => {
-    let views = 0;
-    let watchlist = 0;
-    let replies = 0;
-    let synced = 0;
-    let adsWithReplies = 0;
-    // Numerator and denominator of the per-day average come from the same subset: ads with an activation date
-    let daysOnlineSum = 0;
-    let viewsWithDays = 0;
-    const rows: ConversionRow[] = [];
-    for (const ad of ads) {
-      const st = statsFor(ad, statsData);
-      if (!st) continue;
-      synced += 1;
-      views += st.views;
-      watchlist += st.watchlist;
-      replies += st.replies;
-      if (st.replies > 0) adsWithReplies += 1;
-      const days = daysOnline(st.activated_at);
-      if (days !== null) {
-        daysOnlineSum += days;
-        viewsWithDays += st.views;
-      }
-      rows.push({ category: ad.category || UNCATEGORIZED, views: st.views, watchlist: st.watchlist, replies: st.replies });
-    }
-    return { sums: { views, watchlist, replies, synced, adsWithReplies, daysOnlineSum, viewsWithDays }, byCategory: categoryConversion(rows) };
-  }, [ads, statsData]);
-
-  // Without synced numbers the panel shows a hint, so the dashboard grid keeps its shape before the first sync
-  if (sums.synced === 0) {
-    return (
-      <Panel title="Conversion" desc="Von der Ansicht zur Anfrage">
-        <FieldHint>Noch keine Zahlen – sie entstehen mit dem ersten Abgleich mit Kleinanzeigen.</FieldHint>
-      </Panel>
-    );
-  }
+  const real = useMemo(() => conversionFigures(ads, statsData), [ads, statsData]);
+  // Without synced numbers the card draws a sample, so the dashboard grid keeps its shape before the first sync
+  const { data: sample, panel } = useSampleOf(SAMPLE, real.sums.synced, [{ isLoading, isError }]);
+  const { sums, byCategory } = useMemo(() => (sample ? conversionFigures(sample.ads, sample.stats) : real), [sample, real]);
 
   const rate = (n: number) => (sums.views > 0 ? n / sums.views : 0);
   const steps: Step[] = [
@@ -159,18 +107,22 @@ export const ConversionBars = memo(function ConversionBars({ ads, size, look = '
     { key: 'per-day', label: 'Ø Aufrufe/Tag', value: viewsPerDay === null ? '–' : formatDecimal1(viewsPerDay), share: 1, tone: TONES[0] },
     { key: 'with-replies', label: 'Anzeigen mit Anfrage', value: `${formatInt(sums.adsWithReplies)} von ${formatInt(sums.synced)}`, share: sums.synced > 0 ? sums.adsWithReplies / sums.synced : 0, tone: TONES[2] },
   ];
-  const visual = look === 'figures'
-    ? <><StepFigures steps={steps} size={size} /><BarList items={extraBars} /></>
-    : <StepBars steps={steps} size={size} extra={extraBars} />;
 
   return (
-    <Panel title="Conversion" desc="Von der Ansicht zur Anfrage" footer={footer}>
+    <Panel
+      title="Conversion"
+      desc="Von der Ansicht zur Anfrage"
+      footer={footer}
+      sample={panel}
+    >
       {size === 'l' ? (
         <div className={styles.wide}>
-          {visual}
+          <StepBars steps={steps} size={size} extra={extraBars} />
           <Categories rows={byCategory} catName={catName} />
         </div>
-      ) : visual}
+      ) : (
+        <StepBars steps={steps} size={size} extra={extraBars} />
+      )}
     </Panel>
   );
 });

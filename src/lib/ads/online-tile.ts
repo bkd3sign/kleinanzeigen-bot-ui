@@ -1,7 +1,7 @@
 import { isOnlineOnKA } from '@/lib/ads/status';
 import { formatStand, NO_SYNC_LABEL } from '@/lib/stats/sync-labels';
 import type { AdListItem } from '@/types/ad';
-import type { StatsResponse } from '@/types/stats';
+import type { CurrentStats } from '@/types/stats';
 
 export interface DuplicateOnline {
   title: string;
@@ -29,7 +29,7 @@ const titleKey = (title: string | undefined): string => (title ?? '').trim().toL
  * online ads without a local file — and no number at all as long as Kleinanzeigen was never asked, since a local id count would also
  * include expired, deleted and orphaned ads.
  */
-export function onlineTile(ads: AdListItem[], statsData: StatsResponse | undefined, now: number = Date.now()): OnlineTile {
+export function onlineTile(ads: AdListItem[], statsData: CurrentStats | undefined, now: number = Date.now()): OnlineTile {
   if (!statsData) return { count: null };
   if (!statsData.last_updated) return { count: null, title: NO_SYNC_LABEL };
   const localIds = new Set(ads.flatMap((a) => (a.id ? [String(a.id)] : [])));

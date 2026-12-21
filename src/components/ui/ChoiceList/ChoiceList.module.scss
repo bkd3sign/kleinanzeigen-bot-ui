@@ -31,7 +31,7 @@
   gap: var(--choice-gap);
   width: 100%;
   padding: var(--choice-pad-y) var(--choice-pad-x);
-  border: 1px solid var(--border-color);
+  border: var(--border-width) solid var(--border-color);
   border-radius: var(--radius-card);
   background: var(--choice-row-bg);
   box-shadow: var(--shadow-card-rest);
@@ -79,10 +79,8 @@
 }
 
 .title {
-  font-size: var(--font-size-base);
-  font-weight: var(--font-semibold);
+  @include text-title;
   letter-spacing: var(--tracking-tight-display);
-  color: var(--text-primary);
 }
 
 .desc {

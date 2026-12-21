@@ -9,7 +9,7 @@ let dir: string;
 const notify = vi.fn();
 const fetchSpy = vi.fn();
 
-beforeEach(() => {
+beforeEach(async () => {
   dir = makeTmpBotDir();
   notify.mockReset();
   notify.mockResolvedValue({ delivered: 1, gone: 0, failed: 0 });
@@ -21,7 +21,7 @@ beforeEach(() => {
   process.env.NEXT_PUBLIC_APP_VERSION = '2.84.1';
 });
 
-afterEach(() => {
+afterEach(async () => {
   vi.unstubAllGlobals();
   vi.doUnmock('../send');
   fs.rmSync(dir, { recursive: true, force: true });
@@ -38,7 +38,7 @@ async function setup(over: Record<string, Record<string, boolean>> = {}) {
   for (const id of ['a', 'b']) {
     const r = rec(`https://fcm.googleapis.com/${id}`);
     Object.assign(r.prefs, over[id] ?? {});
-    store.upsertSubscription(ws(id), r);
+    await store.upsertSubscription(ws(id), r);
   }
   return { check: (await import('../gui-update-check')).checkGuiUpdate, state: await import('../state') };
 }
@@ -99,7 +99,7 @@ describe('checkGuiUpdate', () => {
   it('single-user mode: the one user is notified', async () => {
     writeUsers(dir, ['a'], { a: 'admin' }, { workspaces: false });
     const store = await import('../store');
-    store.upsertSubscription(dir, rec('https://fcm.googleapis.com/a'));
+    await store.upsertSubscription(dir, rec('https://fcm.googleapis.com/a'));
     const { checkGuiUpdate } = await import('../gui-update-check');
     await checkGuiUpdate();
     expect(notify).toHaveBeenCalledWith(dir, expect.objectContaining({ type: 'gui_update' }));

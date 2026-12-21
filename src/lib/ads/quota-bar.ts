@@ -1,4 +1,4 @@
-// „Ausblenden“ of the quota status bar: hidden for 24 hours on this browser, then it is back.
+// „Ausblenden“ of the quota status bar: hidden for 24 hours for the account, then it is back.
 // The blue warning and the red stop are hidden separately (a hidden warning never hides the stop). The stop can only be hidden while the
 // publish protection is on and the bar does not carry the publish queue's quota stop.
 
@@ -8,35 +8,18 @@ import type { PublishQueueState } from '@/types/publish-queue';
 
 export type BarStage = 'warn' | 'stop';
 
-export const QUOTA_BAR_STORAGE_KEY = 'kab-quota-bar-hidden-until';
-export const QUOTA_BAR_STOP_STORAGE_KEY = 'kab-quota-bar-stop-hidden-until';
+/** Settings key holding the moment (ms) until which the bar of a stage stays hidden. */
+export const barSettingKey = (stage: BarStage): string => (stage === 'stop' ? 'quotaBar.stopHiddenUntil' : 'quotaBar.hiddenUntil');
 
-const storageKey = (stage: BarStage): string => (stage === 'stop' ? QUOTA_BAR_STOP_STORAGE_KEY : QUOTA_BAR_STORAGE_KEY);
-
-type Store = Pick<Storage, 'getItem' | 'setItem'>;
-
-/** Moment (ms) until which the bar of a stage stays hidden; 0 = not hidden. A broken or missing value means not hidden. */
-export function readBarHiddenUntil(store: Store | null, stage: BarStage = 'warn'): number {
-  try {
-    const value = Number(store?.getItem(storageKey(stage)));
-    return Number.isFinite(value) && value > 0 ? value : 0;
-  } catch {
-    return 0;
-  }
+/** Moment (ms) until which the bar stays hidden, from a stored value; 0 = not hidden. A broken or missing value means not hidden. */
+export function barHiddenUntil(stored: unknown): number {
+  return typeof stored === 'number' && Number.isFinite(stored) && stored > 0 ? stored : 0;
 }
 
 export const isBarHidden = (hiddenUntil: number, now: number): boolean => now < hiddenUntil;
 
-/** Hide the bar of a stage for 24 hours from `now`; returns the moment it comes back. A store that cannot write still hides it for this page view. */
-export function hideBar(store: Store | null, now: number, stage: BarStage = 'warn'): number {
-  const until = now + BAR_HIDE_MS;
-  try {
-    store?.setItem(storageKey(stage), String(until));
-  } catch {
-    // private mode / full storage: hidden until the page reloads
-  }
-  return until;
-}
+/** The moment a bar hidden at `now` comes back. */
+export const hiddenUntilFrom = (now: number): number => now + BAR_HIDE_MS;
 
 export interface QuotaBarCopy {
   tone: 'info' | 'danger';

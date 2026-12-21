@@ -8,10 +8,19 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 const { hook, mocks } = vi.hoisted(() => ({
   hook: { view: null as unknown },
-  mocks: { queue: undefined as unknown, role: 'user' as 'admin' | 'user', post: vi.fn(), del: vi.fn(), confirm: vi.fn(), toast: vi.fn() },
+  mocks: { queue: undefined as unknown, role: 'user' as 'admin' | 'user', post: vi.fn(), del: vi.fn(), confirm: vi.fn(), toast: vi.fn(), settings: new Map<string, unknown>() },
 }));
 vi.mock('@/hooks/useQuota', () => ({ useQuota: () => ({ view: hook.view, catalog: null }) }));
 vi.mock('@/hooks/usePublishQueue', () => ({ usePublishQueue: () => ({ data: mocks.queue }), invalidatePublishQueue: vi.fn() }));
+vi.mock('@/hooks/useSetting', async () => {
+  const { useState } = await import('react');
+  return {
+    useSetting: (key: string) => {
+      const [, bump] = useState(0);
+      return [mocks.settings.get(key) ?? null, async (value: unknown) => { mocks.settings.set(key, value); bump((n) => n + 1); }];
+    },
+  };
+});
 vi.mock('@/lib/api/client', () => ({ api: { post: mocks.post, delete: mocks.del } }));
 vi.mock('@/components/ui', async (original) => ({
   ...(await original<Record<string, unknown>>()),
@@ -21,7 +30,8 @@ vi.mock('@/components/ui', async (original) => ({
 vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: { id: 'u1', role: mocks.role } }) }));
 
 import { PublishStatusBar } from '../PublishStatusBar';
-import { QUOTA_BAR_STORAGE_KEY, QUOTA_BAR_STOP_STORAGE_KEY } from '@/lib/ads/quota-bar';
+const WARN_KEY = 'quotaBar.hiddenUntil';
+const STOP_KEY = 'quotaBar.stopHiddenUntil';
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -35,11 +45,10 @@ const viewAt = (used: number): QuotaView | null => buildQuotaView({ fetched_at: 
 
 let root: Root;
 let host: HTMLElement;
-let storage: Map<string, string>;
+let storage: Map<string, unknown>;
 let queryClient: QueryClient;
 beforeEach(() => {
-  // This runner's jsdom has no usable Web Storage: a small in-memory one stands in for it.
-  storage = new Map();
+  // The account settings stand in for the server: an in-memory map behind the hook
   queryClient = new QueryClient();
   mocks.queue = undefined;
   mocks.role = 'user';
@@ -47,10 +56,8 @@ beforeEach(() => {
   mocks.del.mockReset();
   mocks.confirm.mockReset();
   mocks.toast.mockReset();
-  vi.stubGlobal('localStorage', {
-    getItem: (k: string) => storage.get(k) ?? null,
-    setItem: (k: string, v: string) => { storage.set(k, v); },
-  });
+  storage = mocks.settings;
+  storage.clear();
   host = document.createElement('div');
   document.body.appendChild(host);
   root = createRoot(host);
@@ -100,7 +107,7 @@ describe('PublishStatusBar', () => {
     await render();
     await act(async () => { hideButton()!.click(); });
     expect(host.innerHTML).toBe('');
-    expect(Number(storage.get(QUOTA_BAR_STORAGE_KEY))).toBe(Date.parse('2026-11-27T10:00:00.000Z'));
+    expect(storage.get(WARN_KEY)).toBe(Date.parse('2026-11-27T10:00:00.000Z'));
 
     await act(async () => { root.unmount(); });
     root = createRoot(host);
@@ -115,7 +122,7 @@ describe('PublishStatusBar', () => {
   });
 
   it('stops at 100 %: red, no „Ausblenden“, and a hidden warning does not hide it', async () => {
-    storage.set(QUOTA_BAR_STORAGE_KEY, String(Date.now() + 3_600_000));
+    storage.set(WARN_KEY, Date.now() + 3_600_000);
     hook.view = viewAt(100);
     await render();
     expect(host.textContent).toContain('Veröffentlichen angehalten: 100 von 100 kostenlosen Anzeigen in Waren genutzt. Neue Anzeigen kosten 1,99 €, der Bot bezahlt nicht.');
@@ -160,7 +167,7 @@ describe('PublishStatusBar', () => {
 
   it('a hidden warning does not hide the red stop; hiding the stop is stored on its own', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: false, now: Date.parse('2026-11-26T10:00:00.000Z') });
-    storage.set(QUOTA_BAR_STORAGE_KEY, String(Date.now() + 3_600_000));
+    storage.set(WARN_KEY, Date.now() + 3_600_000);
     hook.view = viewAt(100);
     mocks.queue = quotaStop({ stop: undefined });
     await render();
@@ -169,7 +176,7 @@ describe('PublishStatusBar', () => {
     // The hidden stop gives way to the waiting ads (3 wait in this state).
     expect(host.textContent).toContain('3 Anzeigen warten');
     expect(host.textContent).not.toContain('Veröffentlichen angehalten');
-    expect(Number(storage.get(QUOTA_BAR_STOP_STORAGE_KEY))).toBe(Date.parse('2026-11-27T10:00:00.000Z'));
+    expect(storage.get(STOP_KEY)).toBe(Date.parse('2026-11-27T10:00:00.000Z'));
   });
 
   it('leaves nothing of the quota stop in the bar while a captcha holds the account', async () => {

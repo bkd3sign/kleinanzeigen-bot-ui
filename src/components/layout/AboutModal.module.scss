@@ -1,15 +1,6 @@
-// src/components/layout/AboutModal.module.scss
-.versionBlock {
-  padding: var(--space-3);
-  background: var(--bg-tertiary);
-  border-radius: var(--radius-md);
-  font-size: var(--font-size-sm);
-  color: var(--text-secondary);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-}
+@use '../../styles/mixins' as *;
 
+// src/components/layout/AboutModal.module.scss
 .versionText {
   display: flex;
   flex-direction: column;
@@ -17,99 +8,25 @@
   font-family: var(--font-mono);
 }
 
-/* Version lines left, action button right */
-.versionTop {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
+/* Bot version select under the version lines: its own full-width row inside the notice */
+.channelChoice {
+  flex: 1 1 100%;
+  min-width: 0;
 }
 
-.channelHint {
-  display: block;
+/* Spacing of the hint under the bot version select */
+p.channelHint {
   margin-top: calc(-1 * var(--space-2));
-  font-size: var(--font-size-xs);
-  color: var(--text-muted);
 }
 
-.resultRow {
-  padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius-md);
-  font-size: var(--font-size-sm);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-}
-
-.resultUpdate {
-  background: var(--accent-muted);
-  color: var(--accent);
-}
-
-.resultNeutral {
-  background: var(--bg-tertiary);
-  color: var(--text-secondary);
-}
-
-.resultWarning {
-  background: var(--warning-bg);
-  border: 1px solid var(--warning-border);
-  color: var(--yellow);
-}
-
-.resultSuccess {
-  background: var(--green-muted);
-  color: var(--text-success);
-  font-weight: var(--font-semibold);
-}
-
-.compatBlock {
-  padding: var(--space-3);
-  border-radius: var(--radius-md);
-  font-size: var(--font-size-sm);
-}
-
-.compatOk { background: var(--green-muted); }
-.compatWarning { background: var(--yellow-muted); }
-.compatError { background: var(--red-muted); }
-
-.compatTitle {
-  font-weight: var(--font-semibold);
-}
-
-.compatTitleWithItems {
-  margin-bottom: var(--space-2);
-}
-
-.compatTitleOk { color: var(--text-success); }
-.compatTitleWarning { color: var(--text-warning); }
-.compatTitleError { color: var(--text-danger); }
-
-.compatItem {
-  color: var(--text-secondary);
-  font-size: var(--font-size-xs);
-
-  & + & {
-    margin-top: var(--space-1);
-  }
-}
-
+// Type, values and default of a schema field, under its message
 .compatItemDetail {
-  margin-left: var(--space-5);
-  color: var(--text-muted);
-  font-size: var(--font-size-xs);
-}
-
-.compatNoUpdate {
-  margin-top: var(--space-2);
-  font-size: var(--font-size-xs);
-  color: var(--text-danger);
+  display: block;
+  @include text-caption(muted);
 }
 
 .footer {
-  font-size: var(--font-size-xs);
-  color: var(--text-muted);
+  @include text-caption(muted);
   text-align: center;
 
   a {

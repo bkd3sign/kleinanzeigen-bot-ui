@@ -142,6 +142,15 @@ describe('sw-main.js', () => {
     expect(h.request('https://example.com/_next/static/chunks/app-1a2b3c4d5e6f7a8b.js').respondWith).not.toHaveBeenCalled();
   });
 
+  it('never caches or intercepts the stored-data views and their revisions', async () => {
+    const h = load('sw-main.js', { fetchImpl: async (req) => response(keyOf(req), '{}') });
+    for (const url of ['/api/data/reputation/series?range=90d', '/api/data/ad-stats/daily', '/api/data/revisions']) {
+      expect(h.request(url).respondWith).not.toHaveBeenCalled();
+      expect(h.request(url, { mode: 'navigate' }).respondWith).not.toHaveBeenCalled();
+    }
+    expect(h.fetch).not.toHaveBeenCalled();
+  });
+
   it('navigation falls back to the offline page when the network fails', async () => {
     const offline = response(`${ORIGIN}/offline.html`, 'offline');
     let down = false;

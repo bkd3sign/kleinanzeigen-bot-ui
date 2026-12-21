@@ -11,7 +11,7 @@
   border-radius: var(--radius-xl);
   box-shadow: none;
 
-  .sectionHeader { padding: var(--space-3-5) var(--space-4); }
+  .sectionHeader { padding: var(--space-3) var(--space-4); }
   .sectionTitle { font-size: var(--font-size-sm); }
   .sectionBody { padding: var(--space-3) var(--space-4) var(--space-4); }
 }
@@ -38,7 +38,7 @@
   }
 
   &[aria-expanded='true'] {
-    border-bottom: 1px solid var(--border-color);
+    border-bottom: var(--border-width) solid var(--border-color);
   }
 }
 
@@ -58,10 +58,8 @@
 }
 
 .sectionTitle {
-  font-size: var(--font-size-base);
-  font-weight: var(--font-semibold);
+  @include text-title;
   letter-spacing: var(--tracking-tight-display);
-  color: var(--text-primary);
 }
 
 .sectionDesc {
@@ -76,7 +74,7 @@
 }
 
 .sectionMeta {
-  padding: var(--space-1) var(--space-2-5);
+  padding: var(--space-1) var(--space-2);
   border-radius: var(--radius-full);
   background: var(--bg-meta-pill);
   color: var(--text-primary);
@@ -111,6 +109,11 @@
   display: flex;
   flex-direction: column;
   gap: var(--card-gap);
+
+  /* Children may shrink below their content width, so inner overflow-x scrollers (TableCard) scroll. */
+  > :global(*) {
+    min-width: 0;
+  }
 }
 
 .sectionBodyWrapCollapsed .sectionBody {
@@ -118,14 +121,10 @@
   padding-bottom: 0;
 }
 
-/* Editor card (ad form, bulk edit): token spacing on every width (beats the phone override below), field gap between the groups */
+/* Editor card (ad form, bulk edit): field gap between the groups */
 .sectionForm {
-  .sectionHeader {
-    padding: var(--card-pad-y) var(--card-pad-x);
-
-    &:hover {
-      background: var(--bg-hover);
-    }
+  .sectionHeader:hover {
+    background: var(--bg-hover);
   }
 
   // Form variant: the chevron turns without a transition
@@ -136,8 +135,23 @@
   }
 
   .sectionBody {
-    padding: var(--card-pad-y) var(--card-pad-x) var(--card-pad-x);
     gap: var(--form-gap);
+  }
+}
+
+/* Dialog section: header spacing of a ChoiceItem row (padding, gap to the tile), same tile and text sizes */
+.sectionChoice {
+  .sectionHeader {
+    gap: var(--choice-gap);
+    padding: var(--choice-pad-y) var(--choice-pad-x);
+  }
+
+  .sectionLead {
+    gap: var(--choice-gap);
+  }
+
+  .sectionBody {
+    padding: var(--choice-pad-y) var(--choice-pad-x) var(--choice-pad-x);
   }
 
   .sectionBodyWrapCollapsed .sectionBody {
@@ -158,7 +172,7 @@
   border-radius: 0;
   box-shadow: none;
   overflow: visible;
-  border-top: 1px solid var(--border-color);
+  border-top: var(--border-width) solid var(--border-color);
 
   .sectionHeader {
     padding: var(--space-3) 0;
@@ -198,8 +212,7 @@
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  color: var(--text-muted);
-  font-size: var(--font-size-xs);
+  @include text-caption(muted);
 }
 
 .toolbarCount {
@@ -208,14 +221,6 @@
 }
 
 @media (max-width: 560px) {
-  .sectionHeader {
-    padding: var(--space-4);
-  }
-
-  .sectionBody {
-    padding: var(--space-4);
-  }
-
   .sectionMeta {
     display: none;
   }

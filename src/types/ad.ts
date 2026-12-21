@@ -142,7 +142,7 @@ export interface AppDraftItem {
   first_image: string | null;
 }
 
-/** Draft written offline on a device and uploaded by the app (Task 9); `complete: false` while photos are still arriving. */
+/** Draft written offline on a device and uploaded by the app; `complete: false` while photos are still arriving. */
 export interface OfflineDraftItem {
   id: string;
   createdAt: string;

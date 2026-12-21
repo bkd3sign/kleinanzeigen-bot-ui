@@ -1,88 +1,12 @@
 @use '../../styles/mixins' as *;
 
-// Own portal overlay (rendered to document.body, like the logs fullscreen) so
-// position:fixed always resolves to the viewport — no containing-block surprises on
-// mobile. Toggling .windowFullscreen never moves the iframe in the DOM (no reconnect).
-.overlay {
-  position: fixed;
-  inset: 0;
-  z-index: var(--z-modal);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--overlay-modal);
-}
-
-// Compact windowed box — use the fullscreen button for a large view. Mirrors the Modal surface (radius, shadow, hairline header).
-.window {
-  display: flex;
-  flex-direction: column;
-  // Sized so the full Kleinanzeigen login fits the framebuffer (resize=remote) without the remote
-  // page showing its OWN scrollbars — those are baked into the VNC pixels and can't be hidden from
-  // our side. These values are the measured clean threshold on the login page.
-  width: min(510px, 96vw);
-  height: min(760px, 96dvh);
-  overflow: hidden;
-  background: var(--bg-elevated);
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-modal);
-  box-shadow: var(--shadow-popover);
-}
-
-// Fill the whole viewport (overlay is already fixed inset:0). dvh = true mobile height.
-.windowFullscreen {
-  width: 100%;
-  height: 100%;
-  max-width: none;
-  border-radius: 0;
-}
-
-.header {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  padding: var(--space-4) var(--space-4) var(--space-3);
-  border-bottom: 1px solid var(--border-color);
-  flex-shrink: 0;
-}
-
-.headerText {
-  flex: 1;
-  min-width: 0;
-}
-
-.title {
-  margin: 0;
-  font-size: var(--font-size-base);
-  font-weight: var(--font-bold);
-  letter-spacing: var(--tracking-display);
-  color: var(--text-primary);
-}
-
-.description {
-  margin: var(--space-0-5) 0 0;
-  @include text-desc;
-}
-
-.headerBtns {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-}
+// Content of the login window (the window itself is the shared Modal in its `window` / `fullscreen` size).
+// Toggling fullscreen never moves the iframe in the DOM (no reconnect).
 
 .hint {
   margin: 0;
   flex-shrink: 0;
-  font-size: var(--font-size-sm);
-  color: var(--text-secondary);
-}
-
-.body {
-  display: flex;
-  flex-direction: column;
-  flex: 1;
-  min-height: 0;
-  padding: var(--space-4);
+  @include text-desc;
 }
 
 // Rounded inset panel: browser picture (or the connecting state) above, paste bar at its bottom.
@@ -91,9 +15,7 @@
   flex-direction: column;
   flex: 1;
   min-height: 0;
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-panel);
-  background: var(--bg-tertiary);
+  @include box-surface(var(--radius-xl), var(--bg-tertiary));
   // Clip the iframe's square content to the rounded border (no square corner poking out).
   overflow: hidden;
 }
@@ -113,7 +35,7 @@
   flex-shrink: 0;
   padding: var(--space-2) var(--space-3);
   background: var(--bg-elevated);
-  border-top: 1px solid var(--border-color);
+  border-top: var(--border-width) solid var(--border-color);
 
   > :first-child {
     flex: 1;
@@ -132,16 +54,13 @@
 }
 
 .connectingTitle {
+  @include text-role(base, primary, medium);
   margin: 0;
-  font-size: var(--font-size-base);
-  font-weight: var(--font-medium);
-  color: var(--text-primary);
 }
 
 // Live elapsed-seconds counter shown while connecting — subtle, tabular so it doesn't jitter.
 .connectingElapsed {
   margin: 0;
-  font-size: var(--font-size-xs);
-  color: var(--text-secondary);
+  @include text-caption(secondary);
   font-variant-numeric: tabular-nums;
 }

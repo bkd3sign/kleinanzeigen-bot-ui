@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '@/lib/api/client';
-import { Input, Textarea, PageContainer, PageLoader, PageHeader, useToast, showConfirm } from '@/components/ui';
+import { Checkbox, Input, Textarea, PageContainer, PageLoader, PageHeader, FieldHint, useToast, showConfirm } from '@/components/ui';
 import { AdForm, type AdFormData } from '@/components/ads/AdForm/AdForm';
 import { formPriceDefault } from '@/lib/ads/pricing';
 import type { AdCreateInput } from '@/validation/schemas';
@@ -219,20 +219,18 @@ export function TemplateForm({ slug, onSaved }: TemplateFormProps) {
 
             <fieldset className={styles.fieldset}>
               <legend className={styles.legend}>Gesperrte Felder</legend>
-              <p className={styles.hint}>
+              <FieldHint className={styles.fieldsetHint}>
                 Diese Felder können beim Erstellen aus dieser Vorlage nicht geändert werden.
-              </p>
+              </FieldHint>
               <div className={styles.checkboxGrid}>
                 {LOCKABLE_FIELDS.map(({ key, label }) => (
-                  <label key={key} className={styles.checkboxLabel}>
-                    <input
-                      type="checkbox"
-                      checked={lockedFields.has(key)}
-                      onChange={() => toggleField(key)}
-                      className={styles.checkbox}
-                    />
-                    {label}
-                  </label>
+                  <Checkbox
+                    key={key}
+                    className={styles.checkboxCard}
+                    label={label}
+                    checked={lockedFields.has(key)}
+                    onChange={() => toggleField(key)}
+                  />
                 ))}
               </div>
             </fieldset>

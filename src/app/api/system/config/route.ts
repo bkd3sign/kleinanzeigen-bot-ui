@@ -200,10 +200,10 @@ export async function PUT(request: NextRequest) {
     let started = 0;
     const flipped = previousSettings !== null && readPublishLimit().enabled !== previousSettings.enabled;
     // Stops, holds, marks and failure counts of the other period are history: either way the queues start clean (admin pause and quota stops stay).
-    if (flipped) for (const ws of queueWorkspaces()) resumeAccount(ws);
-    if (flipped && !readPublishLimit().enabled) freeWaitingMfaReservations();
+    if (flipped) for (const ws of queueWorkspaces()) await resumeAccount(ws);
+    if (flipped && !readPublishLimit().enabled) await freeWaitingMfaReservations();
     if (previousLimit !== null && JSON.stringify(readPublishLimit()) !== previousLimit) {
-      for (const released of releaseNow('settings').values()) if (released.jobs.length > 0) started += released.release.files.length;
+      for (const released of (await releaseNow('settings')).values()) if (released.jobs.length > 0) started += released.release.files.length;
     }
     // The cron expressions are read in another time zone with the switch on than off: the schedules are registered again.
     if (flipped) initScheduler();
@@ -211,9 +211,8 @@ export async function PUT(request: NextRequest) {
     // The learned AUTO preference ("visible for 7 days") belongs to the old browser mode, which is
     // server-wide: after a change every workspace starts fresh.
     if (updates.browser && resolveBrowserMode(readMergedConfig(user.workspace)) !== previousMode) {
-      for (const ws of new Set([user.workspace, ...(loadUsers()?.users ?? []).map((u) => getUserWorkspace(u.id))])) {
-        clearAutoVisible(ws);
-      }
+      const workspaces = new Set([user.workspace, ...(loadUsers()?.users ?? []).map((u) => getUserWorkspace(u.id))]);
+      await Promise.all([...workspaces].map((ws) => clearAutoVisible(ws)));
     }
 
     // Sync login changes to the app account (users.yaml) so GUI + KA stay 1:1.
@@ -225,7 +224,7 @@ export async function PUT(request: NextRequest) {
         if (newPassword) {
           userEntry.password_hash = await hashPassword(newPassword);
           // Other devices are signed out and lose push; this session continues on fresh tokens
-          revokeSessions(userEntry, user.workspace);
+          await revokeSessions(userEntry, user.workspace);
         }
         if (emailChanged) userEntry.email = newEmail!;
         saveUsers(usersData);

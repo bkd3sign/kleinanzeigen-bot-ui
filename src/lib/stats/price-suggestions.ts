@@ -1,6 +1,6 @@
-// Background fetch of Kleinanzeigen's price recommendation per online ad. The answer is stored in the ad's stats
-// record (`price_suggestion`) and reused until it is a week old or the request inputs of the ad change. It runs after
-// a stats sync, never while a bot job holds the browser, and stops at the first sign that Kleinanzeigen cannot be asked.
+// Background fetch of Kleinanzeigen's price recommendation per online ad. The answer is stored in the `price-suggestions`
+// dataset and reused until it is a week old or the request inputs of the ad change. It runs after a stats sync, never
+// while a bot job holds the browser, and stops at the first sign that Kleinanzeigen cannot be asked.
 
 import { createHash } from 'crypto';
 import { setTimeout as sleep } from 'timers/promises';
@@ -9,7 +9,10 @@ import { resolveArchiveDir } from '@/lib/bot/archive';
 import { isWorkspaceJobRunning } from '@/lib/bot/jobs';
 import { isQueueBusy } from '@/lib/bot/queue';
 import { loadPriceComparison, priceAttributes } from '@/lib/ka/price';
-import { loadStats, updateKaState } from '@/lib/stats/stats-fetcher';
+import { loadSessionUserId } from '@/lib/ka/management-api';
+import { loadStats } from '@/lib/stats/stats-fetcher';
+import { recordPriceSuggestion } from '@/lib/store/history';
+import { checkKaAccount } from '@/lib/store/ka-account';
 import { findAdFiles, readAd } from '@/lib/yaml/ads';
 import type { Catalog } from '@/types/catalog';
 import type { PriceSuggestion, StatsFile } from '@/types/stats';
@@ -91,9 +94,12 @@ export async function runPriceSuggestions(workspace: string, options: { pauseMs?
   if (browserBusy(workspace)) return 'busy';
   const catalog = loadCatAttrsData();
   if (!catalog) return 'stopped';
+  // Another Kleinanzeigen account than the stored history: nothing is asked or stored until the user chooses
+  const otherAccount = () => checkKaAccount(workspace, loadSessionUserId(workspace)).then(check => check === 'account_changed');
 
   running.add(workspace);
   try {
+    if (await otherAccount()) return 'stopped';
     const now = Date.now();
     const skip = (id: number, key: string) => {
       const seen = noData.get(`${workspace}:${id}`);
@@ -128,11 +134,10 @@ export async function runPriceSuggestions(workspace: string, options: { pauseMs?
         for_input: ad.key,
         fetched_at: new Date().toISOString(),
       };
-      await updateKaState(workspace, (stats) => {
-        const record = stats.ads[String(ad.id)];
-        if (!record) return false;
-        record.price_suggestion = suggestion;
-      });
+      // An ad that is gone from the synced list keeps no new recommendation
+      if (!loadStats(workspace).ads[String(ad.id)]) continue;
+      if (await otherAccount()) return 'stopped';
+      await recordPriceSuggestion(workspace, ad.id, suggestion);
     }
     return 'done';
   } finally {
@@ -143,6 +148,11 @@ export async function runPriceSuggestions(workspace: string, options: { pauseMs?
 /** After a successful stats sync: start a run in the background. Never throws. */
 export function schedulePriceSuggestions(workspace: string): void {
   runPriceSuggestions(workspace).catch((err) => console.error('[price-suggestions] run failed:', err));
+}
+
+/** Forget what the process remembers about one workspace (its history was cleared). */
+export function forgetPriceSuggestionState(workspace: string): void {
+  for (const key of noData.keys()) if (key.startsWith(`${workspace}:`)) noData.delete(key);
 }
 
 /** Test hook: forget what the process remembers between runs. */

@@ -34,7 +34,7 @@ export function DockMoreButton({ items, disabled = false }: { items: DropdownMen
         aria-haspopup="menu"
         aria-expanded={!!pos}
       >
-        <UiIcon name="more" size={16} />
+        <UiIcon name="more" size="sm" />
       </Button>
       {pos && <DropdownMenu items={items} pos={pos} variant="dark" anchorRef={ref} onClose={() => setPos(null)} />}
     </>

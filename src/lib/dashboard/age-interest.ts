@@ -1,7 +1,7 @@
 import { statsFor } from '@/lib/ads/status';
 import { daysOnline } from '@/lib/dashboard/days-online';
 import type { AdListItem } from '@/types/ad';
-import type { StatsResponse } from '@/types/stats';
+import type { CurrentStats } from '@/types/stats';
 
 export interface AgeInterestPoint {
   file: string;
@@ -26,7 +26,7 @@ export function isCold(p: AgeInterestPoint, coldFromDays: number): boolean {
 }
 
 /** Online ads with a known activation date as age-against-replies points; ads without stats or activation are left out. */
-export function ageInterestPoints(ads: readonly AdListItem[], statsData: StatsResponse | undefined, now: number = Date.now()): AgeInterestPoint[] {
+export function ageInterestPoints(ads: readonly AdListItem[], statsData: CurrentStats | undefined, now: number = Date.now()): AgeInterestPoint[] {
   return ads.flatMap((ad) => {
     if (!ad.id) return [];
     const stats = statsFor(ad, statsData);

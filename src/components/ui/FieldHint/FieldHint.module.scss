@@ -2,7 +2,18 @@
 
 .hint {
   margin: 0;
-  @include text-desc;
+  @include text-hint;
+}
+
+/* Status line: spinner or icon, then the text */
+.status {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.warning {
+  color: var(--text-warning);
 }
 
 /* Emphasised part inside a hint (e.g. „S:“ before a list) */

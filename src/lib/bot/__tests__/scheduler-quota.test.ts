@@ -1,10 +1,12 @@
 import { protectionOn } from '@/lib/publish-throttle/__tests__/protection';
+import { readQueue } from '@/lib/publish-throttle/store';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import yaml from 'js-yaml';
 import { carLeaf, goodsLeaf, requiredAttributesOf } from '@/lib/publish-throttle/__tests__/leaf-categories';
+import { seedAdStats } from '@/lib/store/__tests__/seed';
 
 const startJob = vi.fn((..._args: unknown[]) => ({ job_id: 'job-1' }));
 const recordSkippedJob = vi.fn((_command: string, _ws: string, _uid: string, _by: string, _message: string, _reason: unknown) => ({ job_id: 'skipped-1' }));
@@ -41,10 +43,10 @@ function writeAd(name: string, fields: Record<string, unknown> = {}): string {
 
 function setQuota(newAds: number, fetchedAt: string = new Date().toISOString()): void {
   const quota = { buckets: [{ bucket: 'CONSUMER_GOODS', newAds, liveAds: newAds }], fetched_at: fetchedAt };
-  fs.writeFileSync(path.join(botDir, '.ad-stats.json'), JSON.stringify({ last_updated: fetchedAt, ads: {}, quota }));
+  seedAdStats(botDir, { last_updated: fetchedAt, ads: {}, quota });
 }
 
-beforeEach(() => {
+beforeEach(async () => {
   botDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sched-quota-'));
   startJob.mockClear();
   recordSkippedJob.mockClear();
@@ -52,7 +54,7 @@ beforeEach(() => {
   jobsMap.clear();
 });
 
-afterEach(() => {
+afterEach(async () => {
   delete process.env.BOT_DIR;
   fs.rmSync(botDir, { recursive: true, force: true });
 });
@@ -60,12 +62,7 @@ afterEach(() => {
 const FULL_LINE = '[Kontingent] Übersprungen – 100 von 100, weiter sobald ein Platz frei ist';
 
 /** Files waiting in the publish queue of the test workspace. */
-const queuedFiles = (): string[] => {
-  const file = path.join(botDir, '.temp', 'publish-queue.json');
-  if (!fs.existsSync(file)) return [];
-  const state: { entries: { file: string }[] } = JSON.parse(fs.readFileSync(file, 'utf8'));
-  return state.entries.map((e) => e.file);
-};
+const queuedFiles = (): string[] => readQueue(botDir).entries.map((e) => e.file);
 
 /** The files of the first started job. */
 const startedFiles = (): string[] => {
@@ -79,7 +76,7 @@ describe('scheduled publish at a full quota', () => {
     const a = writeAd('a');
     setQuota(100);
     const { triggerSchedule } = await loadScheduler();
-    expect(triggerSchedule('publish-new')).toBe('skipped-1');
+    expect(await triggerSchedule('publish-new')).toBe('skipped-1');
     expect(startJob).not.toHaveBeenCalled();
     expect(recordSkippedJob).toHaveBeenCalledWith('publish --ads=new', botDir, 'system', 'publish-new', FULL_LINE, { kind: 'quota', used: 100, limit: 100 });
     expect(queuedFiles()).toEqual([a]);
@@ -89,7 +86,7 @@ describe('scheduled publish at a full quota', () => {
     writeAd('old', { id: 3, updated_on: '2020-01-01T00:00:00Z', republication_interval: 7 });
     setQuota(100);
     const { triggerSchedule } = await loadScheduler();
-    triggerSchedule('publish-due');
+    await triggerSchedule('publish-due');
     expect(startJob).not.toHaveBeenCalled();
     expect(recordSkippedJob).toHaveBeenCalledTimes(1);
     expect(queuedFiles()).toHaveLength(1);
@@ -102,7 +99,7 @@ describe('scheduled publish at a full quota', () => {
       { id: 'p-force', name: 'f', command: 'publish --force', cron: '0 6 * * *', enabled: true, created_by: 'system' },
     ] }));
     const { triggerSchedule } = await loadScheduler();
-    triggerSchedule('p-force');
+    await triggerSchedule('p-force');
     expect(recordSkippedJob).toHaveBeenCalledTimes(1);
     expect(startJob).not.toHaveBeenCalled();
   });
@@ -111,7 +108,7 @@ describe('scheduled publish at a full quota', () => {
     writeAd('a');
     setQuota(100);
     const { triggerSchedule } = await loadScheduler();
-    triggerSchedule('publish-new');
+    await triggerSchedule('publish-new');
     expect(syncLiveStatus).toHaveBeenCalledWith(botDir);
   });
 
@@ -120,7 +117,7 @@ describe('scheduled publish at a full quota', () => {
     setQuota(100);
     syncLiveStatus.mockImplementationOnce(async () => { setQuota(50); return { status: 'ok', ads: 1 }; });
     const { triggerSchedule } = await loadScheduler();
-    triggerSchedule('publish-new');
+    await triggerSchedule('publish-new');
     await vi.waitFor(() => expect(startJob).toHaveBeenCalledTimes(1));
     expect(startedFiles()).toEqual([a]);
     expect(queuedFiles()).toEqual([]);
@@ -131,14 +128,14 @@ describe('scheduled publish at a full quota', () => {
     setQuota(100);
     syncLiveStatus.mockRejectedValueOnce(new Error('offline'));
     const { triggerSchedule } = await loadScheduler();
-    expect(() => triggerSchedule('publish-new')).not.toThrow();
+    await expect(triggerSchedule('publish-new')).resolves.not.toThrow();
   });
 
   it('does not hold on numbers older than 24 h: the ad starts (the job syncs itself, no extra sync)', async () => {
     const a = writeAd('a');
     setQuota(100, new Date(Date.now() - 25 * 3_600_000).toISOString());
     const { triggerSchedule } = await loadScheduler();
-    triggerSchedule('publish-new');
+    await triggerSchedule('publish-new');
     expect(recordSkippedJob).not.toHaveBeenCalled();
     expect(startJob).toHaveBeenCalledWith('publish --ads=new', botDir, 'system', 'publish-new', false, { files: [a], exemptFromCap: true, log: ['[Kontingent] Daten älter als 24 h – nicht geprüft'] });
     expect(syncLiveStatus).not.toHaveBeenCalled(); // the job syncs itself after login
@@ -148,7 +145,7 @@ describe('scheduled publish at a full quota', () => {
     writeAd('a');
     setQuota(100, new Date(Date.now() - 23 * 3_600_000).toISOString());
     const { triggerSchedule } = await loadScheduler();
-    triggerSchedule('publish-new');
+    await triggerSchedule('publish-new');
     expect(recordSkippedJob).toHaveBeenCalledTimes(1);
   });
 });
@@ -159,7 +156,7 @@ describe('scheduled publish at a full quota with other ads left', () => {
     const car = writeAd('car', { category: CARS });
     setQuota(100);
     const { triggerSchedule } = await loadScheduler();
-    expect(triggerSchedule('publish-new')).toBe('job-1');
+    expect(await triggerSchedule('publish-new')).toBe('job-1');
     expect(recordSkippedJob).not.toHaveBeenCalled();
     expect(startJob).toHaveBeenCalledWith('publish --ads=new', botDir, 'system', 'publish-new', false, { files: [car], exemptFromCap: true, log: ['[Limit] 1 Anzeige gestartet – 2 warten'] });
     expect(queuedFiles().sort()).toEqual([g1, g2]);
@@ -170,7 +167,7 @@ describe('scheduled publish at a full quota with other ads left', () => {
     writeAd('car', { category: CARS });
     setQuota(100);
     const { triggerSchedule } = await loadScheduler();
-    triggerSchedule('publish-new');
+    await triggerSchedule('publish-new');
     expect(startJob).toHaveBeenCalledTimes(1);
     expect(syncLiveStatus).not.toHaveBeenCalled();
   });
@@ -180,7 +177,7 @@ describe('scheduled publish at a full quota with other ads left', () => {
     const car = writeAd('car', { id: 2, category: CARS, updated_on: '2020-01-01T00:00:00Z', republication_interval: 7 });
     setQuota(100);
     const { triggerSchedule } = await loadScheduler();
-    triggerSchedule('publish-due');
+    await triggerSchedule('publish-due');
     expect(startJob.mock.calls[0][0]).toBe('publish --ads=all');
     expect(startedFiles()).toEqual([car]);
   });
@@ -192,7 +189,7 @@ describe('scheduled publish at a full quota with other ads left', () => {
     setQuota(100);
     jobsMap.set('q1', { job_id: 'q1', workspace: botDir, status: 'queued', command: 'publish --ads=new', files: [covered] });
     const { triggerSchedule } = await loadScheduler();
-    triggerSchedule('publish-new');
+    await triggerSchedule('publish-new');
     expect(startedFiles()).toEqual([car]);
   });
 });
@@ -202,7 +199,7 @@ describe('scheduled publish of ads that cost money', () => {
     const g = writeAd('g1');
     writeAd('porsche', { category: CARS, price: 35_000 });
     const { triggerSchedule } = await loadScheduler();
-    triggerSchedule('publish-new');
+    await triggerSchedule('publish-new');
     expect(startJob).toHaveBeenCalledWith('publish --ads=new', botDir, 'system', 'publish-new', false, { exemptFromCap: true,
       files: [g],
       log: ['[Gebühren] 1 Anzeige übersprungen – kostet bei Kleinanzeigen Geld: porsche (9,99 €)'],
@@ -212,7 +209,7 @@ describe('scheduled publish of ads that cost money', () => {
   it('records a skipped run when only paid ads are due', async () => {
     writeAd('porsche', { category: CARS, price: 35_000 });
     const { triggerSchedule } = await loadScheduler();
-    triggerSchedule('publish-new');
+    await triggerSchedule('publish-new');
     expect(startJob).not.toHaveBeenCalled();
     expect(recordSkippedJob.mock.calls[0][4]).toBe('[Gebühren] 1 Anzeige übersprungen – kostet bei Kleinanzeigen Geld: porsche (9,99 €)');
     expect(recordSkippedJob.mock.calls[0][5]).toEqual({ kind: 'fees' });
@@ -223,7 +220,7 @@ describe('scheduled publish of ads that cost money', () => {
     writeAd('porsche', { category: CARS, price: 35_000 });
     setQuota(100);
     const { triggerSchedule } = await loadScheduler();
-    triggerSchedule('publish-new');
+    await triggerSchedule('publish-new');
     expect(recordSkippedJob).toHaveBeenCalledTimes(1);
     expect(recordSkippedJob.mock.calls[0][5]).toEqual({ kind: 'fees' });
   });
@@ -233,7 +230,7 @@ describe('scheduled publish of ads that cost money', () => {
     writeAd('garage-online', { id: 7, category: '195/197/mieten', created_on: new Date().toISOString() });
     writeAd('garage-new', { category: '195/197/kaufen' });
     const { triggerSchedule } = await loadScheduler();
-    triggerSchedule('publish-new');
+    await triggerSchedule('publish-new');
     expect(startJob).toHaveBeenCalledWith('publish --ads=new', botDir, 'system', 'publish-new', false, { exemptFromCap: true,
       files: [g],
       log: ['[Gebühren] 1 Anzeige übersprungen – kostet bei Kleinanzeigen Geld: garage-new (19,99 €, geschätzt)'],
@@ -243,7 +240,7 @@ describe('scheduled publish of ads that cost money', () => {
   it('does not stop a free second ad of a group with room', async () => {
     const garage = writeAd('garage-new', { category: '195/197/kaufen' });
     const { triggerSchedule } = await loadScheduler();
-    triggerSchedule('publish-new');
+    await triggerSchedule('publish-new');
     expect(startJob).toHaveBeenCalledWith('publish --ads=new', botDir, 'system', 'publish-new', false, { files: [garage], exemptFromCap: true });
   });
 
@@ -251,7 +248,7 @@ describe('scheduled publish of ads that cost money', () => {
     const first = writeAd('garage-a', { category: '195/197/kaufen' });
     writeAd('garage-b', { category: '195/197/kaufen' });
     const { triggerSchedule } = await loadScheduler();
-    triggerSchedule('publish-new');
+    await triggerSchedule('publish-new');
     expect(startJob).toHaveBeenCalledWith('publish --ads=new', botDir, 'system', 'publish-new', false, { exemptFromCap: true,
       files: [first],
       log: ['[Gebühren] 1 Anzeige übersprungen – kostet bei Kleinanzeigen Geld: garage-b (19,99 €, geschätzt)'],
@@ -266,9 +263,9 @@ describe('scheduled publish of ads that cost money', () => {
     writeAd('car-b', { category: CARS, price: 5_000 });
     const end = new Date(Date.now() + 20 * 86_400_000);
     const entry = { views: 0, watchlist: 0, replies: 0, state: 'active', activated_at: null, expires_at: `${end.getDate()}.${end.getMonth() + 1}.${end.getFullYear()}` };
-    fs.writeFileSync(path.join(botDir, '.ad-stats.json'), JSON.stringify({ last_updated: new Date().toISOString(), ads: { 7: { current: entry, history: {} } } }));
+    seedAdStats(botDir, { last_updated: new Date().toISOString(), ads: { 7: { current: entry, history: {} } } });
     const { triggerSchedule } = await loadScheduler();
-    triggerSchedule('publish-new');
+    await triggerSchedule('publish-new');
     expect(startJob).toHaveBeenCalledWith('publish --ads=new', botDir, 'system', 'publish-new', false, { exemptFromCap: true,
       files: [first],
       log: ['[Gebühren] 1 Anzeige übersprungen – kostet bei Kleinanzeigen Geld: car-b (9,99 €, geschätzt)'],
@@ -281,7 +278,7 @@ describe('scheduled publish of ads that cost money', () => {
     const free = writeAd('car-free', { category: CARS, price: 5_000 });
     setQuota(100);
     const { triggerSchedule } = await loadScheduler();
-    triggerSchedule('publish-new');
+    await triggerSchedule('publish-new');
     expect(startJob).toHaveBeenCalledWith('publish --ads=new', botDir, 'system', 'publish-new', false, { exemptFromCap: true,
       files: [free],
       log: ['[Gebühren] 1 Anzeige übersprungen – kostet bei Kleinanzeigen Geld: porsche (9,99 €)', '[Limit] 1 Anzeige gestartet – 1 wartet'],
@@ -292,7 +289,7 @@ describe('scheduled publish of ads that cost money', () => {
   it('says in the job log that the fees were not checked when the category catalog is missing', async () => {
     const g = writeAd('g1');
     const { triggerSchedule } = await loadScheduler({ noCatalog: true });
-    triggerSchedule('publish-new');
+    await triggerSchedule('publish-new');
     expect(startJob).toHaveBeenCalledWith('publish --ads=new', botDir, 'system', 'publish-new', false, { files: [g], exemptFromCap: true, log: ['[Gebühren] nicht geprüft – Kategoriekatalog fehlt'] });
   });
 });
@@ -302,7 +299,7 @@ describe('scheduled commands that are not stopped', () => {
     writeAd('a');
     setQuota(100);
     const { triggerSchedule } = await loadScheduler();
-    for (const id of ['update-all', 'download-new', 'verify']) triggerSchedule(id);
+    for (const id of ['update-all', 'download-new', 'verify']) await triggerSchedule(id);
     expect(startJob).toHaveBeenCalledTimes(3);
     expect(recordSkippedJob).not.toHaveBeenCalled();
     expect(syncLiveStatus).not.toHaveBeenCalled();
@@ -312,7 +309,7 @@ describe('scheduled commands that are not stopped', () => {
     writeAd('a'); writeAd('b'); writeAd('c');
     setQuota(98);
     const { triggerSchedule } = await loadScheduler();
-    triggerSchedule('publish-new');
+    await triggerSchedule('publish-new');
     expect(startJob).toHaveBeenCalledTimes(1);
     expect(startedFiles()).toHaveLength(2);
     expect(queuedFiles()).toHaveLength(1);
@@ -322,7 +319,7 @@ describe('scheduled commands that are not stopped', () => {
   it('records a limit line when there is nothing to publish at all', async () => {
     setQuota(100);
     const { triggerSchedule } = await loadScheduler();
-    triggerSchedule('publish-new');
+    await triggerSchedule('publish-new');
     expect(startJob).not.toHaveBeenCalled();
     expect(recordSkippedJob.mock.calls[0][4]).toBe('[Plan] Nichts zu veröffentlichen');
     expect(recordSkippedJob.mock.calls[0][5]).toEqual({ kind: 'nothing' });
@@ -331,7 +328,7 @@ describe('scheduled commands that are not stopped', () => {
   it('runs publish without stats', async () => {
     const a = writeAd('a');
     const { triggerSchedule } = await loadScheduler();
-    triggerSchedule('publish-new');
+    await triggerSchedule('publish-new');
     expect(startJob).toHaveBeenCalledTimes(1);
     expect(startJob.mock.calls[0][5]).toMatchObject({ files: [a] });
   });
@@ -344,12 +341,12 @@ describe('scheduled publish under the publish limit', () => {
     setLimit(5);
     for (let i = 0; i < 8; i++) writeAd(`ad${i}`);
     const { triggerSchedule } = await loadScheduler();
-    triggerSchedule('publish-new');
+    await triggerSchedule('publish-new');
     expect(startedFiles()).toHaveLength(5);
     expect(queuedFiles()).toHaveLength(3);
 
     startJob.mockClear();
-    triggerSchedule('publish-new');
+    await triggerSchedule('publish-new');
     expect(startJob).not.toHaveBeenCalled();
     expect(recordSkippedJob.mock.calls[0][4]).toMatch(/^\[Limit\] 0 neue Anzeigen eingereiht – nächster Start \d{2}:\d{2}$/);
     expect(recordSkippedJob.mock.calls[0][5]).toEqual({ kind: 'limit' });
@@ -365,14 +362,14 @@ describe('scheduled publish: flags, rejected ads and the resume text', () => {
     writeAd('old', { id: 3, updated_on: '2020-01-01T00:00:00Z', republication_interval: 7 });
     scheduleFile('p-keep', 'publish --ads=due --keep-old --verbose');
     const { triggerSchedule } = await loadScheduler();
-    triggerSchedule('p-keep');
+    await triggerSchedule('p-keep');
     expect(startJob.mock.calls[0][0]).toBe('publish --ads=all --keep-old --verbose');
   });
 
   it('writes the rejected ads into a skipped record and does not call that a limit', async () => {
     writeAd('stale', { category: '161/173', special_attributes: {} });
     const { triggerSchedule } = await loadScheduler();
-    triggerSchedule('publish-new');
+    await triggerSchedule('publish-new');
     expect(startJob).not.toHaveBeenCalled();
     expect(recordSkippedJob.mock.calls[0][4]).toBe('[Prüfung] 1 Anzeige nicht eingereiht – veraltet\n[Plan] Keine Anzeige veröffentlichbar');
     expect(recordSkippedJob.mock.calls[0][5]).toEqual({ kind: 'nothing' });
@@ -383,7 +380,7 @@ describe('scheduled publish: flags, rejected ads and the resume text', () => {
     setQuota(100);
     fs.writeFileSync(path.join(botDir, 'config.yaml'), yaml.dump({ publish_limit: { enabled: true, per_window: null, window_hours: 3, scope: 'shared', resume_at_percent: 80 } }));
     const { triggerSchedule } = await loadScheduler();
-    triggerSchedule('publish-new');
+    await triggerSchedule('publish-new');
     expect(recordSkippedJob.mock.calls[0][4]).toBe('[Kontingent] Übersprungen – 100 von 100, weiter ab ≤ 80 %');
   });
 
@@ -391,7 +388,7 @@ describe('scheduled publish: flags, rejected ads and the resume text', () => {
     const ok = writeAd('ok');
     writeAd('stale', { category: '161/173', special_attributes: {} });
     const { triggerSchedule } = await loadScheduler();
-    triggerSchedule('publish-new');
+    await triggerSchedule('publish-new');
     expect(startedFiles()).toEqual([ok]);
     const options = startJob.mock.calls[0][5];
     expect(typeof options === 'object' && options !== null && 'log' in options ? options.log : null).toEqual(['[Prüfung] 1 Anzeige nicht eingereiht – veraltet']);
@@ -404,7 +401,7 @@ describe('scheduled publish with the publish protection off', () => {
     writeAd('a');
     setQuota(100);
     const { triggerSchedule } = await loadScheduler();
-    triggerSchedule('publish-new');
+    await triggerSchedule('publish-new');
     expect(startJob).not.toHaveBeenCalled();
     expect(recordSkippedJob.mock.calls[0][4]).toBe('[Kontingent] Veröffentlichen übersprungen – 100 von 100 genutzt');
     expect(recordSkippedJob.mock.calls[0][5]).toEqual({ kind: 'quota', used: 100, limit: 100 });
@@ -418,7 +415,7 @@ describe('scheduled publish with the publish protection off', () => {
     writeAd('goods');
     setQuota(100);
     const { triggerSchedule } = await loadScheduler();
-    triggerSchedule('publish-new');
+    await triggerSchedule('publish-new');
     expect(startedFiles()).toEqual([car]);
     expect(startJob.mock.calls[0][5]).toMatchObject({ log: [expect.stringMatching(/^\[Kontingent\] 1 Anzeige in .+ übersprungen – 100 von 100 genutzt$/)] });
   });
@@ -428,7 +425,7 @@ describe('scheduled publish with the publish protection off', () => {
     const a = writeAd('a');
     setQuota(100, new Date(Date.now() - 25 * 3_600_000).toISOString());
     const { triggerSchedule } = await loadScheduler();
-    triggerSchedule('publish-new');
+    await triggerSchedule('publish-new');
     expect(startedFiles()).toEqual([a]);
     expect(startJob.mock.calls[0][5]).toMatchObject({ log: ['[Kontingent] Daten älter als 24 h – nicht geprüft'] });
     expect(recordSkippedJob).not.toHaveBeenCalled();

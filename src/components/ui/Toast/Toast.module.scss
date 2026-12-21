@@ -20,13 +20,13 @@
   display: flex;
   align-items: center;
   gap: var(--space-3);
-  padding: var(--space-2-5) var(--space-2) var(--space-2-5) var(--space-2-5);
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-2);
   min-width: var(--size-300);
   max-width: var(--size-420);
   overflow: hidden;
   pointer-events: auto;
   opacity: 0;
-  transform: translateY(8px) scale(0.97);
+  transform: translateY(var(--space-2)) scale(0.97);
   animation: none;
 }
 
@@ -41,7 +41,7 @@
 
 .toastExiting {
   opacity: 0;
-  transform: translateY(8px) scale(0.97);
+  transform: translateY(var(--space-2)) scale(0.97);
   transition:
     opacity var(--duration-fast) var(--ease-out),
     transform var(--duration-fast) var(--ease-out);
@@ -49,10 +49,10 @@
 
 .message {
   flex: 1;
-  font-size: var(--font-size-sm-minus);
+  font-size: var(--font-size-sm);
   font-weight: var(--font-semibold);
   color: var(--text-primary);
-  line-height: var(--leading-snug-plus);
+  line-height: var(--leading-snug);
 }
 
 .actionBtn,
@@ -65,10 +65,10 @@
   position: absolute;
   bottom: 0;
   left: 0;
-  height: 2px;
+  height: var(--border-width-thick);
   width: 100%;
   transform-origin: left;
-  animation: progressDrain var(--toast-duration, 4000ms) linear forwards;
+  animation: progressDrain var(--toast-duration) linear forwards;
 }
 
 .progressSuccess { background: var(--green); }
@@ -79,21 +79,6 @@
   animation-play-state: paused;
 }
 
-@keyframes toastIn {
-  from {
-    opacity: 0;
-    transform: translateY(8px) scale(0.97);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-
-@keyframes progressDrain {
-  from { transform: scaleX(1); }
-  to   { transform: scaleX(0); }
-}
 
 @media (max-width: 640px) {
   .container {

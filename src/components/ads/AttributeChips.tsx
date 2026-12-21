@@ -5,7 +5,7 @@ import { getLabel, formatAttrValue, DERIVED_ATTRIBUTES, shortKey } from '@/lib/a
 import { loadCatalog, buildAttrDisplayMap, buildAttrMeta, type AttrMeta } from '@/lib/ads/category-attributes-client';
 import { requiredMissing } from '@/lib/ads/attribute-checks';
 import type { Catalog } from '@/types/catalog';
-import { UiIcon } from '@/components/ui';
+import { Badge, UiIcon } from '@/components/ui';
 import styles from './AttributeChips.module.scss';
 
 interface Props {
@@ -56,16 +56,16 @@ export function AttributeChips({ attrs, categoryId, plainAttrs }: Props) {
           const prefix = label.slice(0, colonIdx);
           const value = label.slice(colonIdx + 2);
           return (
-            <span key={label} className={styles.chip}>
+            <Badge key={label} wrap>
               <span className={styles.chipLabel}>{prefix}:</span>
               {value}
-            </span>
+            </Badge>
           );
         }
         return (
-          <span key={label} className={styles.chip}>
+          <Badge key={label} wrap>
             {label}
-          </span>
+          </Badge>
         );
       })}
       {entries.map(([k, v]) => {
@@ -73,29 +73,29 @@ export function AttributeChips({ attrs, categoryId, plainAttrs }: Props) {
         if (rawVal === 'true' || rawVal === 'false') {
           const isTrue = rawVal === 'true';
           return (
-            <span key={k} className={styles.chip}>
+            <Badge key={k} wrap>
               <span className={styles.chipLabel}>{labelOf(k)}</span>
               {isTrue ? (
-                <UiIcon name="tick12" size={11} viewBox="0 0 12 12" className={styles.chipBoolTrue} />
+                <UiIcon name="tick12" size="xs-minus" viewBox="0 0 12 12" className={styles.chipBoolTrue} />
               ) : (
-                <UiIcon name="close12" size={11} viewBox="0 0 12 12" className={styles.chipBoolFalse} />
+                <UiIcon name="close12" size="xs-minus" viewBox="0 0 12 12" className={styles.chipBoolFalse} />
               )}
-            </span>
+            </Badge>
           );
         }
         const displayVal = displayMap[k]?.[rawVal] ?? formatAttrValue(rawVal, meta.units[shortKey(k)]);
         return (
-          <span key={k} className={styles.chip}>
+          <Badge key={k} wrap>
             <span className={styles.chipLabel}>{labelOf(k)}:</span>
             {displayVal}
-          </span>
+          </Badge>
         );
       })}
       {missing.map(({ key, label }) => (
-        <span key={`missing-${key}`} className={`${styles.chip} ${styles.chipMissing}`}>
-          <span className={`${styles.chipLabel} ${styles.chipLabelMissing}`}>{label}:</span>
+        <Badge key={`missing-${key}`} variant="warning" wrap>
+          <span className={styles.chipLabelMissing}>{label}:</span>
           –
-        </span>
+        </Badge>
       ))}
     </div>
   );

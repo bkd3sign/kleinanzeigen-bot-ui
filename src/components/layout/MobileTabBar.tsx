@@ -40,7 +40,7 @@ export function MobileTabBar() {
     const content = (
       <>
         <span className={styles.icon}>
-          <UiIcon name={ICONS[tab.id]} size={20} strokeWidth={1.6} />
+          <UiIcon name={ICONS[tab.id]} size="lg" strokeWidth={1.6} />
           {tab.id === 'messages' && unread > 0 && (
             <span className={styles.badge} aria-label={`${unread} ungelesen`}>{unread > 99 ? '99+' : unread}</span>
           )}
@@ -70,7 +70,7 @@ export function MobileTabBar() {
         {MOBILE_TABS.slice(0, 2).map(renderTab)}
         <Button variant="bare" className={styles.tab} onClick={() => setCreateOpen(true)} aria-label="Anzeige erstellen">
           <span className={styles.createIcon}>
-            <UiIcon name="plusLines" size={18} strokeWidth={2.2} strokeLinejoin={null} />
+            <UiIcon name="plusLines" size="md" strokeWidth={2.2} strokeLinejoin={null} />
           </span>
         </Button>
         {MOBILE_TABS.slice(2).map(renderTab)}
